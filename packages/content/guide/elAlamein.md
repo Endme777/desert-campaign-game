@@ -35,7 +35,7 @@ early gives away the only good position before Tunisia. In the longer scenario
 the Commonwealth has to feed its army over 1,300 kilometres; the railway
 follows it as the line is retaken.
 
-**The computer.** It does not yet lead so large an attack well, whichever rules
-you play with, and in the Logistics Game it also runs short of ammunition at the
-front. Its Commonwealth is a weak opponent here. For a harder battle, command
-the Commonwealth yourself.
+**The computer.** Its Commonwealth is a weak opponent here: it does not break
+through as Eighth Army did, and with the Logistics Game it does not yet supply so
+large an attack well enough. For a harder battle, command the Commonwealth
+yourself.
