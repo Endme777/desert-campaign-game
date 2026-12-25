@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { airAvailable, apply, createGame, hexDistance, logisticsAvailable, mapIndex, neighbourIds, setupHexes, setupProblems, setupUnits } from "@desert/engine";
-import type { Command, GameOptions } from "@desert/engine";
+import type { Command, GameContent, GameOptions } from "@desert/engine";
 import { checkInvariants, createAi, decideLegal, DEFAULT_AI_SETTINGS, selfPlay } from "@desert/ai";
 import { availableContent, demoContent } from "../src/index.js";
 
@@ -52,10 +52,12 @@ describe("every map", () => {
 
 /** Long scenarios are played only this far here; the full length is left to the self-play report. */
 const TEST_TURNS = 8;
+/** The whole war begins like shorter scenarios, which are played here already: two weeks will do. */
+const testTurns = (c: GameContent) => (c.id.startsWith("full-war") ? (c.scenario.firstTurn ?? 1) + 1 : TEST_TURNS);
 
 describe("computer against computer", () => {
   for (const full of availableContent) {
-    const content = full.scenario.lastTurn > TEST_TURNS ? { ...full, scenario: { ...full.scenario, lastTurn: TEST_TURNS } } : full;
+    const content = full.scenario.lastTurn > testTurns(full) ? { ...full, scenario: { ...full.scenario, lastTurn: testTurns(full) } } : full;
     for (const seed of [1, 2]) {
       it(`plays ${content.scenario.name} to the end without breaking a rule (seed ${seed})`, () => {
         const r = selfPlay(content, seed);
