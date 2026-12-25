@@ -270,6 +270,7 @@ export function DecisionPanel(p: Props) {
                             <input
                               type="checkbox"
                               checked={p.retreating.includes(u.id)}
+                              disabled={d.mustGo?.includes(u.id)}
                               onChange={(e) => p.onRetreating(e.target.checked ? [...p.retreating, u.id] : p.retreating.filter((x) => x !== u.id))}
                             />
                             {u.name}: fall back{to && !p.retreating.includes(u.id) ? ` to ${hexName(p.content, to)}` : ""}
@@ -315,7 +316,7 @@ export function DecisionPanel(p: Props) {
                   const ways = on ? [...retreatHexes(p.content, state, u.id).cost].filter(([h]) => h !== u.hex).sort((x, y) => x[1] - y[1] || x[0].localeCompare(y[0])) : [];
                   return (
                     <label key={u.id} className="check">
-                      <input type="checkbox" checked={on} onChange={(e) => p.onRetreating(e.target.checked ? [...p.retreating, u.id] : p.retreating.filter((x) => x !== u.id))} />
+                      <input type="checkbox" checked={on} disabled={d.mustGo?.includes(u.id)} onChange={(e) => p.onRetreating(e.target.checked ? [...p.retreating, u.id] : p.retreating.filter((x) => x !== u.id))} />
                       {u.name} in {hexName(p.content, u.hex)}
                       {on && ways.length === 0 && ": it has nowhere to go"}
                       {ways.length > 0 && (

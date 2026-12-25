@@ -434,7 +434,9 @@ function Game(props: { now: { current: Pick<Session, "state" | "chronicle" | "tu
     + (p.kind === "reaction" || p.kind === "retreatBeforeAssault" || p.kind === "question" ? `.${session.log.at(-1)?.n ?? 0}.${state.resume?.answers.length ?? 0}` : "");
   useEffect(() => {
     setOrders({});
-    setRetreating([]);
+    // Blowing up a dump goes on with the same decision: who did it has to leave, and the others stay chosen.
+    const mustGo = p.kind === "retreatBeforeAssault" ? p.mustGo : undefined;
+    setRetreating((chosen) => (mustGo ? [...new Set([...chosen, ...mustGo])] : []));
     setAside(false);
     // A hex selected while moving must not open a battle by itself.
     setSelectedHex(null);

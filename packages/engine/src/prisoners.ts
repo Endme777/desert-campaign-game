@@ -238,6 +238,8 @@ function placesFor(d: Draft, captor: Side, hex: HexId): HexId[] {
   const state = d.s as GameState;
   const zoc = zocMap(content, state, otherSide(captor));
   const enemies = new Set(Object.values(state.units).filter((u) => u.side !== captor).map((u) => u.hex));
+  // Replacement points hold their hex as well (20.42).
+  for (const h of pointHexes(content, state, otherSide(captor))) enemies.add(h);
   const seen = new Set([hex]);
   let edge = [hex];
   for (let i = 0; i < FREE_HEXES; i++) {
