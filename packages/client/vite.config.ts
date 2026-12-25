@@ -8,7 +8,8 @@ import { singleFile } from "./single-file.mjs";
  * any other file in packages/content/data/ is left out of the bundle.
  */
 const PLAYTEST_FILES = [
-  "italian-advance-1940.json", "italian-campaign-1940.json", "map-east.json", "map-west.json", "wells.json",
+  "italian-advance-1940.json", "italian-campaign-1940.json", "race-to-tobruk-1941.json", "crusader-1941.json",
+  "map-east.json", "map-west.json", "rail-1941.json", "wells.json",
 ];
 
 function onlyPlaytestData(): Plugin {
