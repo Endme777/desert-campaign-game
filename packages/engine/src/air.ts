@@ -79,6 +79,25 @@ export function aircraft(content: GameContent, type: string): AircraftType {
 }
 
 /**
+ * The class of a plane for the squadron it is in (35.21): fighters, bombers or transports. Scouts and fighter-bombers
+ * belong to none and may join any squadron.
+ */
+export function planeClass(content: GameContent, type: string): "fighter" | "bomber" | "transport" | null {
+  const t = aircraft(content, baseType(content, type));
+  if (t.fighter) return t.dual || t.loads?.some((l) => aircraft(content, l).dual) ? null : "fighter";
+  if (t.transport && !(t.bomb > 0 && (t.bombing || t.dual))) return "transport";
+  if (t.recon && !(t.bomb > 0 && t.bombing !== false)) return null;
+  return "bomber";
+}
+
+/** May planes of this type join the squadron: it holds none of another class (35.21), and German planes no Italian ones (35.28)? */
+export function joinsSquadron(content: GameContent, sq: Pick<Squadron, "planes" | "nation">, type: string, nation?: string): boolean {
+  if (nation !== undefined && nation !== sq.nation && !(sq.nation === "italian" && nation === "german")) return false;
+  const k = planeClass(content, type);
+  return k === null || sq.planes.every((p) => p.ready + p.unready <= 0 || [null, k].includes(planeClass(content, p.type)));
+}
+
+/**
  * Air transport (42.3) and supply drops (42.4): what the planes carry must
  * start in their base hex. Transports land at a friendly air facility, with
  * supplies or an infantry unit without trucks; drops bring ammunition and
@@ -2428,7 +2447,7 @@ export function transferError(content: GameContent, state: GameState, side: Side
   if (!entry || !Number.isInteger(planes) || planes <= 0 || planes > entry.ready + entry.unready) return `${fromId} has not that many of them`;
   const t = aircraft(content, type);
   if (a.nation !== b.nation && !(b.nation === "italian" && a.nation === "german")) return "Italian and German planes do not mix (35.28)";
-  if (t.fighter !== b.planes.some((p) => aircraft(content, p.type).fighter) && b.planes.length > 0) return "A squadron holds one class of planes (35.21)";
+  if (!joinsSquadron(content, b, type)) return "A squadron holds one class of planes (35.21)";
   const cap = readyCapacity(content, b.nation, state.clock.turn);
   const ready = b.planes.reduce((n, p) => n + p.ready, 0);
   if (free) {
@@ -2489,7 +2508,7 @@ export function emergencyFlight(d: Draft, hex: HexId, by: Side) {
       const refuge = air.squadrons
         .filter((o) => o.side === sq.side && o.id !== sq.id && o.hex !== sq.hex && hexDistance(o.hex, sq.hex) <= ferryRange(content, p.type) * 2)
         .filter((o) => ![...danger].some((h) => hexDistance(h, o.hex) <= 1))
-        .filter((o) => o.planes.length === 0 || o.planes.some((x) => aircraft(content, x.type).fighter === t.fighter))
+        .filter((o) => joinsSquadron(content, o, p.type, sq.nation))
         .sort((a, b) => hexDistance(a.hex, sq.hex) - hexDistance(b.hex, sq.hex) || a.id.localeCompare(b.id))[0];
       if (!refuge) continue;
       const ok = t.fighter ? rules.fighter : rules.other;
