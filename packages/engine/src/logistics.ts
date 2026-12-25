@@ -303,7 +303,7 @@ export function captureDumpsAt(d: Draft, hex: HexId, by: Side) {
     if (x.hex !== hex || x.side === by) continue;
     x.side = by;
     x.captured = d.s.clock.turn * 10 + d.s.clock.stage;
-    x.ammo = Math.ceil(x.ammo * share.ammo - 1e-9);
+    x.ammo = Math.min(x.ammo, Math.ceil(x.ammo * share.ammo - 1e-9));
     x.stores = Math.floor(x.stores * share.stores + 1e-9);
     d.events.push({ type: "DumpCaptured", dumpId: x.id, by, hex });
   }
