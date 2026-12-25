@@ -4,7 +4,7 @@ term: Victory conditions
 aliases: [victory, winning, triumph, Narrow victory]
 short: Decided when the scenario ends, by which towns each side holds with a combat unit in supply. The Italian Advance goes by the best goal reached; the other scenarios count points for places.
 rules: []
-related: [italianAdvance, raceToTobruk, crusader, elAlamein, supplyUnit, garrison]
+related: [italianAdvance, raceToTobruk, crusader, elAlamein, fullWar, supplyUnit, garrison]
 ---
 Every objective must be *held* by a combat unit, and that unit must be able
 to trace supply back to its side's bases. Ground taken but cut off does not
@@ -90,3 +90,20 @@ ports has done better than Rommel:
 - Benghazi: 10 for the Axis, 10 for the Commonwealth
 - Agedabia: 5 for the Axis, 5 for the Commonwealth
 - El Agheila: 15 for the Axis, 10 for the Commonwealth
+
+**The Whole War** and **The War from Rommel's Arrival.** The same rules, counted at the
+end of December 1942. In history the Commonwealth then held all of these places,
+which is a decisive victory for it. An Axis that still stands in Cyrenaica has done
+better than Rommel:
+
+- Mersa Matruh: 40 for the Axis, 0 for the Commonwealth
+- Sidi Barrani: 20 for the Axis, 0 for the Commonwealth
+- Sollum: 10 for the Axis, 5 for the Commonwealth
+- Bardia: 10 for the Axis, 5 for the Commonwealth
+- Tobruk: 40 for the Axis, 20 for the Commonwealth
+- Derna: 10 for the Axis, 10 for the Commonwealth
+- Benghazi: 20 for the Axis, 20 for the Commonwealth
+- Agedabia: 10 for the Axis, 10 for the Commonwealth
+- El Agheila: 10 for the Axis, 20 for the Commonwealth
+
+Here a lead of 30 points is a victory and a lead of 90 a decisive one.

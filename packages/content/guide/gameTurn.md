@@ -20,3 +20,4 @@ days.
 
 The Italian Advance lasts six Game-Turns, the Race to Tobruk thirteen, the
 Italian Campaign twenty, Crusader nine, El Alamein two and the Long Retreat nine.
+The Whole War lasts a hundred and ten, the War from Rommel's Arrival eighty-five.

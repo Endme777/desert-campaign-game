@@ -7,7 +7,7 @@ nothing else (the Maletti Group, garrisons) have none: they keep as many units a
 An establishment on paper, not a day's strength: single units may lack parts of it. A Game-Turn is a week, turn 1 the
 third week of September 1940, four to a month.
 """
-OCT_1940, DEC_1940, MAR_1941, NOV_1941, JUN_1942 = 4, 11, 23, 55, 83
+OCT_1940, DEC_1940, MAR_1941, AUTUMN_1941, JUN_1942 = 4, 11, 23, 51, 83
 
 
 def units(n, *kinds):
@@ -54,9 +54,9 @@ CHART = {
     # "4th Armoured Brigade", "List of orders of battle for the British 7th Armoured Division": two regiments, three from 13 October 1940, with horse artillery [OH].
     "uk-armoured-brigade": [
         {"toTurn": OCT_1940 - 1, "places": units(2, "tank") + units(1, "artillery")},
-        {"fromTurn": OCT_1940, "toTurn": NOV_1941 - 1, "places": units(3, "tank") + units(1, "artillery")},
-        # "Operation Crusader orders of battle": 4th Armoured Brigade had 2nd Scots Guards too, 22nd a company of riflemen, guns against tanks and planes.
-        {"fromTurn": NOV_1941, "places": units(3, "tank") + units(1, "infantry") + units(1, "artillery") + units(1, "antitank") + [{"of": ["laa"], "sizes": ["company"]}]},
+        {"fromTurn": OCT_1940, "toTurn": AUTUMN_1941 - 1, "places": units(3, "tank") + units(1, "artillery")},
+        # "Operation Crusader orders of battle": 4th Armoured Brigade had 2nd Scots Guards too, 22nd a company of riflemen, guns against tanks and planes; since when is est.
+        {"fromTurn": AUTUMN_1941, "places": units(3, "tank") + units(1, "infantry") + units(1, "artillery") + units(1, "antitank") + [{"of": ["laa"], "sizes": ["company"]}]},
     ],
     # The same page, "1st Army Tank Brigade", "32nd Army Tank Brigade": three regiments and nothing else.
     "uk-army-tank-brigade": [{"places": units(3, "tank")}],

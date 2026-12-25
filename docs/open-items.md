@@ -23,6 +23,7 @@
 - Escorts, diverting convoys, choosing where arrivals land, recovering abandoned vehicles, blowing up supplies when falling back, setting up its own forces.
 
 ## Game
-- More scenarios: the summer of 1942, and the whole war.
+- More scenarios: the summer of 1942.
+- The whole war: ships cannot leave the fleet again; the frontier works of 1941 and the lines at El Alamein are not there unless the players build them.
 - A tutorial, and play for two people.
 - Speed of convoy planning.
