@@ -15,4 +15,5 @@ Only one commander is in the game personally. The Rommel counter:
 - on a rare roll each week is away in Germany, and the Axis initiative
   drops for that week.
 
-He came to Africa in February 1941, so he takes part in the Race to Tobruk and in Crusader.
+He came to Africa in February 1941, so he takes part in every
+scenario from the Race to Tobruk on.
