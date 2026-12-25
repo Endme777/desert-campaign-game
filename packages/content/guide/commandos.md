@@ -16,7 +16,7 @@ related: [desertRaiders, fleet, airTransport, replacements]
   time, also when it has to retreat; both are then in Alexandria.
 - For three Stages, with the one of the landing, they need no supplies.
 
-**The Special Air Service**
+**The Special Air Service** (from November 1941)
 - Raids the planes on an enemy airfield or landing strip with no combat unit
   in the hex: 3 CP, then a die for the share of planes destroyed of every
   type, from none to half. One raid a month, with six Stages in between.

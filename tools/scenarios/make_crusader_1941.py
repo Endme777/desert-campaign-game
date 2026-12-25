@@ -138,6 +138,8 @@ for n in (3, 4, 6):
 unit("nz-rail", "New Zealand Railway Companies", "NZ Rail", C, "battalion", "Mersa Matruh", [("uk-eng", 3)], morale=0)  # est.
 unit("bri-cairo", "Cairo Brigade", "Cairo", C, "brigade", "Cairo", [("uk-hq", 1)] + [("uk-inf", 6)] * 3, garrison=True)
 unit("bri-alexandria", "Alexandria Garrison", "Alex", C, "brigade", "Alexandria", [("uk-hq", 1)] + [("uk-inf", 6)] * 2 + [("bofors", 9), ("qf-37", 12)], garrison=True)
+# Raised in July 1941 with 65 men, training at Kabrit on the canal; its first raid was in the night of 16 November [Wikipedia, History of the Special Air Service].
+unit("bri-sas", "L Detachment, Special Air Service", "SAS", C, "battalion", "Cairo", [("uk-commando", 1)], morale=3, airborne=True)
 
 east = race.east
 # 1st Armoured Division: from home in November, at the front about the end of December, some 150 tanks [1A]. Regiments [1A], marks and days est.
@@ -148,7 +150,7 @@ east("bri-1-support", "1st Support Group", "1 Spt", "brigade", [("uk-hq-eng", 1)
 everyone = sep.units + [r["unit"] for r in sep.late]
 present = {e["type"] for u in everyone for e in u["elements"]}
 rules = copy(race.rules)
-rules.pop("commandos", None)
+rules["commandos"] = {**NUMBERS["rules"]["commandos"], "units": copy(race.SAS)}
 rules["construction"]["sites"]["rail"]["builders"] = ["nz-rail"]
 running = lambda bands: [b for b in bands if b["from"] <= LAST and b.get("to", LAST) >= FIRST]
 FITS = {**race.FITS, "ital-inf": ["ital-motor", "blackshirt", "bersaglieri", "bers-moto"]}
@@ -295,7 +297,7 @@ s.update({
     "id": "crusader-1941", "name": "Crusader",
     "description": "November 1941 to January 1942: Eighth Army crosses the frontier wire to destroy the Axis armour and relieve Tobruk. In 1941 it took five weeks of confused fighting before Rommel gave up Cyrenaica. Nine Game-Turns, from the frontier to El Agheila.",
     "firstTurn": FIRST, "lastTurn": LAST, "fixedInitiative": {str(FIRST): C},
-    "units": sep.units, "reinforcements": sorted(sep.late, key=lambda r: (r["turn"], r["stage"])), "ships": ships, "fleetFromTurn": FIRST, "chariotsFromTurn": FIRST,
+    "units": sep.units, "reinforcements": race.landings(sorted(sep.late, key=lambda r: (r["turn"], r["stage"]))), "diversion": race.BENGHAZI, "ships": ships, "fleetFromTurn": FIRST, "chariotsFromTurn": FIRST,
     "supply": [dump(A, "Gambut", 3), spare(A, GASR), dump(A, "El Adem", 3), dump(A, "Gazala", 2), spare(A, GUBI), spare(A, HACHEIM), dump(A, "Bardia", 2), spare(A, HALFAYA), spare(A, GHIRBA), spare(A, DUDA, 2), dump(A, "Sidi Omar"), dump(A, "Derna"), dump(A, "Benghazi", 2), dump(A, "El Agheila"),
                dump(C, "Fort Maddalena", 3), spare(C, FMC_A, 2), spare(C, FMC_B, 2), spare(C, OMARS, 3), spare(C, MISHEIFA, 2), dump(C, "Sidi Barrani", 2), dump(C, "Giarabub"), dump(C, "Tobruk", 5), dump(C, "Mersa Matruh", 3), dump(C, "Alexandria", 2)],
     "setup": {"border": border, "groups": groups},
