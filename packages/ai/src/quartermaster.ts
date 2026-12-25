@@ -294,7 +294,8 @@ export function planConvoys(content: GameContent, state: GameState, side: Side, 
   const leaveAt = (stop: HexId, goal: HexId) => stop === goal || realDumpAt(content, state, side, stop);
   const stopTowards = (c: Convoy, goal: HexId, budget: number): HexId | null => {
     const reach = convoyReach(content, state, c, budget);
-    if (reach.cost.has(goal)) return goal;
+    // Trucks left alone beside the enemy are taken (10.29): the goal itself has to be safe too.
+    if (reach.cost.has(goal) && (nearestEnemy(state, side, goal, content) > SAFE || held(content, state, side, goal))) return goal;
     let best: HexId | null = null;
     let bd = hexDistance(c.hex, goal);
     for (const h of reach.cost.keys()) {
@@ -370,6 +371,19 @@ export function planConvoys(content: GameContent, state: GameState, side: Side, 
     }
   }
   for (const c of fleet) if (!used.has(c.id)) orders.push(...planTrip(c, convoyCpa(content, c) - c.cpSpent));
+  // A convoy given nothing to do that stands alone near the enemy drives back to the nearest safe hex (10.29).
+  for (const c of fleet) {
+    if (orders.some((o) => o.convoyId === c.id) || nearestEnemy(state, side, c.hex, content) > SAFE || held(content, state, side, c.hex)) continue;
+    const reach = convoyReach(content, state, c, convoyCpa(content, c) - c.cpSpent);
+    let best: HexId | null = null;
+    let bd = Infinity;
+    for (const h of reach.cost.keys()) {
+      if (nearestEnemy(state, side, h, content) <= SAFE && !held(content, state, side, h)) continue;
+      const dd = hexDistance(c.hex, h);
+      if (dd < bd) [best, bd] = [h, dd];
+    }
+    if (best) orders.push({ convoyId: c.id, to: best });
+  }
   return orders;
 
   /** Demand that overlaps what the convoy carries, in tons. */
