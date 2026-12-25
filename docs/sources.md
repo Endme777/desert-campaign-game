@@ -4,7 +4,7 @@
 | --- | --- | --- |
 | Code | Our own | GPL 3.0 or later |
 | Rules guide, map, units, scenarios | Our own | CC BY-SA 4.0 |
-| Costs, combat and supply tables, ratings | Values follow an older tabletop wargame, in our own format | We claim no rights in them |
+| Costs, combat and supply tables, ratings, how many replacements each side gets and when | Values follow an older tabletop wargame, in our own format | We claim no rights in them |
 | Coasts, lakes and rivers | [Natural Earth](https://www.naturalearthdata.com) | Public domain |
 | Heights | [ETOPO 2022 15 Arc-Second Global Relief Model](https://www.ncei.noaa.gov/products/etopo-global-relief-model), NOAA National Centers for Environmental Information, DOI 10.25921/fd45-gt74, accessed 25 December 2026 | [Free to use and redistribute](https://coastwatch.pfeg.noaa.gov/erddap/info/ETOPO_2022_v1_15s/index.html), not for legal use, no warranty |
 | Forces and dates, 1940 | I. S. O. Playfair, [The Mediterranean and Middle East, vol. I](https://www.ibiblio.org/hyperwar/UN/UK/UK-Med-I/UK-Med-I-11.html) (HMSO 1954); Wikipedia, [Italian invasion of Egypt](https://en.wikipedia.org/wiki/Italian_invasion_of_Egypt) | Facts only, no text |

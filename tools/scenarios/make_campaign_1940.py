@@ -3,7 +3,7 @@
     python tools/scenarios/make_campaign_1940.py
 
 It starts from make_scenario.py (which it runs, and which writes its own files as always) and adds the rest of
-Cyrenaica, the arrivals and departures of five months, replacements and Malta. Further sources:
+Cyrenaica, the arrivals and departures of five months, and Malta. The pace of replacements is in numbers.json with the other rules. Further sources:
   [OH]  Playfair, vol. I, ch. X, XIII, XIV, XV and XIX, on HyperWar
   [OB]  Wikipedia, Operation Compass, orders of battle for December 1940
   [BG]  Wikipedia, Babini Group

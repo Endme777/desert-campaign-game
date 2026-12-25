@@ -28,6 +28,7 @@ Open the address it prints. `pnpm test` runs the tests.
 The code is under the [GNU GPL v3 or later](LICENSE). The rules guide, map,
 units and scenarios in `packages/content` are our own work under
 [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). The way the game
-plays, with many of its numbers, follows an older tabletop wargame; we claim no
-rights in those numbers. Sources and credits are in
+plays, with many of its numbers, follows an older tabletop wargame, and so does
+the pace at which replacements reach each side; we claim no rights in those
+numbers. Sources and credits are in
 [docs/sources.md](docs/sources.md).
