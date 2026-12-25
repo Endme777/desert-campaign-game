@@ -6,7 +6,7 @@
  *   node tools/guard.mjs --message <file>    looks at a commit message (the commit-msg hook)
  *
  * Everywhere it looks for names and kinds of files that have no place here. On a computer that has the original's data
- * and rules text, it also compares with them: ids and make-up of units, its table of formations, its schedules of arrivals, the terrain of its map, and eight words in a row
+ * and rules text, it also compares with them: ids and make-up of units, its table of formations, its arrivals of pilots, the terrain of its map, and eight words in a row
  * from its rules. Those are read from a folder outside this repository and are never copied here:
  *
  *   git config desert.private <folder with packages/content/data and "Campaign Rules">
@@ -57,11 +57,8 @@ const unitsOf = (d) => [...(d.scenario?.units ?? []), ...(d.scenario?.reinforcem
 const formations = (d) =>
   Object.values(d.rules?.organization?.chart ?? {}).flat().filter((e) => e.places?.length > 2)
     .map((e) => JSON.stringify([e.places.map((p) => [p.of.map((x) => (/[.-]/.test(x) ? "*" : x)), p.sizes ?? []]), e.fromTurn ?? 0, e.toTurn ?? 0]));
-/** What arrives when: replacements by their total and pace, pilots by their table. */
-const schedules = (d) => [
-  ...((d.production ?? d.rules?.production)?.items ?? []).filter((i) => i.total > 20).map((i) => `${i.side} ${i.total} ${JSON.stringify((i.bands ?? []).slice(0, 1))}`),
-  ...(d.pilotArrivals ?? d.scenario?.air?.pilotArrivals ?? []).map((x) => JSON.stringify(x.table)),
-];
+/** When pilots arrive. The pace of replacements is a number of the rules and may be the same. */
+const schedules = (d) => (d.pilotArrivals ?? d.scenario?.air?.pilotArrivals ?? []).map((x) => JSON.stringify(x.table));
 if (home) {
   const data = join(home, "packages/content/data");
   const text = join(home, "Campaign Rules");
@@ -122,8 +119,7 @@ for (const name of list) {
     const sides = d.hexsides ?? [];
     if (sides.length > 50 && sides.filter((h) => traced.sides.has(sideKey(h))).length / sides.length > 0.4) report(name, "the hexsides follow the original's map");
   }
-  const planned = schedules(d).filter((f) => plans.has(f)).length;
-  if (planned > 2 || (d.pilotArrivals ?? d.scenario?.air?.pilotArrivals ?? []).some((x) => plans.has(JSON.stringify(x.table)))) report(name, `the schedule of replacements or pilots follows the original's: ${planned} entries`);
+  if (schedules(d).some((f) => plans.has(f))) report(name, "the arrival of pilots follows the original's");
   const own = formations(d);
   const taken = own.filter((f) => chart.has(f)).length;
   if (taken > 5 && taken / own.length > 0.5) report(name, `the table of formations follows the original's: ${taken} of ${own.length} entries`);
