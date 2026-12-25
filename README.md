@@ -6,11 +6,11 @@ and does all the bookkeeping.
 
 **[Play it in the browser](https://endme777.github.io/desert-campaign-game/)**
 
-There are six scenarios: the Italian advance into Egypt in September 1940, the
+There are eight scenarios: the Italian advance into Egypt in September 1940, the
 whole campaign up to February 1941, Rommel's race to Tobruk from March to June
 1941, Crusader, the relief of Tobruk in the winter of 1941, the battle of El
-Alamein in October 1942, and the same battle with the long retreat after it.
-More will follow.
+Alamein in October 1942, the same battle with the long retreat after it, and the
+whole war up to December 1942, from September 1940 or from March 1941.
 
 ## Run it yourself
 

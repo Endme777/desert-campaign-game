@@ -48,4 +48,23 @@ describe("automatic saves", () => {
     expect(listSaves().map((s) => s.turn)).toEqual([3]);
     expect(listAutoSaves()).toEqual([]);
   });
+
+  it("lets the oldest saves of the same scenario make room, and says so", () => {
+    const other = { ...demo, id: "other" };
+    saveGame(other, "axis", snap(1));
+    for (const turn of [2, 3]) expect(saveGame(demo, "axis", snap(turn))).toEqual({ kept: true, dropped: 0 });
+    room = JSON.stringify(state).length * 3.5;
+    expect(saveGame(demo, "axis", snap(4))).toEqual({ kept: true, dropped: 1 });
+    expect(listSaves().map((s) => s.turn)).toEqual([4, 3, 1]);
+  });
+
+  it("does not claim to have saved when there is no room at all, and loses nothing", () => {
+    autoSave(demo, "axis", snap(2), 1);
+    const before = listAutoSaves();
+    room = JSON.stringify(before).length;
+    const longer = { ...state, note: "x".repeat(1000) } as typeof state;
+    expect(saveGame(demo, "axis", { ...snap(3), state: longer })).toEqual({ kept: false, dropped: 0 });
+    expect(listSaves()).toEqual([]);
+    expect(listAutoSaves()).toEqual(before);
+  });
 });

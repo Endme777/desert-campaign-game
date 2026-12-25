@@ -14,7 +14,7 @@ import { MapToolbar } from "./panels/MapToolbar";
 import { setSound } from "./sound";
 import type { Visuals } from "./visuals";
 import { loadVisuals, storeVisuals } from "./visuals";
-import type { SavedGame, Session, TurnSnapshot } from "./session";
+import type { SavedGame, SaveResult, Session, TurnSnapshot } from "./session";
 import { nextStep, roundOf, type OrderQueue } from "./orderQueue";
 import { autoSave, deleteSave, downloadSave, listAutoSaves, listSaves, makeSave, newGame, readSaveFile, saveGame, useSession } from "./session";
 import { EventLog } from "./panels/EventLog";
@@ -386,7 +386,7 @@ function Game(props: { now: { current: Pick<Session, "state" | "chronicle" | "tu
   const [selectedHex, setSelectedHex] = useState<HexId | null>(null);
   const [orders, setOrders] = useState<OrdersDraft>({});
   const [retreating, setRetreating] = useState<readonly string[]>([]);
-  const [saved, setSaved] = useState<Session["turnStart"]>(null);
+  const [saved, setSaved] = useState<{ snap: Session["turnStart"]; result: SaveResult } | null>(null);
   const [setupPiece, setSetupPiece] = useState<string | null>(null);
   const [setupTrucks, setSetupTrucks] = useState<Trucks | null>(null);
   const [showOptions, setShowOptions] = useState(false);
@@ -631,11 +631,14 @@ function Game(props: { now: { current: Pick<Session, "state" | "chronicle" | "tu
           title="Only the start of a Game-Turn can be saved."
           onClick={() => {
             if (!snap) return;
-            saveGame(content, HUMAN, snap);
-            setSaved(snap);
+            setSaved({ snap, result: saveGame(content, HUMAN, snap) });
           }}
         >
-          {snap && saved === snap ? `Saved (Game-Turn ${snap.turn})` : `Save start of Game-Turn ${snap?.turn ?? ""}`}
+          {!snap || saved?.snap !== snap
+            ? `Save start of Game-Turn ${snap?.turn ?? ""}`
+            : !saved.result.kept
+              ? "Not saved, no room here: use Save to file"
+              : `Saved (Game-Turn ${snap.turn})${saved.result.dropped > 0 ? `, ${saved.result.dropped === 1 ? "the oldest save" : `the ${saved.result.dropped} oldest saves`} made room` : ""}`}
         </button>
         <button
           aria-pressed={showForces}
@@ -676,7 +679,7 @@ function Game(props: { now: { current: Pick<Session, "state" | "chronicle" | "tu
           Report a bug
         </button>
         <button className="secondary" onClick={() => {
-            const lost = state !== props.start.state && (state !== snap?.state || saved !== snap);
+            const lost = state !== props.start.state && (state !== snap?.state || saved?.snap !== snap || !saved.result.kept);
             if (!lost || p.kind === "gameOver" || window.confirm("Leave this game? What has not been saved is lost.")) props.onQuit();
           }}>
           Main menu
