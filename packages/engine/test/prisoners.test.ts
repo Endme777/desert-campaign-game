@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { GameContent, GameState } from "../src/index.js";
-import { apply, checkEscapes, createGame, formGuards, movePrisoners, moveReplacements, neighbourIds, orderPrisoners, returnGuards, recapture, takePrisoners } from "../src/index.js";
+import { apply, checkEscapes, createGame, formGuards, movePrisoners, moveReplacements, neighbourIds, orderPrisoners, returnGuards, recapture, returningPrisoners, takePrisoners } from "../src/index.js";
 import { begin } from "../src/draft.js";
 import { infantry, testContent } from "./fixture.js";
 
@@ -114,5 +114,22 @@ describe("prisoners", () => {
     expect(returnGuards(d, "axis", gone.id, "a1", 2)).toBeNull();
     expect(d.s.units[gone.id]).toBeUndefined();
     expect(d.s.units["a1"]!.elements[0]!.toe).toBe(7);
+  });
+
+  it("come home where no enemy stands, and wait a Stage when there is no such place (28.24)", () => {
+    const { content: base, state } = setup();
+    const content: GameContent = { ...base, scenario: { ...base.scenario, trainingHexes: { axis: ["C0101", "C0202"] } } };
+    const d = begin(content, state);
+    const { turn, stage } = d.s.clock;
+    const due = { side: "axis" as const, turn, stage, points: 2 };
+    d.s.units["c1"]!.hex = "C0101";
+    d.s.returning = [{ ...due }];
+    returningPrisoners(d);
+    expect(d.s.replacements.filter((r) => r.side === "axis").map((r) => r.hex)).toEqual(["C0202"]);
+    d.s.units["c2"] = { ...d.s.units["c1"]!, id: "c2", hex: "C0202" };
+    d.s.returning = [{ ...due }];
+    returningPrisoners(d);
+    expect(d.s.replacements.filter((r) => r.side === "axis")).toHaveLength(1);
+    expect(d.s.returning).toEqual([expect.objectContaining({ turn, stage: stage + 1, points: 2 })]);
   });
 });

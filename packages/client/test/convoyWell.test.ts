@@ -4,6 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import type { GameContent, GameState } from "@desert/engine";
 import { apply, createGame } from "@desert/engine";
 import { infantry, testContent } from "../../engine/test/fixture.js";
+import { describe as describeEvent } from "../src/describe.js";
 import { DecisionPanel } from "../src/panels/DecisionPanel.js";
 
 /** The Axis Truck Convoy Movement Phase with one convoy standing on a bir. */
@@ -31,6 +32,15 @@ const html = (content: GameContent, state: GameState) =>
       dispatch: () => {}, decision: "d", onTarget: () => {}, fight: [], setupPiece: null, setupTrucks: null, onSetupPiece: () => {}, onSetupTrucks: () => {},
     }),
   );
+
+describe("the diary", () => {
+  it("speaks of a truck convoy at a well, also when the convoy is gone since", () => {
+    const { content, state } = atConvoys(true);
+    const drawn = { type: "WellDrawn" as const, unitId: "cv999", side: "axis" as const, hex: "C0303", water: 5 };
+    expect(describeEvent(drawn, state, content)).toContain("A truck convoy drew 5 water");
+    expect(describeEvent({ ...drawn, water: 0 }, state, content)).toContain("A truck convoy got no water");
+  });
+});
 
 describe("convoy window", () => {
   it("offers to fill up at a bir, and not where there is no well or the well is known dry (52.13)", () => {

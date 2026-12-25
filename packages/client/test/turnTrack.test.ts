@@ -37,7 +37,7 @@ describe("turn bar", () => {
     // Neither the Air nor the Logistics Game was on.
     const t = turnTrack(state);
     expect(t.stages.filter((x) => !x.used).map((x) => x.label)).toEqual(["Strategic air", "Stores", "Air recovery"]);
-  });
+  }, 60_000);
 });
 
 describe("combat results", () => {

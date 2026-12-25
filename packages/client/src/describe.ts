@@ -187,6 +187,9 @@ export function weatherText(w: Weather): string {
   return `${WEATHER_NAMES[w.kind]}${where} (${w.season})`;
 }
 
+/** Truck convoys have numbers for names, and may be gone by the time the diary is read. */
+export const isConvoyId = (id: string): boolean => /^cv\d+$/.test(id);
+
 export function describe(e: GameEvent, state: GameState, content: GameContent, human: Side = "axis"): string | null {
   // A unit lost since then is no longer in the state; its name is still in the scenario.
   const name = (id: string) => state.units[id]?.name ?? content.scenario.units.find((u) => u.id === id)?.name ?? content.scenario.reinforcements?.find((r) => r.unit.id === id)?.unit.name ?? id;
@@ -370,7 +373,7 @@ export function describe(e: GameEvent, state: GameState, content: GameContent, h
     case "SupplyFlown":
       return `A supply unit was flown from ${at(e.from)} to ${at(e.to)}.`;
     case "WellDrawn":
-      if (!state.units[e.unitId] && state.logistics?.convoys.some((c) => c.id === e.unitId))
+      if (isConvoyId(e.unitId))
         return e.water > 0 ? `A truck convoy drew ${e.water} water from the well at ${at(e.hex)}.` : `A truck convoy got no water from the well at ${at(e.hex)}.`;
       return e.water > 0 ? `${name(e.unitId)} drew ${e.water} water from the well at ${at(e.hex)}.` : `${name(e.unitId)} got no water from the well at ${at(e.hex)}.`;
     case "WellDepleted":
