@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { GameContent, GameState, Supplies, UnitSetup, VictoryPoints } from "@desert/engine";
-import { apply, createGame, hexDistance, viewFor } from "@desert/engine";
-import { campaignObjective, createAi, offensiveStock, planAntiTankAddOn, planConvoys, planFormRaider, planProduction, planReserves, planSquadOrders, releaseReserves, trainingPlan, planTravel, planRaid, planSites, planUpgrade, raiderMoves, stockedForOffensive, strongEnoughToAttack } from "@desert/ai";
+import { apply, createGame, fuelAvailable, fuelPerBlock, hexDistance, viewFor } from "@desert/engine";
+import { campaignObjective, createAi, offensiveStock, planSupplyOrders, planAntiTankAddOn, planConvoys, planFormRaider, planProduction, planReserves, planSquadOrders, releaseReserves, trainingPlan, planTravel, planRaid, planSites, planUpgrade, raiderMoves, stockedForOffensive, strongEnoughToAttack } from "@desert/ai";
 import { infantry, tanks, testContent } from "../../engine/test/fixture.js";
 import type { BrokenDown } from "@desert/engine";
 
@@ -425,5 +425,37 @@ describe("the computer's journeys by rail (8.7)", () => {
     expect(hexDistance(cmd.order.to, "C0101")).toBeLessThan(hexDistance("C0308", "C0101"));
     expect(hexDistance(cmd.order.to, "C0101")).toBeGreaterThanOrEqual(4);
     expect(apply(c, r.state, cmd).ok).toBe(true);
+  });
+});
+
+describe("the computer's supply orders (32.33)", () => {
+  it("sends the nearest supply unit with fuel to troops that have none left, and leaves it to the game once they have gone", () => {
+    const c = testContent([tanks("t1", "commonwealth", "C0909"), infantry("foe", "axis", "C0505")], {
+      supply: [
+        { side: "commonwealth", hex: "C0909", ammo: 40, fuel: 0 },
+        { side: "commonwealth", hex: "C0101", ammo: 40, fuel: 50 },
+        { side: "commonwealth", hex: "C0102", ammo: 40, fuel: 50 },
+      ],
+    });
+    const s0 = createGame(c, 1).state;
+    const s: GameState = { ...s0, pending: { kind: "movement", side: "commonwealth", movableUnits: [] } };
+    const t1 = s.units["t1"]!;
+    expect(fuelAvailable(c, s, t1)).toBeLessThan(fuelPerBlock(c, t1));
+    const far = Object.values(s.supply).filter((x) => x.fuel > 0).sort((a, b) => hexDistance(a.hex, "C0909") - hexDistance(b.hex, "C0909"))[0]!;
+    const cmd = planSupplyOrders(c, s, "commonwealth");
+    expect(cmd).toEqual({ type: "OrderSupply", side: "commonwealth", supplyId: far.id, order: { to: "C0909" } });
+    const ordered = apply(c, s, cmd!);
+    if (!ordered.ok) throw new Error(ordered.error);
+    expect(ordered.state.supply[far.id]!.order).toEqual({ to: "C0909" });
+    // One supply unit on its way is enough.
+    const going: GameState = { ...s, supply: ordered.state.supply };
+    expect(planSupplyOrders(c, going, "commonwealth")).toBe(null);
+    // Arrived and told to stay, it is left to the game once no troops of its side are near.
+    const arrived: GameState = { ...s, supply: { ...s.supply, [far.id]: { ...far, hex: "C0909", order: { to: null } } } };
+    expect(planSupplyOrders(c, arrived, "commonwealth")).toBe(null);
+    const gone: GameState = { ...arrived, units: { ...arrived.units, t1: { ...t1, hex: "C0101" } } };
+    expect(planSupplyOrders(c, gone, "commonwealth")).toEqual({ type: "OrderSupply", side: "commonwealth", supplyId: far.id });
+    // The Logistics Game has no supply units to order.
+    expect(planSupplyOrders(c, { ...s, logistics: {} as GameState["logistics"] }, "commonwealth")).toBe(null);
   });
 });
