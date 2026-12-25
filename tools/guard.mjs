@@ -6,7 +6,7 @@
  *   node tools/guard.mjs --message <file>    looks at a commit message (the commit-msg hook)
  *
  * Everywhere it looks for names and kinds of files that have no place here. On a computer that has the original's data
- * and rules text, it also compares with them: ids and make-up of units, the terrain of its map, and eight words in a row
+ * and rules text, it also compares with them: ids and make-up of units, its table of formations, the terrain of its map, and eight words in a row
  * from its rules. Those are read from a folder outside this repository and are never copied here:
  *
  *   git config desert.private <folder with packages/content/data and "Campaign Rules">
@@ -46,11 +46,16 @@ if (message) {
 const ids = new Set();
 const parts = new Set();
 const traced = { hexes: {}, sides: new Set() };
+const chart = new Set();
 const book = new Set();
 const words = (t) => t.toLowerCase().match(/[a-z0-9']+/g) ?? [];
 const sideKey = (h) => `${[h[0], h[1]].sort().join()}${h[2]}`;
 const partsOf = (u) => (u.elements?.length >= 4 && new Set(u.elements.map((e) => e.toe)).size > 2 ? `${u.elements.map((e) => e.toe).join(",")}|${Object.values(u.trucks ?? {}).join(",")}` : "");
 const unitsOf = (d) => [...(d.scenario?.units ?? []), ...(d.scenario?.reinforcements ?? []).map((r) => r.unit)];
+/** The entries of a table of formations, without the names of the formations in it. */
+const formations = (d) =>
+  Object.values(d.rules?.organization?.chart ?? {}).flat().filter((e) => e.places?.length > 2)
+    .map((e) => JSON.stringify([e.places.map((p) => [p.of.map((x) => (/[.-]/.test(x) ? "*" : x)), p.sizes ?? []]), e.fromTurn ?? 0, e.toTurn ?? 0]));
 if (home) {
   const data = join(home, "packages/content/data");
   const text = join(home, "Campaign Rules");
@@ -61,6 +66,7 @@ if (home) {
       Object.assign(traced.hexes, d.hexes);
       for (const h of d.hexsides) traced.sides.add(sideKey(h));
     }
+    for (const f of formations(d)) chart.add(f);
     for (const id of Object.keys(d.elementTypes ?? {})) if (/[./-]/.test(id)) ids.add(id);
     for (const u of unitsOf(d)) {
       if (u.id.length > 5 && u.id.includes("-")) ids.add(u.id);
@@ -71,7 +77,7 @@ if (home) {
     const w = words(readFileSync(join(text, f), "utf8"));
     for (let i = 0; i + 8 <= w.length; i++) book.add(w.slice(i, i + 8).join(" "));
   }
-  if (ids.size === 0 || parts.size === 0 || book.size === 0 || traced.sides.size === 0) throw new Error("The original's data was found but could not be read, so nothing can be compared with it");
+  if (ids.size === 0 || parts.size === 0 || chart.size === 0 || book.size === 0 || traced.sides.size === 0) throw new Error("The original's data was found but could not be read, so nothing can be compared with it");
   // Work from this computer goes out under the public name, not a private address.
   if (staged) {
     const who = git("var", "GIT_AUTHOR_IDENT").toString() + git("var", "GIT_COMMITTER_IDENT").toString();
@@ -89,6 +95,8 @@ for (const name of list) {
   }
   const text = (staged ? git("show", `:${name}`) : readFileSync(name)).toString("utf8");
   lines(name, text);
+  // The numbers of the rules hold for any map: a hex in them can only come from another one.
+  if (name === "tools/scenarios/numbers.json") for (const h of new Set(text.match(/"[A-E]\d{4}"/g) ?? [])) report(name, `a hex, ${h}, among the numbers of the rules`);
   if (!home) continue;
   const known = [...new Set([...text.matchAll(/["'`]([^"'`\n]{3,40})["'`]/g)].map((m) => m[1]))].filter((q) => ids.has(q));
   if (known.length > 0) report(name, `ids from the original's data: ${known.slice(0, 8).join(", ")}${known.length > 8 ? ` and ${known.length - 8} more` : ""}`);
@@ -107,6 +115,9 @@ for (const name of list) {
     const sides = d.hexsides ?? [];
     if (sides.length > 50 && sides.filter((h) => traced.sides.has(sideKey(h))).length / sides.length > 0.4) report(name, "the hexsides follow the original's map");
   }
+  const own = formations(d);
+  const taken = own.filter((f) => chart.has(f)).length;
+  if (taken > 5 && taken / own.length > 0.5) report(name, `the table of formations follows the original's: ${taken} of ${own.length} entries`);
   for (const u of unitsOf(d)) if (partsOf(u) && parts.has(partsOf(u))) report(name, `${u.id} is built from the same parts as a unit of the original`);
 }
 finish(`${list.length} files`);
