@@ -279,8 +279,12 @@ export function createAi(side: Side, settings: AiSettings = DEFAULT_AI_SETTINGS,
   /** The state of the last decision, to name what a refused reaction got wrong (the computer sees less than the game). */
   let seen: GameState | null = null;
   const stageKey = (st: GameState) => `${st.clock.turn}.${st.clock.stage}.${st.clock.half}`;
+  /** Any other order the game refused, by the segment it was given in. */
+  const orderKey = (st: GameState, cmd: Command) => `order|${stageKey(st)}.${st.clock.segment}|${JSON.stringify(cmd)}`;
   return {
     rejected(cmd: Command, error?: string) {
+      if (refused.size > 500) refused.clear();
+      if (seen) refused.add(orderKey(seen, cmd));
       if (cmd.type === "React" && seen) {
         const at = seen;
         const named = cmd.moves.filter((m) => error && at.units[m.unitId] && error.includes(at.units[m.unitId]!.name));
@@ -289,7 +293,6 @@ export function createAi(side: Side, settings: AiSettings = DEFAULT_AI_SETTINGS,
       }
       if (cmd.type !== "MoveUnit" || !plan) return;
       refused.add(`${plan.key}|${cmd.unitId}|${cmd.to}`);
-      if (refused.size > 500) refused.clear();
     },
     name: `${settings.posture === "aggressive" ? "Aggressive" : "Historical"} ${settings.difficulty}`,
     settings,
@@ -297,6 +300,7 @@ export function createAi(side: Side, settings: AiSettings = DEFAULT_AI_SETTINGS,
       const state = view.state;
       const p = state.pending;
       if (p.kind === "gameOver" || p.side !== side) return null;
+      seen = state;
       if (!content) {
         // Without content the AI can only pass.
         if (p.kind === "initiative") return { type: "ChooseOrder", side, goFirst: true };
@@ -329,23 +333,25 @@ export function createAi(side: Side, settings: AiSettings = DEFAULT_AI_SETTINGS,
           return { type: "PlaceStartForts", side, hexes };
         }
         case "movement": {
+          // Tried on what this side sees; dice and hidden enemies can still make the game refuse, and then not the same again.
+          const goes = (cmd: Command) => !refused.has(orderKey(state, cmd)) && apply(content, state, cmd).ok;
           // Squadrons whose base the enemy is closing on fall back first.
           const repair = planAirRepair(content, state, side);
-          if (repair) return repair;
+          if (repair && !refused.has(orderKey(state, repair))) return repair;
           const build = planFortification(content, state, side, prof);
-          if (build) return build;
+          if (build && !refused.has(orderKey(state, build))) return build;
           const works = planWorks(content, state, side);
-          if (works) return works;
+          if (works && !refused.has(orderKey(state, works))) return works;
           const fieldWorks = planFieldWorks(content, state, side);
-          if (fieldWorks && apply(content, state, fieldWorks).ok) return fieldWorks;
+          if (fieldWorks && goes(fieldWorks)) return fieldWorks;
           const site = planSites(content, state, side);
-          if (site && apply(content, state, site).ok) return site;
+          if (site && goes(site)) return site;
           // The chariots go to Alexandria as soon as they can (30.4).
           if (side === "axis" && !state.fleetRaids?.raid && typeof chariotRaid(content, state, side) !== "string") return { type: "PlanChariots", side, plan: true };
           const raider = planFormRaider(content, state, side);
-          if (raider && apply(content, state, raider).ok) return raider;
+          if (raider && goes(raider)) return raider;
           const raid = planRaid(content, state, side);
-          if (raid && apply(content, state, raid).ok) return raid;
+          if (raid && goes(raid)) return raid;
           for (const extra of [
             planCommandos(content, state, side),
             planRides(content, state, side),
@@ -362,43 +368,43 @@ export function createAi(side: Side, settings: AiSettings = DEFAULT_AI_SETTINGS,
             planCoasters(content, state, side),
             planTravel(content, state, side),
           ])
-            if (extra && apply(content, state, extra).ok) return extra;
+            if (extra && goes(extra)) return extra;
           const evacuate = planSquadronMoves(content, state, side)[0];
           if (evacuate) return { type: "MoveSquadron", side, squadronId: evacuate.squadronId, to: evacuate.to };
           // Held units are released as soon as the schedule allows, in the order the scenario lists them (61.38).
           const release = heldUnits(state, side).find((u) => releaseError(content, state, side, u.id) === null);
           if (release) return { type: "ReleaseHeld", side, unitId: release.id };
           const back = planRebuild(content, state, side);
-          if (back && apply(content, state, back).ok) return back;
+          if (back && goes(back)) return back;
           const shift = planHistoricalShift(content, state, side);
-          if (shift) return shift;
+          if (shift && !refused.has(orderKey(state, shift))) return shift;
           // Reorganizing and dummies are looked for until there is nothing more to do in the segment.
           const seg = `${state.clock.turn}.${state.clock.stage}.${state.clock.half}.${state.clock.segment}`;
           if (done.reorganize !== seg) {
             const reorganize = planReorganize(content, state, side);
-            if (reorganize && apply(content, state, reorganize).ok) return reorganize;
+            if (reorganize && goes(reorganize)) return reorganize;
             done.reorganize = seg;
           }
           const group = planBattleGroups(content, state, side);
-          if (group && apply(content, state, group).ok) return group;
+          if (group && goes(group)) return group;
           const refit = planRefitTrucks(content, state, side);
-          if (refit && apply(content, state, refit).ok) return refit;
+          if (refit && goes(refit)) return refit;
           const expedient = planExpedient(content, state, side);
-          if (expedient && apply(content, state, expedient).ok) return expedient;
+          if (expedient && goes(expedient)) return expedient;
           if (done.dummies !== seg) {
             const dummy = planDummies(content, state, side);
-            if (dummy && apply(content, state, dummy).ok) return dummy;
+            if (dummy && goes(dummy)) return dummy;
             done.dummies = seg;
           }
           const guns = planAntiTankAddOn(content, state, side);
-          if (guns && apply(content, state, guns).ok) return guns;
+          if (guns && goes(guns)) return guns;
           const upgrade = planUpgrade(content, state, side);
-          if (upgrade && apply(content, state, upgrade).ok) return upgrade;
+          if (upgrade && goes(upgrade)) return upgrade;
           const leave = planVoluntaryWithdrawal(content, state, side);
           if (leave) return { type: "WithdrawVoluntarily", side, unitId: leave };
           for (const m of raiderMoves(content, state, side)) {
             const move: Command = { type: "MoveUnit", side, unitId: m.unitId, to: m.to };
-            if (!refused.has(`${seg}|${m.unitId}|${m.to}`) && apply(content, state, move).ok) return move;
+            if (!refused.has(`${seg}|${m.unitId}|${m.to}`) && goes(move)) return move;
           }
           const key = `${state.clock.turn}.${state.clock.stage}.${state.clock.half}.${state.clock.segment}`;
           if (!plan || plan.key !== key) plan = { key, moves: planMoves(content, state, side, prof) };
@@ -406,7 +412,7 @@ export function createAi(side: Side, settings: AiSettings = DEFAULT_AI_SETTINGS,
           const on = state.halted;
           if (on && !refused.has(`${key}|${on.unitId}|${on.to}`)) {
             const move: Command = { type: "MoveUnit", side, unitId: on.unitId, to: on.to };
-            if (apply(content, state, move).ok) return move;
+            if (goes(move)) return move;
           }
           while (plan.moves.length > 0) {
             const m = plan.moves.shift()!;
@@ -417,7 +423,7 @@ export function createAi(side: Side, settings: AiSettings = DEFAULT_AI_SETTINGS,
             // not known beforehand, so a unit that could only count on the well's best rolls stays where it is.
             if (!surelyWatered(content, state, u)) continue;
             const move: Command = { type: "MoveUnit", side, unitId: m.unitId, to: m.to };
-            if (!apply(content, state, move).ok) continue;
+            if (!goes(move)) continue;
             return move;
           }
           return { type: "EndMovement", side };
@@ -434,7 +440,6 @@ export function createAi(side: Side, settings: AiSettings = DEFAULT_AI_SETTINGS,
         case "reaction": {
           // Moves can get in each other's way (stacking, fuel from the same dump): keep those that still work in order.
           const kept: { unitId: string; to: HexId }[] = [];
-          seen = state;
           for (const m of planReaction(content, state, side, prof, p.units)) {
             if (refused.has(`react|${stageKey(state)}|${m.unitId}|${m.to}`)) continue;
             if (apply(content, state, { type: "React", side, moves: [...kept, m] }).ok) kept.push(m);

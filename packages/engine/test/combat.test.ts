@@ -274,6 +274,19 @@ describe("retreats and breaking off (8.6, 13.2, 15.81, 15.82)", () => {
     expect(d.s.units["c1"]!.cohesion).toBe(c.rules.cohesion.vacateGain);
   });
 
+  it("do not end in a hex held by enemy replacements (20.42)", () => {
+    const { c, s } = setup([infantry("a1", "axis", "C0505"), infantry("c1", "commonwealth", "C0506", 12)], {}, (x) => {
+      const y = fixedLoss(0, 0)(x);
+      return { ...y, rules: { ...y.rules, closeAssault: y.rules.closeAssault.map((k) => ({ ...k, defenderRetreat: [[2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]] })) } };
+    });
+    const taken = many(c, s, (x) => resolveAssaults(x, attack(["c1"])), 1)[0]!.s.units["a1"]!.hex;
+    const type = s.units["c1"]!.elements[0]!.type;
+    const held: GameState = { ...s, replacements: [{ id: "r1", side: "commonwealth", hex: taken, type, toe: 4, unitId: null, trainingLeft: 0 }] };
+    const after = many(c, held, (x) => resolveAssaults(x, attack(["c1"])), 1)[0]!.s.units["a1"]!.hex;
+    expect(after).not.toBe(taken);
+    expect(after).not.toBe("C0505");
+  });
+
   it("before the assault pay for breaking off, go where the player says, and earn the attacker nothing", () => {
     const { c, s } = setup([infantry("a1", "axis", "C0505"), infantry("c1", "commonwealth", "C0506", 12)]);
     const ready: GameState = { ...s, clock: { ...s.clock, activeSide: "commonwealth" }, pending: { kind: "combat", side: "commonwealth", targets: ["C0505"], obligations: [] } };
