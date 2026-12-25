@@ -157,12 +157,14 @@ store, lorries = sep.store, crusader.lorries
 logistics = copy(crusader.logistics)
 logistics.update({
     "dumps": [
-        store(A, west(33, 1), 1400, 700, 900, 800), store(A, west(31, 1), 1200, 500, 900, 800), store(A, west(29, 1), 1200, 700, 900, 800), store(A, "D3519", 1300, 700, 900, 800), store(A, "El Daba", 1500, 1200, 2000, 900), store(A, "Fuka", 800, 700, 1200, 800),
+        # Ammunition stacked at the guns of both lines, out of the dumps behind them, est.: a unit draws only on what lies in its own hex, and one load is gone after the first bombardment.
+        *(store(A, f"D{row}21", 200, 0, 0) for row in range(28, 36)), *(store(C, h, 300, 0, 0) for h in ("D3523", "D3423", "D3323", "D3223", "D3123", "D3023", "D2923", "D2824")),
+        store(A, west(33, 1), 1000, 700, 900, 800), store(A, west(31, 1), 800, 500, 900, 800), store(A, west(29, 1), 800, 700, 900, 800), store(A, "D3519", 900, 700, 900, 800), store(A, "El Daba", 1500, 1200, 2000, 900), store(A, "Fuka", 800, 700, 1200, 800),
         store(A, "Mersa Matruh", 1200, 900, 2500, 900), store(A, "Sollum", 300, 300, 500, 200), store(A, "Bardia", 400, 400, 800, 300), store(A, "Tobruk", 2000, 2500, 4000, 1000), store(A, "Derna", 300, 500, 800), store(A, "Benghazi", 1500, 2500, 4000),
         store(A, "Agedabia", 200, 500, 400), store(A, "El Agheila", 600, 1000, 1200, 300), store(A, "Siwa", 100, 200, 200), store(A, "Giarabub", 40, 80, 80), store(A, "Jalo", 40, 60, 80),
         store(A, "Fuka", 100, 700, 0, air=True), store(A, "El Daba", 80, 500, 0, air=True), store(A, "Mersa Matruh", 100, 700, 0, air=True), store(A, "Tobruk", 100, 1000, 0, air=True), store(A, "Derna", 50, 500, 0, air=True), store(A, "Benghazi", 100, 1000, 0, air=True),
-        store(C, east(34, 1), 1500, 4500, 1000, 1000), store(C, east(33, 2), 1500, 5000, 1000, 1000), store(C, east(32, 1), 1500, 4000, 1000, 1000), store(C, east(31, 1), 1500, 4000, 1000, 1000), store(C, east(29, 1), 1500, 4500, 1000, 1000),
-        store(C, "El Alamein", 2500, 8000, 3000, 1000), store(C, "D3327", 1500, 5000, 1000, 1000), store(C, "Burg el Arab", 2500, 8000, 3000, 1000),
+        store(C, east(34, 1), 1200, 4500, 1000, 1000), store(C, east(33, 2), 1200, 5000, 1000, 1000), store(C, east(32, 1), 1200, 4000, 1000, 1000), store(C, east(31, 1), 1200, 4000, 1000, 1000), store(C, east(29, 1), 1200, 4500, 1000, 1000),
+        store(C, "El Alamein", 1600, 8000, 3000, 1000), store(C, "D3327", 1500, 5000, 1000, 1000), store(C, "Burg el Arab", 2500, 8000, 3000, 1000),
         store(C, "Burg el Arab", 300, 4000, 0, air=True), store(C, "D3530", 300, 4000, 0, air=True),
     ],
     "convoys": [lorries(A, "El Daba", 10, 60, 20), lorries(A, "Fuka", 5, 50, 20), lorries(A, "Mersa Matruh", 5, 50, 25), lorries(A, "Tobruk", 5, 50, 30), lorries(A, "Benghazi", 5, 30, 15),
