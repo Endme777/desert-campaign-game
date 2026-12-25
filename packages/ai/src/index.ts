@@ -68,6 +68,7 @@ import {
   storesNeed,
   truckCapacity,
   outOfAmmo,
+  ammoCapacity,
   zocMap,
 } from "@desert/engine";
 
@@ -542,6 +543,13 @@ export function ammoDryNearEnemy(content: GameContent, state: GameState, side: S
   );
 }
 
+/** Would a unit without ammunition be in danger of giving up in this hex: the enemy near, and no ammunition there? */
+export function dryAt(content: GameContent, state: GameState, side: Side, hex: HexId, foes: readonly HexId[]): boolean {
+  if (!state.logistics || availableAt(content, state, side, hex, "ammo") > 0) return false;
+  if (Object.values(state.units).some((o) => o.side === side && o.hex === hex && (o.log?.ammo ?? 0) > 0)) return false;
+  return foes.some((f) => hexDistance(f, hex) <= DRY_THREAT);
+}
+
 /**
  * Where each unit that may give up for want of ammunition goes (50.12): to a hex with ammunition or friends who have
  * some, out of the enemy's zone of control, else as far from the enemy as it gets; if it cannot get out of his zone of
@@ -1002,7 +1010,11 @@ function planMoves(content: GameContent, state: GameState, side: Side, prof: Pro
     }
     let best = u.hex;
     let bestScore = -Infinity;
+    // With no ammunition on it, whatever lies in its hex, it does not go where it would have to be brought back from
+    // at once (50.12).
+    const empty = !!u.log && u.log.ammo <= 0 && ammoCapacity(content, u) > 0;
     for (const [h, cost] of reach.cost) {
+      if (empty && h !== u.hex && dryAt(content, state, side, h, enemyHexes)) continue;
       let score = 0;
       if (goal) score -= (task ? Math.max(prof.objectiveWeight, 3) : prof.objectiveWeight) * hexDistance(h, goal);
       const ed = nearest(h, enemyHexes);

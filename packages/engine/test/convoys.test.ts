@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ConvoySetup, DumpSetup, GameContent, GameState, UnitSetup } from "../src/index.js";
-import { apply, convoyCpa, createGame, room } from "../src/index.js";
+import { apply, convoyCpa, createGame, loadFraction, room } from "../src/index.js";
 import { infantry, tanks, testContent } from "./fixture.js";
 
 function ok(r: ReturnType<typeof apply>): GameState {
@@ -60,6 +60,20 @@ describe("truck convoys", () => {
     const after = ok(apply(cheap, mined, { type: "MoveConvoys", side: "axis", orders: [{ convoyId: id, to: "C0102" }] }));
     expect(after.logistics!.convoys[0]).toMatchObject({ hex: "C0102", cpSpent: free.cpSpent + 9, trucks: { medium: 4 } });
     expect(after.minefields[0]!.revealed).toBe(true);
+  });
+
+  it("leave behind what no longer fits when a mine takes a truck", () => {
+    const plain = logisticsContent([enemy], [base], [{ side: "axis", hex: "C0101", trucks: { light: 0, medium: 2, heavy: 0 } }]);
+    const construction = { ...plain.rules.construction!, mineLossRolls: [1, 2, 3, 4, 5, 6], minefieldCost: { ...plain.rules.construction!.minefieldCost, enemy: { ...plain.rules.construction!.minefieldCost.enemy, vehicle: 9 } } };
+    const c = { ...plain, rules: { ...plain.rules, construction } };
+    const s = { ...toConvoys(c), minefields: [{ id: "m1", side: "commonwealth" as const, hex: "C0102", dummy: false, revealed: false }] };
+    const id = s.logistics!.convoys[0]!.id;
+    const after = ok(apply(c, s, { type: "MoveConvoys", side: "axis", orders: [{ convoyId: id, load: { stores: 24 }, to: "C0102" }] }));
+    const cv = after.logistics!.convoys[0]!;
+    expect(cv).toMatchObject({ hex: "C0102", trucks: { medium: 1 } });
+    expect(loadFraction(c, cv.trucks, cv.cargo)).toBeLessThanOrEqual(1);
+    const left = after.logistics!.dumps.find((x) => x.hex === "C0102")!;
+    expect(cv.cargo.stores + left.stores).toBeCloseTo(24, 1);
   });
 
   it("carry no more than their trucks hold", () => {

@@ -233,6 +233,7 @@ export function driveConvoy(d: Draft, c: Mut<Convoy>, to: HexId, keepForUnload: 
     d.s.logistics!.convoys = d.s.logistics!.convoys.filter((x) => x.id !== c.id);
     return;
   }
+  leaveExcess(d, c);
   convoyBreakdown(d, c, path);
   if (!trap || !d.s.logistics!.convoys.some((x) => x.id === c.id)) return;
   if (!ambush(d, trap, c.id, dest)) return;
@@ -272,16 +273,23 @@ function convoyBreakdown(d: Draft, c: Mut<Convoy>, path: readonly HexId[]) {
     // With repair rules in play the trucks stay as broken-down vehicles to tow and mend (21.4, 22.23).
     if (d.content.rules.repair) addWreck(d, { side: c.side, origin: c.side, hex: c.hex, unitId: c.id, type: truckWreckType(t), toe: 1, destroyed: false });
   }
-  // What the lost trucks carried no longer fits and is left in the hex.
-  const used = loadFraction(d.content, c.trucks, c.cargo);
-  const spill = { ...NO_SUPPLIES } as Mut<Supplies>;
-  // What stays aboard is rounded down, so that the rounding never leaves the trucks over their load.
-  for (const k of KINDS) spill[k] = used > 1 ? r2(c.cargo[k] - Math.floor((c.cargo[k] / used) * 100) / 100) : 0;
   d.events.push(report);
+  leaveExcess(d, c);
+}
+
+/** What lost trucks carried no longer fits on the others and is left in the hex. */
+function leaveExcess(d: Draft, c: Mut<Convoy>) {
   if (totalTrucks(c.trucks) === 0) {
     putInDump(d, c.side, c.hex, c.cargo, true);
     d.s.logistics!.convoys = d.s.logistics!.convoys.filter((x) => x.id !== c.id);
-  } else if (KINDS.some((k) => spill[k] > 0)) {
+    return;
+  }
+  const used = loadFraction(d.content, c.trucks, c.cargo);
+  if (used <= 1) return;
+  const spill = { ...NO_SUPPLIES } as Mut<Supplies>;
+  // What stays aboard is rounded down, so that the rounding never leaves the trucks over their load.
+  for (const k of KINDS) spill[k] = r2(c.cargo[k] - Math.floor((c.cargo[k] / used) * 100) / 100);
+  if (KINDS.some((k) => spill[k] > 0)) {
     putInDump(d, c.side, c.hex, spill, true);
     for (const k of KINDS) c.cargo[k] = r2(c.cargo[k] - spill[k]);
   }
