@@ -3,7 +3,7 @@
 ```sh
 pnpm dev                 # run the game at http://localhost:5173
 pnpm test                # all tests
-pnpm typecheck           # TypeScript strict checks for every package
+pnpm typecheck           # TypeScript strict checks for every package, and the scenario files against the types
 pnpm build               # static build in packages/client/dist
 node tools/guard.mjs     # looks for material that must stay out
 ```

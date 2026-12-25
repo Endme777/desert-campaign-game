@@ -58,6 +58,26 @@ describe("units with no strength left (19.62)", () => {
     expect(state.units["a2"]).toBeDefined();
   });
 
+  it("loses a crew waiting for its vehicles once enemy vehicles repaired in the same hex are fit to fight", () => {
+    const c = content([infantry("a1", "axis", "C0505"), infantry("a2", "axis", "C0507"), infantry("c1", "commonwealth", "C0909"), infantry("c2", "commonwealth", "C0506")]);
+    const start = spent(c, createGame(c, 1).state, "a1");
+    const points: ReplacementPoints = { id: "r1", side: "commonwealth", hex: "C0505", type: "medium-tank", toe: 2, unitId: null, trainingLeft: 0 };
+    let state: GameState = { ...start, brokenDown: [wreck({ hex: "C0301" })] };
+    const play = (s: GameState) => {
+      while (s.pending.kind !== "combat") {
+        const side = (s.pending as { side: "axis" | "commonwealth" }).side;
+        const r = apply(c, s, s.pending.kind === "movement" ? { type: "EndMovement", side, fight: true } : { type: "ChooseOrder", side, goFirst: true });
+        if (!r.ok) throw new Error(r.error);
+        s = r.state;
+      }
+      return s;
+    };
+    expect(play(state).units["a1"]).toBeDefined();
+    state = play({ ...state, replacements: [points] });
+    expect(state.units["a1"]).toBeUndefined();
+    expect(Object.values(state.units).filter((u) => u.hex === "C0505" && u.side === "axis")).toEqual([]);
+  });
+
   it("keeps headquarters, whether they stood alone or have just lost their troops (3.34, 19.62)", () => {
     const c = content([
       { ...infantry("a1", "axis", "C0505"), size: "hq", elements: [{ type: HQ, toe: 1 }] },

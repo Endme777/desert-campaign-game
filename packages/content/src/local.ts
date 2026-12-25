@@ -4,7 +4,7 @@
  */
 import type { GameContent, HexId, MapData, Place } from "@desert/engine";
 
-interface TracedMap {
+export interface TracedMap {
   readonly hexes: Record<HexId, string>;
   readonly hexsides: MapData["hexsides"];
   readonly roads: [HexId, HexId][];
@@ -14,7 +14,7 @@ interface TracedMap {
   readonly unfinishedRailroads?: [HexId, HexId][];
 }
 
-interface ScenarioFile {
+export interface ScenarioFile {
   /** Map files under data/ this scenario is played on; map-cde.json when absent. */
   readonly maps?: readonly string[];
   readonly rules: GameContent["rules"];

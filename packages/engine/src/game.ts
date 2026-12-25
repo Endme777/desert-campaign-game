@@ -110,7 +110,7 @@ import { planProduction, openingPlan, productionArrivals, productionDecision, pr
 import { layOutMalta, maltaAaDiversion, maltaRebuild } from "./malta.js";
 import { marchOffMap, offMapMarches } from "./offmap.js";
 import { shiftTrucks } from "./trucks.js";
-import { standDown, standUp } from "./recruits.js";
+import { pointHexes, standDown, standUp } from "./recruits.js";
 import { checkEscapes, formGuards, movePrisoners, orderPrisoners, returnGuards, recapture, returningPrisoners } from "./prisoners.js";
 import { assignFleet, createShips, fleetArrivals, fleetDecision, fleetRaids, fleetStageEnd, hulkTarget, planChariots, planHarborAttack } from "./fleet.js";
 import { initiativeRating, isRommel, raidRommel, rommelAfterMove, rommelEscapes, rommelGermanyCheck, rommelRaidError, rommelStageStart } from "./rommel.js";
@@ -1415,6 +1415,18 @@ function arrive(d: Draft, unitId: string, side: Side) {
   takeGround(d, u, path, side);
 }
 
+/** Troops of `side` have the hex: enemies there with no fighting strength are lost. */
+function overrunStrengthless(d: Draft, hex: HexId, side: Side) {
+  for (const o of Object.values(d.s.units)) {
+    if (o.hex !== hex || o.side === side || o.raider || isCombatUnit(d.content, o as Unit)) continue;
+    if (isRommel(d.content, o as Unit) && rommelEscapes(d, o)) continue;
+    d.s.totals[o.side].unitsLost += 1;
+    d.events.push({ type: "UnitEliminated", unitId: o.id, name: o.name, side: o.side, reason: "overrun" });
+    rememberLost(d, o as Unit);
+    delete d.s.units[o.id];
+  }
+}
+
 /** What a unit takes, overruns and drives off along its way. */
 function takeGround(d: Draft, unit: Unit, path: readonly HexId[], side: Side) {
   const { content } = d;
@@ -1427,14 +1439,7 @@ function takeGround(d: Draft, unit: Unit, path: readonly HexId[], side: Side) {
       overrunReplacements(d, h, side);
       recapture(d, h, side);
       // Headquarters and other units with no fighting strength are overrun; raiders slip away unless spotted.
-      for (const o of Object.values(d.s.units)) {
-        if (o.hex !== h || o.side === side || o.raider || isCombatUnit(content, o as Unit)) continue;
-        if (isRommel(content, o as Unit) && rommelEscapes(d, o)) continue;
-        d.s.totals[o.side].unitsLost += 1;
-        d.events.push({ type: "UnitEliminated", unitId: o.id, name: o.name, side: o.side, reason: "overrun" });
-        rememberLost(d, o as Unit);
-        delete d.s.units[o.id];
-      }
+      overrunStrengthless(d, h, side);
     }
   }
   if (isCombatUnit(content, unit)) passRail(d, side, path);
@@ -1559,6 +1564,8 @@ function endMovement(d: Draft, fight = false) {
   const frozen = unitsToFreeze(d.content, d.s as GameState, side);
   for (const id of frozen) d.s.units[id]!.frozen = true;
   if (frozen.length > 0) d.events.push({ type: "Frozen", side, units: frozen });
+  // A crew waiting for its vehicles does not outlast enemy ones repaired in the same hex.
+  for (const by of ["axis", "commonwealth"] as const) for (const h of pointHexes(d.content, d.s as GameState, by)) overrunStrengthless(d, h, by);
   standUp(d, side);
   dryUnitsGiveUp(d);
   d.s.pending = { kind: "combat", side, targets: [], obligations: [], ...(fight ? { asked: true as const } : {}) };
