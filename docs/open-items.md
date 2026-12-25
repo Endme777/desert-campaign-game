@@ -6,7 +6,7 @@
 - Allow two works in one hex; the planner still skips any hex with a work.
 - Replacement vehicles on the way need fuel along the route and can break down: plan for that.
 - Troops without ammunition surrender next to the enemy when a combat segment starts, or when guns fire at them. The computer loses many units this way: bring ammunition up in time, or pull such units back before the movement ends.
-- In the Logistics Game the lorries of an attacking army fill up with fuel and stop fetching ammunition. At El Alamein the Commonwealth attack runs dry in the first week although its dumps are full.
+- In the Logistics Game the Commonwealth attack at El Alamein still runs short of ammunition, so the computer loses the battle as the Commonwealth.
 - Refit gun regiments with self-propelled guns, and fly transports. It does neither.
 
 ## Computer player in general
