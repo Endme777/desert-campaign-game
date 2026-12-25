@@ -397,7 +397,7 @@ export function movePrisoners(d: Draft, side: Side) {
   }
 }
 
-/** Escapees who got home come back as replacement points (28.24). */
+/** Escapees who got home come back as replacement points (28.24), in the first training hex without enemy units. */
 export function returningPrisoners(d: Draft) {
   const rules = d.content.rules.pows;
   if (!rules) return;
@@ -405,8 +405,15 @@ export function returningPrisoners(d: Draft) {
   const due = d.s.returning.filter((r) => r.turn === turn && r.stage === stage);
   d.s.returning = d.s.returning.filter((r) => !(r.turn === turn && r.stage === stage));
   for (const r of due) {
-    const hex = d.content.scenario.trainingHexes?.[r.side]?.[0] ?? d.content.scenario.supplySources[r.side][0];
-    if (!hex) continue;
+    const area = d.content.scenario.trainingHexes?.[r.side] ?? d.content.scenario.supplySources[r.side].slice(0, 1);
+    if (area.length === 0) continue;
+    const hex = area.find((h) => !Object.values(d.s.units).some((u) => u.side !== r.side && u.hex === h));
+    // Nowhere to go: they wait for the next Stage, like other replacements.
+    if (!hex) {
+      const next = stage < d.content.rules.stagesPerTurn ? { turn, stage: stage + 1 } : { turn: turn + 1, stage: 1 };
+      d.s.returning.push({ ...r, ...next });
+      continue;
+    }
     const type = rules.returnType[r.side];
     const id = `rp${d.s.nextId++}`;
     for (const [i, to] of shareOut(d, r.side, hex, { type }, r.points).entries())
