@@ -1183,6 +1183,7 @@ function planCombat(
   return { type: "SubmitCombat", side, assaults: assaults.filter((a) => a.units.length > 0), barrages: guns, ships };
 }
 export * from "./selfplay.js";
+export { planOffMap } from "./offmap.js";
 export { navalMix, offensiveStock, planConvoys, planNavalConvoys, planProduction, stockedForOffensive } from "./quartermaster.js";
 export { planAirMissions, planSquadronMoves, planStrategicAir } from "./airplan.js";
 export { planAntiTankAddOn, planHistoricalShift, planReorganize, planUpgrade, shiftGoals, cadreGoals, withdrawalGoals } from "./organizer.js";

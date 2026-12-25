@@ -4,7 +4,7 @@
  * the nearest box and comes back with full tanks and its ammunition.
  */
 import type { Command, GameContent, GameState, Side } from "@desert/engine";
-import { combatToe, hexDistance, MAP_EDGE, offMapMarchError, offMapStages } from "@desert/engine";
+import { ammoCapacity, combatToe, fuelRate, hexDistance, MAP_EDGE, offMapMarchError, offMapStages } from "@desert/engine";
 
 /** The enemy must be at least this far from the edge before a unit leaves the front to refill. */
 const SAFE_FROM_EDGE = 12;
@@ -20,7 +20,8 @@ export function planOffMap(content: GameContent, state: GameState, side: Side): 
   if (Object.values(state.units).some((u) => u.side !== side && combatToe(content, u) > 0 && hexDistance(u.hex, off.edge) < SAFE_FROM_EDGE)) return null;
   for (const u of Object.values(state.units).sort((a, b) => a.id.localeCompare(b.id))) {
     if (u.side !== side || u.hex !== off.edge || !u.log || combatToe(content, u) <= 0) continue;
-    const dry = u.log.hungryTurns > 0 || u.log.dryStages > 0 || u.log.fuel <= 0 || u.log.ammo <= 0;
+    // Some units burn no fuel: their empty tanks say nothing, and the boxes could not fill them either.
+    const dry = u.log.hungryTurns > 0 || u.log.dryStages > 0 || (u.log.fuel <= 0 && fuelRate(content, u) > 0) || (u.log.ammo <= 0 && ammoCapacity(content, u) > 0);
     if (!dry) continue;
     const near = off.boxes.map((b) => b.id).sort((a, b) => (offMapStages(content, u, MAP_EDGE, a) ?? 99) - (offMapStages(content, u, MAP_EDGE, b) ?? 99));
     const box = near.find((b) => offMapMarchError(content, state, side, u.id, b) === null);
