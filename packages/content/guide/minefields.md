@@ -31,4 +31,4 @@ terrain outside cities and enemy zones. An engineer unit resting a full
 Stage in a minefield clears it. They can take up your own side's fields too, if
 you order it.
 
-Both scenarios start without minefields.
+All scenarios start without minefields.

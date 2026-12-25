@@ -4,7 +4,7 @@ term: The Italian Advance into Egypt
 aliases: [scenario, Italian offensive]
 short: The shorter scenario, September and October 1940, six weeks. The large Italian 10th Army, most of it on foot, crosses the frontier against the small but mobile Western Desert Force.
 rules: []
-related: [victory, initiative, abstractLogistics, motorizationPoints]
+related: [raceToTobruk, victory, initiative, abstractLogistics, motorizationPoints]
 ---
 **Situation.** Italy declared war in June 1940, but for three months there
 was little more than patrolling along the border. In mid-September the 10th

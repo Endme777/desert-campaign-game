@@ -32,5 +32,5 @@ them for their colour, and they can be a real nuisance.
 
 The commandos of the Commonwealth have a page of their own.
 
-Long-range patrols take part in the Italian Campaign, not in the shorter
-Italian Advance. The German group is in neither.
+The Commonwealth has long-range patrols in every scenario so far. The German
+group is in none of them yet.

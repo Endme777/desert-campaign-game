@@ -26,4 +26,4 @@ battalion of some strength must sit in the hex for three full Stages, with a
 large amount of stores. Not in mountains, salt marsh, sand desert, cities or
 the Delta, and new works not inside an enemy zone of control.
 
-Both scenarios start with only the cities' built-in defences.
+All scenarios start with only the cities' built-in defences.

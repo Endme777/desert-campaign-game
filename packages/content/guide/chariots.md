@@ -8,7 +8,7 @@ related: [fleet, fleetBombardment]
 ---
 The Axis can order the raid in its own Movement Phase, and call it off
 again before it happens. It takes place in the seventh Stage after the
-order, but never before July 1941, so in neither scenario so far. The
+order, but never before July 1941, so in none of the scenarios so far. The
 Commonwealth learns of it only when the charges go off.
 
 One die says how many dice of damage the divers do: from three down to
