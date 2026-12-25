@@ -15,6 +15,7 @@ import { setSound } from "./sound";
 import type { Visuals } from "./visuals";
 import { loadVisuals, storeVisuals } from "./visuals";
 import type { SavedGame, Session, TurnSnapshot } from "./session";
+import { nextStep, roundOf, type OrderQueue } from "./orderQueue";
 import { autoSave, deleteSave, downloadSave, listAutoSaves, listSaves, makeSave, newGame, readSaveFile, saveGame, useSession } from "./session";
 import { EventLog } from "./panels/EventLog";
 import { SIDE_NAMES } from "./describe";
@@ -373,7 +374,7 @@ function Game(props: { now: { current: Pick<Session, "state" | "chronicle" | "tu
   const [showForces, setShowForces] = useState(false);
   const [managed, setManaged] = useState<string | null>(null);
   // Orders for several units, given one after the other as the game allows.
-  const [queue, setQueue] = useState<{ readonly left: readonly Command[]; readonly started: boolean } | null>(null);
+  const [queue, setQueue] = useState<OrderQueue | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   /** The unit moved last, until another click selects it again: a click on one's own troops then selects them instead of sending it there. */
   const [justMoved, setJustMoved] = useState<string | null>(null);
@@ -458,20 +459,24 @@ function Game(props: { now: { current: Pick<Session, "state" | "chronicle" | "tu
     return [...r.cost.keys()].some((h) => [...pickedIds].some((id) => state.units[id]!.hex !== h)) ? r : null;
   }, [content, state, pickedIds, moving, piece]);
 
-  // Give the next queued order once the last one has been carried out and it is the player's movement again.
+  // Give the next queued order once the last one has been carried out, with whatever had to be decided on the way, and
+  // the reports of it have been read.
+  const reading = !!session.report || !!session.fightDone;
   useEffect(() => {
-    if (!queue || session.busy) return;
-    if (queue.left.length === 0 || (queue.started && session.error) || !moving) {
+    if (!queue) return;
+    const step = nextStep(queue, state, HUMAN, { busy: session.busy, reading, error: !!session.error });
+    if (step === "wait") return;
+    if (step === "stop") {
       if (queue.left.length > 0) setNotice(`Stopped: ${queue.left.length} of the units did not carry out the order.`);
       setQueue(null);
       return;
     }
-    setQueue({ left: queue.left.slice(1), started: true });
+    setQueue({ ...queue, left: queue.left.slice(1), started: true });
     session.dispatch(queue.left[0]!);
-  }, [queue, session, moving]);
+  }, [queue, session, state, HUMAN, reading]);
   const giveAll = (left: readonly Command[]) => {
     setNotice(null);
-    setQueue({ left, started: false });
+    setQueue({ left, started: false, round: roundOf(state) });
   };
   function movePicked(to: HexId) {
     giveAll(picked.filter((u) => u.hex !== to).map((u) => ({ type: "MoveUnit", side: HUMAN, unitId: u.id, to })));
