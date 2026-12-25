@@ -49,15 +49,15 @@ describe("the computer's naval convoys to a rear station", () => {
 });
 
 describe("the lorries of the rear", () => {
-  const deliver = (dump: { ammo: number; fuel: number; stores: number }) => {
+  const deliver = (dump: { ammo: number; fuel: number; stores: number; water?: number }) => {
     const c = rearContent(100_000);
     const s = JSON.parse(JSON.stringify(createGame(c, 1, { logistics: true }).state)) as GameState;
     const limit = dumpLimit(c, "C0101")!;
     const there = s.logistics!.dumps.find((x) => x.hex === "C0101")!;
-    Object.assign(there, { ammo: limit.ammo * dump.ammo, fuel: limit.fuel * dump.fuel, stores: limit.stores * dump.stores, water: 0 });
+    Object.assign(there, { ammo: limit.ammo * dump.ammo, fuel: limit.fuel * dump.fuel, stores: limit.stores * dump.stores, water: limit.water * (dump.water ?? 1) });
     const before = { ...there };
     const stock = { ...s.logistics!.rear!["depot"]! };
-    const events: { type: string; supplies?: { ammo: number; fuel: number; stores: number } }[] = [];
+    const events: { type: string; supplies?: { ammo: number; fuel: number; stores: number; water: number } }[] = [];
     rearDeliveries({ content: c, s, events } as unknown as Parameters<typeof rearDeliveries>[0], "axis");
     return { before, there, stock, left: s.logistics!.rear!["depot"]!, brought: events.find((e) => e.type === "RearDelivered")?.supplies };
   };
@@ -66,6 +66,18 @@ describe("the lorries of the rear", () => {
     const { brought } = deliver({ ammo: 1, fuel: 0, stores: 1 });
     expect(brought!.fuel).toBeGreaterThan(0);
     expect([brought!.ammo, brought!.stores]).toEqual([0, 0]);
+  });
+
+  it("bring water from the wells of the rear, which need no stock, when the dump is short of it (52.11, 52.45)", () => {
+    const { there, stock, left, brought } = deliver({ ammo: 1, fuel: 1, stores: 1, water: 0 });
+    expect(stock.water).toBe(0);
+    expect(left.water).toBe(0);
+    expect(brought!.water).toBeGreaterThan(0);
+    expect(there.water).toBeCloseTo(brought!.water);
+    expect(deliver({ ammo: 1, fuel: 1, stores: 1, water: 1 }).brought).toBeUndefined();
+    // It takes up room: with water to bring there is less of the rest.
+    const stores = (water: number) => deliver({ ammo: 1, fuel: 1, stores: 0, water }).brought!.stores;
+    expect(stores(0)).toBeLessThanOrEqual(stores(1));
   });
 
   it("lose nothing that finds no room", () => {

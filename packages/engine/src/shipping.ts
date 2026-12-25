@@ -341,16 +341,18 @@ export function rearDeliveries(d: Draft, side: Side) {
   /**
    * Take up to `tons` from a station's stock, and nothing the dump at the end of the road has no room for: the kind
    * asked for first, the rest shared out by how empty the dump is of each kind, so that what the troops use up comes
-   * instead of what lies about.
+   * instead of what lies about. The wells of the rear never run dry (52.11), so water needs no stock there, but it takes
+   * up room on the lorries like the rest (52.45).
    */
   function carry(stock: Mut<Supplies>, tons: number) {
     const limit = dumpLimit(content, rear!.hex);
     const there = logi!.dumps.find((x) => x.hex === rear!.hex && x.side === side && !x.dummy);
-    const wanted = (k: SupplyKind) => Math.max(0, Math.min(stock[k], limit ? limit[k] - (there?.[k] ?? 0) - delivered[k] : Infinity));
+    const inStock = (k: SupplyKind) => (k === "water" ? Infinity : stock[k]);
+    const wanted = (k: SupplyKind) => Math.max(0, Math.min(inStock(k), limit ? limit[k] - (there?.[k] ?? 0) - delivered[k] : Infinity));
     const first = logi!.rearFirst;
     if (first) {
       const n = Math.min(wanted(first), Math.floor(tons / r.tons[first]));
-      stock[first] = r2(stock[first] - n);
+      if (first !== "water") stock[first] = r2(stock[first] - n);
       delivered[first] += n;
       tons -= n * r.tons[first];
     }
@@ -365,7 +367,7 @@ export function rearDeliveries(d: Draft, side: Side) {
       const each = tons / all;
       for (const k of now) {
         const n = Math.min(wanted(k), (each * shares[k]) / r.tons[k]);
-        stock[k] = r2(stock[k] - n);
+        if (k !== "water") stock[k] = r2(stock[k] - n);
         delivered[k] = r2(delivered[k] + n);
         tons -= n * r.tons[k];
       }
