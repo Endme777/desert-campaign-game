@@ -234,9 +234,9 @@ s.update({
     "unitChanges": changes, "ships": ships, "supply": freed(s["supply"] + [dump(A, "Benghazi", 3), dump(A, "Derna"), dump(A, "Tobruk")]),
     "setup": {"border": border, "groups": s["setup"]["groups"] + groups},
     "supplySources": {A: [at["Tobruk"], at["Benghazi"], EDGE], C: IN("Alexandria", "Cairo")}, "supplyBases": {A: [at["Tobruk"], at["Benghazi"], EDGE], C: IN("Alexandria", "Cairo")},
-    "control": control, "westLimit": {C: 5}, "trainingHexes": {A: IN("Benghazi", "Tobruk"), C: IN("Alexandria", "Cairo")}, "prisonerDeparture": {C: IN("Alexandria", "Cairo"), A: [EDGE]},
+    "control": control, "westLimit": {C: 5}, "trainingHexes": {A: [*IN("Benghazi", "Tobruk"), EDGE], C: IN("Alexandria", "Cairo")}, "prisonerDeparture": {C: IN("Alexandria", "Cairo"), A: [EDGE]},
     "repairFacilities": s["repairFacilities"] + [{"hex": at["Benghazi"], "kind": "temporary"}, {"hex": at["Cairo"], "kind": "major"}],
-    "productionFrom": 7, "productionHexes": {C: IN("Alexandria", "Cairo"), A: IN("Benghazi", "Tobruk")},
+    "productionFrom": 7, "productionHexes": {C: IN("Alexandria", "Cairo"), A: [*IN("Benghazi", "Tobruk"), EDGE]},
     "offMap": {"side": A, "edge": EDGE, "road": [EDGE, at["El Agheila"]], "boxes": [{"id": "SIRTICA", "name": "Sirtica"}, {"id": "TRIPOLI", "name": "Tripoli"}],
                "stages": [{"between": ["TRIPOLI", "SIRTICA"], "stages": [1, 1, 3]}, {"between": ["TRIPOLI", "map"], "stages": [2, 2, 6]}, {"between": ["SIRTICA", "map"], "stages": [1, 1, 3]}]},
     # Tobruk decides: the Italians win while they hold the frontier, the British once Tobruk is theirs.
