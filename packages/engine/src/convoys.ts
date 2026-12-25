@@ -278,7 +278,7 @@ function convoyBreakdown(d: Draft, c: Mut<Convoy>, path: readonly HexId[]) {
 }
 
 /** What lost trucks carried no longer fits on the others and is left in the hex. */
-function leaveExcess(d: Draft, c: Mut<Convoy>) {
+export function leaveExcess(d: Draft, c: Mut<Convoy>) {
   if (totalTrucks(c.trucks) === 0) {
     putInDump(d, c.side, c.hex, c.cargo, true);
     d.s.logistics!.convoys = d.s.logistics!.convoys.filter((x) => x.id !== c.id);

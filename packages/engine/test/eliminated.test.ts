@@ -216,6 +216,16 @@ describe("a headquarters without troops", () => {
     expect(reachableHexes(c, s, "own").cost.has("C0505")).toBe(false);
   });
 
+  it("does not move into a hex with an enemy headquarters, which it could not overrun", () => {
+    const own = { ...lone, id: "own", side: "axis" as const, hex: "C0502" };
+    const other = { ...lone, hex: "C0504" };
+    const bare = plain([own, other]);
+    expect(reachableHexes(bare, opened(bare, (x) => x).state, "own").cost.has("C0503")).toBe(true);
+    expect(reachableHexes(bare, opened(bare, (x) => x).state, "own").cost.has("C0504")).toBe(false);
+    const troops = plain([infantry("own", "axis", "C0502"), other]);
+    expect(reachableHexes(troops, opened(troops, (x) => x).state, "own").cost.has("C0504")).toBe(true);
+  });
+
   it("is seen for what it is by the enemy, whatever its size", () => {
     const c = plain([infantry("a1", "axis", "C0101"), brigade("c1", "commonwealth", "C0808")]);
     const d = draft(c, spent(c, createGame(c, 1).state, "c1"));

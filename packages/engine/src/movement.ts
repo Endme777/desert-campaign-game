@@ -368,6 +368,11 @@ function heldHexes(content: GameContent, state: GameState, side: Side): Set<HexI
   return out;
 }
 
+/** Hexes with any enemy unit: one with no fighting strength of its own cannot overrun even a headquarters there. */
+function metHexes(state: GameState, side: Side): Set<HexId> {
+  return new Set(Object.values(state.units).filter((u) => u.side !== side && !u.raider).map((u) => u.hex));
+}
+
 export function friendlyCombatHexes(content: GameContent, state: GameState, side: Side): Set<HexId> {
   const out = new Set<HexId>();
   for (const u of Object.values(state.units)) if (u.side === side && isCombatUnit(content, u)) out.add(u.hex);
@@ -410,7 +415,9 @@ export function reachableHexes(content: GameContent, state: GameState, unitId: s
   if (unit.holdUntilAssaulted || unit.held || unit.reserve === 2) return { cost: new Map([[unit.hex, 0]]), prev: new Map() };
   const budget = cpBudget(content, state, unit);
   const enemy = otherSide(unit.side);
-  const enemies = shared(`held:${unit.side}`, () => heldHexes(content, state, unit.side));
+  const enemies = isCombatUnit(content, unit)
+    ? shared(`held:${unit.side}`, () => heldHexes(content, state, unit.side))
+    : shared(`met:${unit.side}`, () => new Set([...heldHexes(content, state, unit.side), ...metHexes(state, unit.side)]));
   const friends = shared(`friends:${unit.side}`, () => friendlyCombatHexes(content, state, unit.side));
   const zoc = shared(`zoc:${enemy}`, () => zocMap(content, state, enemy));
   const inZoc = (h: HexId) => zoc.has(h) && !friends.has(h);
@@ -466,6 +473,7 @@ export function reactionHexes(content: GameContent, state: GameState, unitId: st
   const unit = state.units[unitId];
   if (!unit || unit.pinned || unit.cohesion <= content.rules.cohesion.cannotAct) return { cost: new Map(), prev: new Map() };
   const enemies = heldHexes(content, state, unit.side);
+  if (!isCombatUnit(content, unit)) for (const h of metHexes(state, unit.side)) enemies.add(h);
   const zoc = zocMap(content, state, otherSide(unit.side));
   const forbidden = forbiddenFor(content, unit.side);
   // Rommel slips through the enemy's zones of control when he retreats (31.0).

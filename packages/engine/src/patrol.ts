@@ -28,6 +28,7 @@ import { weatherAt } from "./weather.js";
 import { takePrisoners } from "./prisoners.js";
 import { availableAt, inLogistics, takeAt } from "./logistics.js";
 import { loseTrucks } from "./combat.js";
+import { leaveExcess } from "./convoys.js";
 import { isWeapon, takeWeapons } from "./captured.js";
 
 type MUnit = Mut<Unit>;
@@ -198,7 +199,11 @@ function chooseLosses<T extends { readonly unit: MUnit; readonly type: string; r
 /** A Truck Point of the side in the hex is lost: a unit's own first, then a convoy's. False if there is none. */
 function loseTruckAt(d: Draft, side: Side, hex: HexId): boolean {
   for (const u of Object.values(d.s.units)) if (u.side === side && u.hex === hex && loseTrucks(u, 1) > 0) return true;
-  for (const c of d.s.logistics?.convoys ?? []) if (c.side === side && c.hex === hex && loseTrucks(c, 1) > 0) return true;
+  for (const c of d.s.logistics?.convoys ?? [])
+    if (c.side === side && c.hex === hex && loseTrucks(c, 1) > 0) {
+      leaveExcess(d, c);
+      return true;
+    }
   return false;
 }
 
