@@ -14,6 +14,7 @@
 import type { Convoy, ConvoyOrder, GameContent, GameState, HexId, ProductionOption, Side, Supplies, SupplyKind, Trucks } from "@desert/engine";
 import {
   ammoCapacity,
+  availableAt,
   convoyCpa,
   convoyFuelRate,
   convoyReach,
@@ -134,6 +135,10 @@ function sources(content: GameContent, state: GameState, side: Side, wants: Map<
 const WATER_RUN_RANGE = 40;
 /** How much more a hex with units stranded for want of vehicle water counts when choosing where trucks go. */
 const STUCK_WEIGHT = 3;
+/** The same for hexes beside the enemy whose troops are short of ammunition. */
+const CONTACT_WEIGHT = 3;
+/** Hexes from the enemy within which troops count as in contact for that. */
+const CONTACT_RANGE = 3;
 
 /** A dump needs at least this many tons to spare to be worth loading at. */
 const MIN_SOURCE_TONS = 60;
@@ -274,13 +279,26 @@ export function planConvoys(content: GameContent, state: GameState, side: Side, 
       .filter((u) => u.side === side && u.log && !vehiclesCanDrink(content, state, u))
       .map((u) => u.hex),
   );
+  // Troops beside the enemy with less than one fight's ammunition on them and in their hex give up once it is gone
+  // (50.12): ammunition for them comes before other loads.
+  // Those with none left at all come first of all.
+  const contact = new Map<HexId, number>();
+  for (const u of Object.values(state.units)) {
+    if (u.side !== side || !u.log || !isCombatUnit(content, u) || nearestEnemy(state, side, u.hex, content) > CONTACT_RANGE) continue;
+    const has = u.log.ammo + availableAt(content, state, side, u.hex, "ammo");
+    if (has < ammoCapacity(content, u)) contact.set(u.hex, Math.max(contact.get(u.hex) ?? 1, has <= 0 ? CONTACT_WEIGHT * 2 : CONTACT_WEIGHT));
+  }
+  const weight = (h: HexId, need: Need) => {
+    if (stuck.has(h)) return STUCK_WEIGHT;
+    return need.ammo > 0 ? (contact.get(h) ?? 1) : 1;
+  };
   // Pick the hex a load should go to: most tons needed, not too far away.
   const target = (from: HexId): HexId | null => {
     let best: HexId | null = null;
     let score = -Infinity;
     for (const [h, need] of demand) {
       if (tons(content, need) < 2) continue;
-      const s = (urgency(content, need) * (stuck.has(h) ? STUCK_WEIGHT : 1)) / (4 + hexDistance(from, h));
+      const s = (urgency(content, need) * weight(h, need)) / (4 + hexDistance(from, h));
       if (s > score) {
         score = s;
         best = h;
@@ -294,7 +312,8 @@ export function planConvoys(content: GameContent, state: GameState, side: Side, 
   const leaveAt = (stop: HexId, goal: HexId) => stop === goal || realDumpAt(content, state, side, stop);
   const stopTowards = (c: Convoy, goal: HexId, budget: number): HexId | null => {
     const reach = convoyReach(content, state, c, budget);
-    if (reach.cost.has(goal)) return goal;
+    // Trucks left alone beside the enemy are taken (10.29): the goal itself has to be safe too.
+    if (reach.cost.has(goal) && (nearestEnemy(state, side, goal, content) > SAFE || held(content, state, side, goal))) return goal;
     let best: HexId | null = null;
     let bd = hexDistance(c.hex, goal);
     for (const h of reach.cost.keys()) {
@@ -370,6 +389,19 @@ export function planConvoys(content: GameContent, state: GameState, side: Side, 
     }
   }
   for (const c of fleet) if (!used.has(c.id)) orders.push(...planTrip(c, convoyCpa(content, c) - c.cpSpent));
+  // A convoy given nothing to do that stands alone near the enemy drives back to the nearest safe hex (10.29).
+  for (const c of fleet) {
+    if (orders.some((o) => o.convoyId === c.id) || nearestEnemy(state, side, c.hex, content) > SAFE || held(content, state, side, c.hex)) continue;
+    const reach = convoyReach(content, state, c, convoyCpa(content, c) - c.cpSpent);
+    let best: HexId | null = null;
+    let bd = Infinity;
+    for (const h of reach.cost.keys()) {
+      if (nearestEnemy(state, side, h, content) <= SAFE && !held(content, state, side, h)) continue;
+      const dd = hexDistance(c.hex, h);
+      if (dd < bd) [best, bd] = [h, dd];
+    }
+    if (best) orders.push({ convoyId: c.id, to: best });
+  }
   return orders;
 
   /** Demand that overlaps what the convoy carries, in tons. */
