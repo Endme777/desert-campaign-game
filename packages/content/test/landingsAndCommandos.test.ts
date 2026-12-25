@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { GameContent, GameState, Unit } from "@desert/engine";
-import { apply, createGame, divertible, escortFor, formRaiderError, planeRaidError } from "@desert/engine";
+import { apply, createGame, diversionClosed, divertible, escortFor, formRaiderError, planeRaidError } from "@desert/engine";
 import { availableContent } from "../src/index.js";
 
 const byId = (id: string) => availableContent.find((c) => c.id === id)!;
@@ -20,6 +20,24 @@ describe("the second port (20.15)", () => {
     const s = orders(copy(state), "axis");
     const r = apply(c, s as GameState, { type: "Divert", side: "axis", unitId: all[0]!.unit.id, on: true });
     expect(r.ok ? r.state.divert : r.error).toEqual([all[0]!.unit.id]);
+  });
+
+  it.each([{}, { logistics: true }])("opens while the Axis holds Benghazi and no enemy stands at Mersa Matruh or west of it (%o)", (mode) => {
+    const c = byId("full-war-1941");
+    const where = (name: string) => c.map.places.find((p) => p.name === name)!.hex;
+    const enemyAt = (hex: string, blocked = 0) => {
+      const s = copy(createGame(c, 1, mode).state);
+      for (const u of Object.values(s.units)) if (u.side === "commonwealth") s.units[u.id] = { ...u, hex };
+      s.control = { ...s.control, [where("Benghazi")]: "axis" };
+      if (s.logistics) s.logistics = { ...s.logistics, ports: { ...s.logistics.ports, [where("Benghazi")]: { ...s.logistics.ports![where("Benghazi")]!, blocked } } };
+      return diversionClosed(c, s as GameState);
+    };
+    expect(enemyAt(where("Alexandria"))).toBeNull();
+    expect(enemyAt(where("El Daba"))).toBeNull();
+    expect(enemyAt(where("Mersa Matruh"))).toMatch(/too far west/);
+    expect(enemyAt(where("Tobruk"))).toMatch(/too far west/);
+    if ("logistics" in mode) expect(enemyAt(where("Alexandria"), 1)).toMatch(/below the level/);
+    expect(c.scenario.logistics!.ports!.find((p) => p.name === "Benghazi")!.troopShare).toBe(0.25);
   });
 });
 
