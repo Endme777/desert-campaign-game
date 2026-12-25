@@ -38,7 +38,7 @@ Core principle: automate everything that is not a player decision.
 The files in `packages/content/data` are written by scripts and not edited by hand:
 
 ```sh
-python tools/scenarios/make_crusader_1941.py    # all scenarios, the map files and the wells
+python tools/scenarios/make_alamein_1942.py    # all scenarios, the map files and the wells
 python tools/scenarios/make_map.py <heights.nc> tools/scenarios/map.json    # only when the map itself changes
 ```
 

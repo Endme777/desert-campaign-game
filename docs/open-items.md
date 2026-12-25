@@ -6,6 +6,7 @@
 - Allow two works in one hex; the planner still skips any hex with a work.
 - Replacement vehicles on the way need fuel along the route and can break down: plan for that.
 - Troops without ammunition surrender next to the enemy when a combat segment starts, or when guns fire at them. The computer loses many units this way: bring ammunition up in time, or pull such units back before the movement ends.
+- In the Logistics Game the Commonwealth attack at El Alamein still runs short of ammunition, so the computer loses the battle as the Commonwealth.
 - Refit gun regiments with self-propelled guns, and fly transports. It does neither.
 
 ## Computer player in general
@@ -22,6 +23,6 @@
 - Escorts, diverting convoys, choosing where arrivals land, recovering abandoned vehicles, blowing up supplies when falling back, setting up its own forces.
 
 ## Game
-- More scenarios: the summer and autumn of 1942, and the whole war.
+- More scenarios: the summer of 1942, and the whole war.
 - A tutorial, and play for two people.
 - Speed of convoy planning.

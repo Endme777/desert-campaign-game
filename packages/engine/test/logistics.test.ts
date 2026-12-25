@@ -156,6 +156,18 @@ describe("the Logistics Game", () => {
     expect(taken.water).toBe(before.water);
   });
 
+  it("rounds captured ammunition up, but never above what there was (50.16)", () => {
+    const c = logisticsContent([tanks("a1", "axis", "C0505", 4), infantry("c1", "commonwealth", "C1010")], [fullDump("axis", "C0505"), { side: "commonwealth", hex: "C0503", ammo: 0.2, fuel: 5 }]);
+    let state = start(c);
+    const convoy = { id: "cvx", side: "commonwealth" as const, hex: "C0503", trucks: { light: 0, medium: 1, heavy: 0 }, cargo: { ammo: 0.28, fuel: 0, stores: 0, water: 0 }, cpSpent: 0 };
+    state = { ...state, logistics: { ...state.logistics!, convoys: [...state.logistics!.convoys, convoy] } };
+    state = ok(apply(c, state, { type: "MoveUnit", side: "axis", unitId: "a1", to: "C0503" }));
+    expect(state.logistics!.dumps.find((x) => x.hex === "C0503")!.ammo).toBe(0.2);
+    const taken = state.logistics!.convoys.find((x) => x.id === "cvx")!;
+    expect(taken.side).toBe("axis");
+    expect(taken.cargo.ammo).toBe(0.28);
+  });
+
   it("hides what enemy dumps hold and what enemy units carry", () => {
     const c = logisticsContent([infantry("a1", "axis", "C0505"), infantry("c1", "commonwealth", "C1010")], [fullDump("axis", "C0505"), fullDump("commonwealth", "C1010")]);
     const state = start(c);

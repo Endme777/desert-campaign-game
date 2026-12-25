@@ -140,6 +140,9 @@ const CONTACT_WEIGHT = 3;
 /** Hexes from the enemy within which troops count as in contact for that. */
 const CONTACT_RANGE = 3;
 
+/** Share of a full load nobody wants that sends a convoy to swap it in a dump for what is wanted. */
+const SWAP_SHARE = 0.1;
+
 /** A dump needs at least this many tons to spare to be worth loading at. */
 const MIN_SOURCE_TONS = 60;
 
@@ -404,6 +407,33 @@ export function planConvoys(content: GameContent, state: GameState, side: Side, 
   }
   return orders;
 
+  /** Ammunition still wanted by troops beside the enemy. */
+  function contactAmmo(): number {
+    let n = 0;
+    for (const [h, need] of demand) if (contact.has(h)) n += need.ammo;
+    return n;
+  }
+
+  /** What of a load no hex still asks for. */
+  function surplus(goods: Supplies): Need {
+    const out = zero();
+    for (const k of KINDS) {
+      let wanted = 0;
+      for (const need of demand.values()) wanted += need[k];
+      out[k] = Math.max(0, Math.floor(goods[k] - wanted));
+    }
+    return out;
+  }
+
+  /** Is something the convoy does not carry wanted, and to be had from a source? */
+  function wantedElse(cargo: Supplies): boolean {
+    return KINDS.some((k) => {
+      let wanted = 0;
+      for (const n of demand.values()) wanted += n[k];
+      return (wanted - cargo[k]) * content.rules.logistics!.tons[k] >= 2 && [...stock.values()].some((x) => x[k] > 0);
+    });
+  }
+
   /** Demand that overlaps what the convoy carries, in tons. */
   function overlap(need: Need, cargo: Supplies): number {
     return tons(content, { ammo: Math.min(need.ammo, cargo.ammo), fuel: Math.min(need.fuel, cargo.fuel), stores: Math.min(need.stores, cargo.stores), water: Math.min(need.water, cargo.water) });
@@ -415,31 +445,70 @@ export function planConvoys(content: GameContent, state: GameState, side: Side, 
     const out: ConvoyOrder[] = [];
     let aboard: Supplies = c.cargo;
     let left = budget;
-    if (loadFraction(content, c.trucks, payload(c, keep)) < 0.25) {
-      const here = stock.get(c.hex);
-      if (!here) {
+    let pos = c.hex;
+    // Trucks still loaded with what nobody needs, while troops wait for something else, put it into a dump within
+    // reach, a source if they can, and load what is wanted there instead.
+    const goods = payload(c, keep);
+    const extra = surplus(goods);
+    // Troops beside the enemy short of ammunition come first: room is made for theirs by putting other loads down.
+    const short = Math.max(0, contactAmmo() - c.cargo.ammo);
+    let forContact = 0;
+    if (short > 0 && [...stock.values()].some((x) => x.ammo > 0)) {
+      const capAmmo = truckCapacity(content, c.trucks, "ammo");
+      forContact = Math.min(short, capAmmo);
+      let lack = forContact / capAmmo - Math.max(0, 1 - loadFraction(content, c.trucks, { ammo: c.cargo.ammo, fuel: c.cargo.fuel - extra.fuel, stores: c.cargo.stores - extra.stores, water: c.cargo.water - extra.water }));
+      for (const k of ["fuel", "stores"] as const) {
+        if (lack <= 0) break;
+        const cap = truckCapacity(content, c.trucks, k);
+        const more = Math.min(goods[k] - extra[k], Math.ceil(lack * cap));
+        if (more <= 0) continue;
+        extra[k] += more;
+        lack -= more / cap;
+      }
+    }
+    let emptied = false;
+    if (loadFraction(content, c.trucks, extra) >= SWAP_SHARE && (forContact > 0 || wantedElse(c.cargo))) {
+      const reach = convoyReach(content, state, c, Math.max(0, left - r!.loadCp));
+      const safe = (h: HexId) => nearestEnemy(state, side, h, content) > SAFE || held(content, state, side, h);
+      const dumps = [...new Set(state.logistics!.dumps.filter((x) => x.side === side && !x.dummy && reach.cost.has(x.hex) && safe(x.hex) && realDumpAt(content, state, side, x.hex)).map((x) => x.hex))];
+      const has = (h: HexId) => (forContact > 0 ? (stock.get(h)?.ammo ?? 0) > 0 : stock.has(h));
+      const into = dumps.sort((a, b) => Number(!has(a)) - Number(!has(b)) || reach.cost.get(a)! - reach.cost.get(b)! || a.localeCompare(b))[0];
+      if (into) {
+        out.push({ convoyId: c.id, ...(into !== pos ? { to: into } : {}), unload: extra });
+        left -= reach.cost.get(into)! + r!.loadCp;
+        pos = into;
+        aboard = { ammo: aboard.ammo - extra.ammo, fuel: aboard.fuel - extra.fuel, stores: aboard.stores - extra.stores, water: aboard.water - extra.water };
+        const st = stock.get(into);
+        if (st) for (const k of KINDS) st[k] += extra[k];
+        emptied = true;
+      }
+    }
+    if (emptied || loadFraction(content, c.trucks, payload({ ...c, cargo: aboard }, keep)) < 0.25) {
+      const here = stock.get(pos);
+      if (!here || left <= r!.loadCp) {
+        if (pos !== c.hex) return out;
         const go = planOne(c, budget);
         return go ? [go] : [];
       }
       // Load for the hexes this trip can serve, nearest first, or else for the neediest.
       const area = zero();
-      const reach = convoyReach(content, state, c, Math.max(0, left - 2 * r!.loadCp));
+      const reach = convoyReach(content, state, { ...c, hex: pos }, Math.max(0, left - 2 * r!.loadCp));
       const near = [...demand].filter(([h, need]) => reach.cost.has(h) && tons(content, need) >= 2).sort((a, b) => reach.cost.get(a[0])! - reach.cost.get(b[0])!);
-      for (const [, need] of near.slice(0, 4)) for (const k of KINDS) area[k] += need[k];
+      if (emptied && forContact > 0) area.ammo = forContact;
+      else for (const [, need] of near.slice(0, 4)) for (const k of KINDS) area[k] += need[k];
       if (tons(content, area) < 2) {
-        const goal = target(c.hex);
-        if (!goal) return [];
+        const goal = target(pos);
+        if (!goal) return out;
         for (const k of KINDS) area[k] += demand.get(goal)![k];
       }
-      const load = loadFor(content, c.trucks, c.cargo, keep, area, here);
-      if (tons(content, load) <= 0) return [];
-      take(c.hex, load);
+      const load = loadFor(content, c.trucks, aboard, keep, area, here);
+      if (tons(content, load) <= 0) return out;
+      take(pos, load);
       out.push({ convoyId: c.id, load });
       left -= r!.loadCp;
-      aboard = { ammo: c.cargo.ammo + load.ammo, fuel: c.cargo.fuel + load.fuel, stores: c.cargo.stores + load.stores, water: c.cargo.water + load.water };
+      aboard = { ammo: aboard.ammo + load.ammo, fuel: aboard.fuel + load.fuel, stores: aboard.stores + load.stores, water: aboard.water + load.water };
     }
     let cargo = payload({ ...c, cargo: aboard }, keep);
-    let pos = c.hex;
     let drove = false;
     for (let stops = 0; stops < 4 && left > r!.loadCp && tons(content, cargo) >= 1; stops++) {
       const reach = convoyReach(content, state, { ...c, hex: pos }, left - r!.loadCp);
@@ -448,12 +517,14 @@ export function planConvoys(content: GameContent, state: GameState, side: Side, 
       for (const [h, need] of demand) {
         const cost = reach.cost.get(h);
         if (cost === undefined || tons(content, need) < 2 || overlap(need, cargo) < 1) continue;
-        if (cost < bestCost) {
-          bestCost = cost;
+        const rank = cargo.ammo > 0 && need.ammo > 0 && contact.has(h) ? cost / (contact.get(h)! * 2) : cost;
+        if (rank < bestCost) {
+          bestCost = rank;
           best = h;
         }
       }
       if (!best) break;
+      bestCost = reach.cost.get(best)!;
       const need = demand.get(best)!;
       const drop = { ammo: Math.min(need.ammo, cargo.ammo), fuel: Math.min(need.fuel, cargo.fuel), stores: Math.min(need.stores, cargo.stores), water: Math.min(need.water, cargo.water) };
       out.push({ convoyId: c.id, ...(best !== pos ? { to: best } : {}), unload: drop });

@@ -4,7 +4,7 @@ term: Victory conditions
 aliases: [victory, winning, triumph, Narrow victory]
 short: Decided when the scenario ends, by which towns each side holds with a combat unit in supply. The Italian Advance goes by the best goal reached; the other scenarios count points for places.
 rules: []
-related: [italianAdvance, raceToTobruk, crusader, supplyUnit, garrison]
+related: [italianAdvance, raceToTobruk, crusader, elAlamein, supplyUnit, garrison]
 ---
 Every objective must be *held* by a combat unit, and that unit must be able
 to trace supply back to its side's bases. Ground taken but cut off does not
@@ -67,3 +67,26 @@ Here a lead of 20 points is a victory and a lead of 60 a decisive one.
 - Benghazi: 15 for the Axis, 30 for the Commonwealth
 - Agedabia: 5 for the Axis, 20 for the Commonwealth
 - El Agheila: 5 for the Axis, 30 for the Commonwealth
+
+**El Alamein.** The same rules and leads again. The historical result, with the
+Commonwealth in Fuka but not yet in Mersa Matruh, is a draw:
+
+- El Alamein: 30 for the Axis, 0 for the Commonwealth
+- El Daba: 20 for the Axis, 10 for the Commonwealth
+- Fuka: 20 for the Axis, 15 for the Commonwealth
+- Mersa Matruh: 25 for the Axis, 25 for the Commonwealth
+
+**The Long Retreat.** The same rules and leads. In 1942 the Commonwealth had all
+of these places by the end of December. An Axis that still holds one of the
+ports has done better than Rommel:
+
+- El Alamein: 40 for the Axis, 0 for the Commonwealth
+- El Daba: 10 for the Axis, 10 for the Commonwealth
+- Fuka: 10 for the Axis, 15 for the Commonwealth
+- Mersa Matruh: 10 for the Axis, 20 for the Commonwealth
+- Sollum: 5 for the Axis, 10 for the Commonwealth
+- Tobruk: 15 for the Axis, 15 for the Commonwealth
+- Derna: 5 for the Axis, 5 for the Commonwealth
+- Benghazi: 10 for the Axis, 10 for the Commonwealth
+- Agedabia: 5 for the Axis, 5 for the Commonwealth
+- El Agheila: 15 for the Axis, 10 for the Commonwealth

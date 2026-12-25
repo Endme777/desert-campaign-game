@@ -125,6 +125,34 @@ describe("the computer's campaign planning", () => {
     expect(amount(run!.unload, "water")).toBeGreaterThan(0);
   });
 
+  it("puts down a load of fuel nobody wants in a dump and takes ammunition to troops beside the enemy instead", () => {
+    const base = testContent([infantry("a1", "axis", "C0505"), infantry("c1", "commonwealth", "C0506")]);
+    const c: GameContent = {
+      ...base,
+      rules: { ...base.rules, weather: undefined },
+      scenario: {
+        ...base.scenario,
+        lastTurn: 3,
+        logistics: { dumps: [{ side: "axis", hex: "C0502", ammo: 300, fuel: 50, stores: 50, water: 50 }], convoys: [{ side: "axis", hex: "C0502", trucks: { light: 0, medium: 6, heavy: 0 } }] },
+      },
+    };
+    const s0 = createGame(c, 1, { logistics: true }).state;
+    const cv = s0.logistics!.convoys.find((x) => x.side === "axis")!;
+    const a1 = s0.units["a1"]!;
+    const s = {
+      ...s0,
+      units: { ...s0.units, a1: { ...a1, log: { ...a1.log!, ammo: 0 } } },
+      logistics: { ...s0.logistics!, convoys: s0.logistics!.convoys.map((x) => (x.id === cv.id ? { ...x, cargo: { ammo: 0, fuel: 150, stores: 0, water: 10 } } : x)) },
+    } as GameState;
+    const orders = planConvoys(c, s, "axis").filter((o) => o.convoyId === cv.id);
+    const amount = (x: Partial<Supplies> | "all" | undefined, k: keyof Supplies) => (x && x !== "all" ? (x[k] ?? 0) : 0);
+    expect(amount(orders[0]?.unload, "fuel")).toBeGreaterThan(0);
+    expect(orders[0]?.to).toBeUndefined();
+    expect(amount(orders[1]?.load, "ammo")).toBeGreaterThan(0);
+    expect(orders.some((o) => o.to === "C0505" && amount(o.unload, "ammo") > 0)).toBe(true);
+    expect(apply(c, { ...s, pending: { kind: "convoys", side: "axis" } } as GameState, { type: "MoveConvoys", side: "axis", orders }).ok).toBe(true);
+  });
+
   it("waits for a stocked forward depot before an offensive of its own, and has the trucks stock it", () => {
     const base = testContent([tanks("c1", "commonwealth", "C0505", 8), tanks("c2", "commonwealth", "C0505", 8), infantry("a1", "axis", "C0510", 2)]);
     const content = (dumpStores: number): GameContent => ({
