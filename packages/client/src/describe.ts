@@ -53,8 +53,10 @@ export function isPrivateToEnemy(e: GameEvent, state: GameState, human: Side): b
     case "RaiderSpotted":
       // A raider that slips by has not been noticed.
       return !e.eliminated && e.side !== human;
-    case "WellDrawn":
     case "WellDepleted":
+      // Found dry by trying it, the well is known to both; drawn dry, it is the drawer's secret (52.14).
+      return !e.found && e.side !== human;
+    case "WellDrawn":
     case "PipelineDestroyed":
     case "DumpBlown":
     case "SupplyExhausted":
@@ -377,7 +379,7 @@ export function describe(e: GameEvent, state: GameState, content: GameContent, h
         return e.water > 0 ? `A truck convoy drew ${e.water} water from the well at ${at(e.hex)}.` : `A truck convoy got no water from the well at ${at(e.hex)}.`;
       return e.water > 0 ? `${name(e.unitId)} drew ${e.water} water from the well at ${at(e.hex)}.` : `${name(e.unitId)} got no water from the well at ${at(e.hex)}.`;
     case "WellDepleted":
-      return `The well at ${at(e.hex)} has run dry.`;
+      return e.found ? `${SIDE_NAMES[e.side]} found the well at ${at(e.hex)} dry.` : `The well at ${at(e.hex)} has run dry.`;
     case "NoWater":
       return e.stages === 0 ? `${name(e.unitId)} has no water for its vehicles.` : `${name(e.unitId)} has had no water (${e.stages} Stage${e.stages === 1 ? "" : "s"} running).`;
     case "NoStores":

@@ -515,6 +515,13 @@ function infantryUnits(content: GameContent, unit: Unit): number {
   return n;
 }
 
+/** Does this side know the well in the hex is dry: it drew it dry, or found out by trying it (52.14)? */
+export function knownDry(state: GameState, side: Side, hex: HexId): boolean {
+  if (!state.logistics?.depleted.includes(hex)) return false;
+  const note = state.logistics.depletedBy?.find((x) => x.hex === hex);
+  return !note || note.side === side || note.revealed;
+}
+
 /** Something that may draw from a well: a unit, or a truck convoy (52.13, 52.45). */
 interface Drawer {
   readonly id: string;
@@ -527,7 +534,17 @@ interface Drawer {
 function drawWell(d: Draft, unit: Drawer): number {
   const state = d.s as GameState;
   const kind = wellAt(d.content, unit.hex);
-  if (!kind || state.logistics!.depleted.includes(unit.hex)) return 0;
+  if (!kind) return 0;
+  if (state.logistics!.depleted.includes(unit.hex)) {
+    // Only the side that drew it dry knows; the enemy finds out by trying it, after paying the CP (52.14).
+    const note = d.s.logistics!.depletedBy?.find((x) => x.hex === unit.hex);
+    if (note && note.side !== unit.side && !note.revealed) {
+      unit.cpSpent += rulesOf(d.content).water.drawCp;
+      note.revealed = true;
+      d.events.push({ type: "WellDepleted", hex: unit.hex, side: unit.side, found: true });
+    }
+    return 0;
+  }
   // A poisoned well gives nothing; whoever tries it now knows (52.16).
   const poison = d.s.logistics!.poisoned?.find((x) => x.hex === unit.hex);
   if (poison) {
@@ -549,6 +566,7 @@ function drawWell(d: Draft, unit: Drawer): number {
     const dice: DiceThrow[] = [one("wellDry", second, { side: unit.side, wins: [w.depleteRoll], got: dry })];
     if (dry) {
       d.s.logistics!.depleted.push(unit.hex);
+      d.s.logistics!.depletedBy = [...(d.s.logistics!.depletedBy ?? []).filter((x) => x.hex !== unit.hex), { hex: unit.hex, side: unit.side, revealed: false }];
       d.events.push({ type: "WellDepleted", hex: unit.hex, side: unit.side, dice });
     } else {
       const drawn = d.events[d.events.length - 1]!;
@@ -643,6 +661,7 @@ export function rainRefillsWells(d: Draft, sections: readonly string[]) {
   const logi = d.s.logistics;
   if (!logi) return;
   logi.depleted = logi.depleted.filter((h) => !sections.includes(h.charAt(0)));
+  if (logi.depletedBy) logi.depletedBy = logi.depletedBy.filter((x) => logi.depleted.includes(x.hex));
 }
 
 // ------------------------------------------------------------ stores

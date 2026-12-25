@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ConvoySetup, DumpSetup, GameContent, GameState, UnitSetup } from "../src/index.js";
-import { apply, convoyCpa, createGame, loadFraction, room } from "../src/index.js";
+import { apply, convoyCpa, createGame, loadFraction, room, viewFor } from "../src/index.js";
 import { infantry, tanks, testContent } from "./fixture.js";
 
 function ok(r: ReturnType<typeof apply>): GameState {
@@ -57,6 +57,26 @@ describe("truck convoys", () => {
     // A hex with no well gives nothing either.
     const none = ok(apply(plain, toConvoys(plain), { type: "MoveConvoys", side: "axis", orders: [{ convoyId: id, drawWell: true }] }));
     expect(none.logistics!.convoys[0]!.cargo.water).toBe(0);
+  });
+
+  it("keep a well the enemy drew dry hidden until they try it, paying the CP, after which both sides know (52.14)", () => {
+    const plain = logisticsContent([enemy], [], [{ side: "axis", hex: "C0303", trucks: { light: 0, medium: 5, heavy: 0 } }]);
+    const c: GameContent = { ...plain, map: { ...plain.map, wells: { C0303: "bir" } } };
+    const s0 = toConvoys(c);
+    const s: GameState = { ...s0, logistics: { ...s0.logistics!, depleted: ["C0303"], depletedBy: [{ hex: "C0303", side: "commonwealth", revealed: false }] } };
+    expect(viewFor(s, "axis", c).state.logistics!.depleted).toEqual([]);
+    expect(viewFor(s, "commonwealth", c).state.logistics!.depleted).toEqual(["C0303"]);
+    const id = s.logistics!.convoys[0]!.id;
+    const r = apply(c, s, { type: "MoveConvoys", side: "axis", orders: [{ convoyId: id, drawWell: true }] });
+    const after = ok(r);
+    expect(after.logistics!.convoys[0]!.cargo.water).toBe(0);
+    expect(after.logistics!.convoys[0]!.cpSpent).toBe(c.rules.logistics!.water.drawCp);
+    expect(r.ok && r.events.filter((x) => x.type === "WellDepleted")).toEqual([{ type: "WellDepleted", hex: "C0303", side: "axis", found: true }]);
+    expect(viewFor(after, "axis", c).state.logistics!.depleted).toEqual(["C0303"]);
+    // Known now, it costs nothing to pass over; the side that drew it dry never paid to find out either.
+    const known: GameState = { ...s, logistics: { ...s.logistics!, depletedBy: after.logistics!.depletedBy } };
+    const again = ok(apply(c, known, { type: "MoveConvoys", side: "axis", orders: [{ convoyId: id, drawWell: true }] }));
+    expect(again.logistics!.convoys[0]!.cpSpent).toBe(0);
   });
 
   it("load at a dump, drive, and unload into a new dump where they stop (53, 54.11)", () => {
