@@ -70,6 +70,7 @@ import {
   outOfAmmo,
   ammoCapacity,
   zocMap,
+  neighbourIds,
 } from "@desert/engine";
 
 /** How the computer plays. Adjustable by the player before a game. */
@@ -1044,7 +1045,9 @@ function planMoves(content: GameContent, state: GameState, side: Side, prof: Pro
       }
       // Each CP spent beyond the CPA in a Stage costs a cohesion point (section 6): counted against what the unit has
       // already spent this Stage, and weighed heavily once the unit would fall low enough to need rest.
-      const over = Math.max(0, u.cpSpent + cost - cpa) - Math.max(0, u.cpSpent - cpa);
+      // Next to the enemy the Stage's fighting is to be paid for too: an assault, and defending against theirs (11.2).
+      const fight = ed <= 1 ? content.rules.combatCp.assault + content.rules.combatCp.defend : 0;
+      const over = Math.max(0, u.cpSpent + cost + fight - cpa) - Math.max(0, u.cpSpent - cpa);
       if (over > 0) score -= over * 0.5 + Math.max(0, COHESION_FLOOR - (u.cohesion - over)) * 6;
       score -= (claimed.get(h) ?? 0) * 1.5;
       if (need > 0 && foodAt(h) >= need) score += prof.objectiveWeight * FED_HEXES;
@@ -1195,6 +1198,56 @@ function withShoreGuns(content: GameContent, state: GameState, cmd: Command, sho
   return more.length > 0 ? { ...cmd, barrages: [...cmd.barrages, ...more] } : cmd;
 }
 
+/** A stretch of our own ground this small, closed in by the enemy and its zones of control, is cut off. */
+const POCKET_SIZE = 40;
+/** Fights a cut-off position keeps ammunition for: what it has beyond that it may spend attacking. */
+const POCKET_RESERVE = 6;
+/** How much better than the usual odds an attack from a pocket has to be, to be worth its ammunition. */
+const POCKET_ODDS = 2;
+
+/**
+ * Ammunition our units in each pocket may still spend, beyond a reserve for defending themselves: by unit. Units not
+ * cut off are not listed. Without the Logistics Game there is no ammunition to keep.
+ */
+function pocketSpare(content: GameContent, state: GameState, side: Side): Map<string, { left: number }> {
+  const out = new Map<string, { left: number }>();
+  if (!state.logistics) return out;
+  const zoc = zocMap(content, state, otherSide(side));
+  const enemy = new Set(Object.values(state.units).filter((u) => u.side !== side && isCombatUnit(content, u)).map((u) => u.hex));
+  const own = Object.values(state.units).filter((u) => u.side === side && u.log && isCombatUnit(content, u));
+  const ownHexes = new Set(own.map((u) => u.hex));
+  const land = (h: HexId) => {
+    const t = content.map.hexes[h];
+    return t !== undefined && !content.terrain[t]?.water;
+  };
+  const seen = new Set<HexId>();
+  for (const start of [...ownHexes].sort()) {
+    if (seen.has(start)) continue;
+    const region = new Set<HexId>([start]);
+    const queue = [start];
+    let open = false;
+    while (queue.length > 0 && !open) {
+      const h = queue.shift()!;
+      // Through the enemy's zone of control nothing passes, except where our own troops stand.
+      if (zoc.has(h) && !ownHexes.has(h)) continue;
+      for (const n of neighbourIds(h)) {
+        if (region.has(n) || !land(n) || enemy.has(n)) continue;
+        region.add(n);
+        queue.push(n);
+        if (region.size > POCKET_SIZE) open = true;
+      }
+    }
+    for (const h of region) if (ownHexes.has(h)) seen.add(h);
+    if (open) continue;
+    const units = own.filter((u) => region.has(u.hex));
+    const stock = state.logistics.dumps.filter((x) => x.side === side && !x.dummy && region.has(x.hex)).reduce((n, x) => n + x.ammo, 0) + units.reduce((n, u) => n + u.log!.ammo, 0);
+    const keep = units.reduce((n, u) => n + ammoFor(content, u, "assault") * POCKET_RESERVE, 0);
+    const pocket = { left: stock - keep };
+    for (const u of units) out.set(u.id, pocket);
+  }
+  return out;
+}
+
 function planCombat(
   content: GameContent,
   state: GameState,
@@ -1207,7 +1260,16 @@ function planCombat(
   const used = new Set<string>();
   const assaults: { target: HexId; units: string[]; probe?: boolean }[] = [];
   // Units without water may barrage and defend but not assault (52.52).
-  const canAssault = (u: Unit) => strengthInHex(content, state, u).assaultOffense > 0 && !cannotAssault(u) && !vehiclesTooDry(content, state, u);
+  // An assault costs CP, and defending later in the Stage more: past the CPA each is a cohesion point (11.2, section 6).
+  const worn = (u: Unit) => {
+    const cpa = Math.max(1, unitCpa(content, u));
+    const spent = u.cpSpent - (u.combatCp ?? 0);
+    const over = Math.max(0, spent + content.rules.combatCp.assault + content.rules.combatCp.defend - cpa) - Math.max(0, u.cpSpent - cpa);
+    return u.cohesion - over < COHESION_FLOOR;
+  };
+  const ableToAssault = (u: Unit) => strengthInHex(content, state, u).assaultOffense > 0 && !cannotAssault(u) && !vehiclesTooDry(content, state, u);
+  // Obligations are met all the same: probes go by ableToAssault.
+  const canAssault = (u: Unit) => ableToAssault(u) && !worn(u);
   const scored = targets
     .map((t) => {
       const attackers = own.filter((u) => hexDistance(u.hex, t) === 1 && canAssault(u));
@@ -1215,13 +1277,52 @@ function planCombat(
       return { t, attackers, cut, diff: attackers.length > 0 ? previewDifferential(content, state, attackers, t) : -99 };
     })
     .sort((a, b) => b.diff - a.diff);
+  // A cut-off position keeps what it needs to hold out: it attacks only at better odds, and with what it can spare.
+  const spare = pocketSpare(content, state, side);
+  const cost = (us: readonly Unit[], use: "barrage" | "assault") => us.reduce((n, u) => n + ammoFor(content, u, use), 0);
+  const affords = (us: readonly Unit[], use: "barrage" | "assault") => {
+    const by = new Map<{ left: number }, number>();
+    for (const u of us) {
+      const p = spare.get(u.id);
+      if (p) by.set(p, (by.get(p) ?? 0) + cost([u], use));
+    }
+    for (const [p, n] of by) if (p.left < n) return false;
+    for (const [p, n] of by) p.left -= n;
+    return true;
+  };
+  // Troops beside the enemy with no dump of theirs in the hex keep back enough to defend once: what they fire now is
+  // gone until the lorries come, and empty beside the enemy they give up (50.12).
+  const keep = new Map<string, number>();
+  if (state.logistics) {
+    const foes = Object.values(state.units).filter((u) => u.side !== side && isCombatUnit(content, u)).map((u) => u.hex);
+    for (const u of own) {
+      if (!u.log || spare.has(u.id) || availableAt(content, state, side, u.hex, "ammo") > 0 || !foes.some((h) => hexDistance(h, u.hex) <= 1)) continue;
+      keep.set(u.id, u.log.ammo - ammoFor(content, u, "assault"));
+    }
+  }
+  const keeps = (u: Unit, use: "barrage" | "assault") => {
+    const left = keep.get(u.id);
+    if (left === undefined) return true;
+    if (left < cost([u], use)) return false;
+    keep.set(u.id, left - cost([u], use));
+    return true;
+  };
   for (const s of scored) {
-    const attackers = s.attackers.filter((u) => !used.has(u.id));
+    let attackers = s.attackers.filter((u) => !used.has(u.id) && (!keep.has(u.id) || keep.get(u.id)! >= cost([u], "assault")));
     if (attackers.length === 0) continue;
-    const diff = previewDifferential(content, state, attackers, s.t);
+    let diff = previewDifferential(content, state, attackers, s.t);
+    const need = s.cut ? Math.min(prof.assaultAt, -3) : prof.assaultAt;
+    if (attackers.some((u) => spare.has(u.id)) && (diff < need + POCKET_ODDS || !affords(attackers, "assault"))) {
+      attackers = attackers.filter((u) => !spare.has(u.id));
+      if (attackers.length === 0) continue;
+      diff = previewDifferential(content, state, attackers, s.t);
+    }
     // Defenders cut off from supply may have no ammunition left and give up when assaulted: worth a poorer attack.
-    if (diff < (s.cut ? Math.min(prof.assaultAt, -3) : prof.assaultAt)) continue;
-    for (const u of attackers) used.add(u.id);
+    if (diff < need) continue;
+    for (const u of attackers) {
+      used.add(u.id);
+      keeps(u, "assault");
+    }
     assaults.push({ target: s.t, units: attackers.map((u) => u.id) });
   }
   // Hexes we must attack but will not assault in force: guns hold them off (below), or a probe.
@@ -1238,18 +1339,20 @@ function planCombat(
       if (guns.length > 0 && holdingOff(content, state, guns) >= o.holdOff) break;
       guns.push(u.id);
     }
+    // Holding the enemy off is cheaper than the probe it saves, so a pocket's guns still do it, out of its reserve.
     if (guns.length > 0 && holdingOff(content, state, guns) >= o.holdOff) {
+      affords(guns.map((id) => state.units[id]!), "barrage");
       for (const id of guns) firing.add(id);
       barrages.set(o.hex, guns);
       continue;
     }
-    let probers = own.filter((u) => !used.has(u.id) && hexDistance(u.hex, o.hex) === 1 && canAssault(u));
+    let probers = own.filter((u) => !used.has(u.id) && hexDistance(u.hex, o.hex) === 1 && ableToAssault(u));
     // With no way back a stack that leaves a hex alone gives itself up (10.36): the weakest of the larger assaults goes there instead.
     if (probers.length === 0 && o.units.some((id) => state.units[id] && wayBack(content, state, state.units[id]!, o.hex) === null)) {
       const spare = assaults
         .filter((a) => a.units.length > 1)
         .flatMap((a) => a.units.map((id) => ({ a, u: state.units[id]! })))
-        .filter(({ u }) => o.units.includes(u.id) && canAssault(u))
+        .filter(({ u }) => o.units.includes(u.id) && ableToAssault(u))
         .sort((x, y) => unitStrength(content, x.u).assaultOffense - unitStrength(content, y.u).assaultOffense || x.u.id.localeCompare(y.u.id))[0];
       if (spare) {
         spare.a.units = spare.a.units.filter((id) => id !== spare.u.id);
@@ -1257,6 +1360,15 @@ function planCombat(
       }
     }
     if (probers.length === 0) continue;
+    // A probe needs only enough units to count (10.31): the strongest go, as few as will do, and the rest stay out of it.
+    const few: Unit[] = [];
+    for (const u of [...probers].sort((a, b) => unitStrength(content, b).assaultOffense - unitStrength(content, a).assaultOffense || a.id.localeCompare(b.id))) {
+      few.push(u);
+      if (previewDifferential(content, state, few, o.hex, true) >= PROBE_COUNTS_FROM) {
+        probers = few;
+        break;
+      }
+    }
     // A probe at too poor odds does not count (10.31): then fall back, or, with no way back, fight in earnest.
     const counts = previewDifferential(content, state, probers, o.hex, true) >= PROBE_COUNTS_FROM;
     if (!counts && o.units.every((id) => !state.units[id] || wayBack(content, state, state.units[id]!, o.hex) !== null)) continue;
@@ -1268,8 +1380,9 @@ function planCombat(
   const wanted = [...assaults.map((a) => a.target), ...obligations.filter((o) => !assaults.some((a) => a.target === o.hex)).map((o) => o.hex)].filter((h) => troopsAt.has(h));
   for (const u of own) {
     if (unitStrength(content, u).barrage <= 0 || firing.has(u.id)) continue;
-    const t = wanted.find((h) => hexDistance(u.hex, h) <= content.rules.barrageRange);
-    if (!t) continue;
+    // From a pocket, guns fire only to help an assault in.
+    const t = wanted.find((h) => hexDistance(u.hex, h) <= content.rules.barrageRange && (!spare.has(u.id) || assaults.some((a) => a.target === h && !a.probe)));
+    if (!t || (spare.has(u.id) && !affords([u], "barrage")) || !keeps(u, "barrage")) continue;
     barrages.set(t, [...(barrages.get(t) ?? []), u.id]);
   }
   // Warships at sea bombard whatever enemy hex they can reach, the strongest first.
