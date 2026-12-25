@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 import type { GameContent, GameState, Supplies, UnitSetup, VictoryPoints } from "@desert/engine";
-import { apply, createGame, fuelAvailable, fuelPerBlock, hexDistance, viewFor } from "@desert/engine";
-import { campaignObjective, createAi, offensiveStock, planSupplyOrders, planAntiTankAddOn, planConvoys, planFormRaider, planProduction, planReserves, planSquadOrders, releaseReserves, trainingPlan, planTravel, planRaid, planSites, planUpgrade, raiderMoves, stockedForOffensive, strongEnoughToAttack } from "@desert/ai";
+import { apply, createGame, fuelAvailable, fuelPerBlock, hexDistance, productionCities, viewFor } from "@desert/engine";
+import { campaignObjective, createAi, offensiveStock, planDivert, planSupplyOrders, productionCity, planAntiTankAddOn, planConvoys, planFormRaider, planProduction, planReserves, planSquadOrders, releaseReserves, trainingPlan, planTravel, planRaid, planSites, planUpgrade, raiderMoves, stockedForOffensive, strongEnoughToAttack } from "@desert/ai";
 import { infantry, tanks, testContent } from "../../engine/test/fixture.js";
 import type { BrokenDown } from "@desert/engine";
+import { availableContent } from "../src/index.js";
 
 /** Invented places: a rich one held in strength and a poorer one held by a single battalion. */
 const VP: VictoryPoints = {
@@ -485,5 +486,49 @@ describe("the computer's guards in an advance", () => {
     }
     expect(moved.size).toBe(1);
     expect(Object.values(s.units).filter((u) => u.side === "commonwealth" && u.hex === "C0808")).toHaveLength(1);
+  });
+});
+
+describe("the computer's reinforcements at a second port (20.15)", () => {
+  it("names those the rules let land there, a battalion a Stage, and none when the port is closed or the rule is the enemy's", () => {
+    const small = (id: string, size: "battalion" | "company") => ({ ...infantry(id, "axis", "C0101", 3), size, trucks: { light: 0, medium: 14, heavy: 0 } });
+    const base = testContent([infantry("a1", "axis", "C0303"), infantry("c1", "commonwealth", "C0909")]);
+    const c: GameContent = {
+      ...base,
+      scenario: {
+        ...base.scenario,
+        diversion: { side: "axis", hex: "C0304", eastOf: "C0506", level: 3, trucks: 10 },
+        reinforcements: [
+          { turn: 2, stage: 1, lands: { turn: 1, stage: 2 }, unit: small("bn", "battalion") },
+          { turn: 2, stage: 1, lands: { turn: 1, stage: 2 }, unit: small("co", "company") },
+        ],
+      },
+    };
+    const s0 = createGame(c, 1).state;
+    const s: GameState = { ...s0, pending: { kind: "movement", side: "axis", movableUnits: [] } };
+    expect(planDivert(c, s, "axis")).toEqual({ type: "Divert", side: "axis", unitId: "bn", on: true });
+    // The battalion fills that Stage's landing.
+    expect(planDivert(c, { ...s, divert: ["bn"] }, "axis")).toBe(null);
+    expect(planDivert(c, { ...s, pending: { kind: "movement", side: "commonwealth", movableUnits: [] } }, "commonwealth")).toBe(null);
+    const west = { ...s, units: { ...s.units, c1: { ...s.units["c1"]!, hex: "C0506" } } };
+    expect(planDivert(c, west, "axis")).toBe(null);
+  });
+});
+
+describe("where the computer's new troops land (20.76, 20.78)", () => {
+  it("names the city of its own nearest the enemy, with the trucks' quarter when that is the second city", () => {
+    const c = availableContent.find((x) => x.id === "italian-campaign-1940")!;
+    const s = createGame(c, 1).state;
+    const cities = productionCities(c, "commonwealth");
+    expect(cities.length).toBe(2);
+    const plan = productionCity(c, s, "commonwealth");
+    const axis = Object.values(s.units).filter((u) => u.side === "axis" && u.hex).map((u) => u.hex);
+    const front = (h: string) => Math.min(...axis.map((a) => hexDistance(a, h)));
+    const near = [...cities].sort((a, b) => front(a.hexes[0]!) - front(b.hexes[0]!))[0]!;
+    expect(plan.city).toBe(near.name);
+    expect(plan.trucksToSecond ?? false).toBe(near.name === cities[1]!.name);
+    // With the near city in enemy hands it lands at the other as before.
+    expect(productionCity(c, { ...s, control: { ...s.control, [near.hexes[0]!]: "axis" } }, "commonwealth")).toEqual({});
+    expect(productionCity(c, s, "axis")).toEqual({});
   });
 });

@@ -22,7 +22,7 @@ import { planRefitTrucks, planRides } from "./refit.js";
 import { planOffMap } from "./offmap.js";
 import { planDummies, planDump, planExpedient, planFieldWorks, planSites, planWorks } from "./expedients.js";
 import { planFormRaider, planRaid, raiderMoves } from "./raiders.js";
-import { planCoasters, planFlySupply, planRollingStock, planSupplyOrders, planTravel } from "./journeys.js";
+import { planCoasters, planDivert, planFlySupply, productionCity, planRollingStock, planSupplyOrders, planTravel } from "./journeys.js";
 import { planDestroyFacility, planLoads, planReserves, planReturnWithdrawn, planSquadOrders, planTransferPlanes, releaseReserves, trainingPlan } from "./extras.js";
 import {
   allBombed,
@@ -371,6 +371,7 @@ export function createAi(side: Side, settings: AiSettings = DEFAULT_AI_SETTINGS,
             planRollingStock(content, state, side),
             planFlySupply(content, state, side),
             planSupplyOrders(content, state, side),
+            planDivert(content, state, side),
             planCoasters(content, state, side),
             planTravel(content, state, side),
           ])
@@ -482,7 +483,7 @@ export function createAi(side: Side, settings: AiSettings = DEFAULT_AI_SETTINGS,
         case "navalConvoys":
           return { type: "PlanNavalConvoys", side, lanes: planNavalConvoys(content, state, p.tons, p.lanes) };
         case "production":
-          return { type: "PlanProduction", side, orders: planProduction(content, state, side, p.options) };
+          return { type: "PlanProduction", side, orders: planProduction(content, state, side, p.options), ...productionCity(content, state, side) };
         case "question":
           return { type: "Answer", side, answer: answerFor(content, state, side, p.question) };
         case "retreatBeforeAssault": {
@@ -1430,5 +1431,5 @@ export { planAirMissions, planSquadronMoves, planStrategicAir } from "./airplan.
 export { planAntiTankAddOn, planHistoricalShift, planReorganize, planUpgrade, shiftGoals, cadreGoals, withdrawalGoals } from "./organizer.js";
 export { aboutToFall, planDummies, planDump, planExpedient, planSites, planWorks } from "./expedients.js";
 export { planFormRaider, planRaid, raiderMoves } from "./raiders.js";
-export { planCoasters, planFlySupply, planRollingStock, planSupplyOrders, planTravel } from "./journeys.js";
+export { planCoasters, planDivert, planFlySupply, productionCity, planRollingStock, planSupplyOrders, planTravel } from "./journeys.js";
 export { planDestroyFacility, planLoads, planReserves, planReturnWithdrawn, planSquadOrders, planTransferPlanes, releaseReserves, trainingPlan } from "./extras.js";

@@ -12,12 +12,16 @@ import {
   coasterError,
   coasterPorts,
   coastersOf,
+  diversionClosed,
+  divertError,
+  divertible,
   fuelAvailable,
   fuelPerBlock,
   hexDistance,
   isCombatUnit,
   KINDS,
   portsOf,
+  productionCities,
   railDestinations,
   railOwner,
   rollingStockError,
@@ -43,6 +47,32 @@ function nearest(hex: HexId, hexes: readonly HexId[]): number {
   let n = Infinity;
   for (const h of hexes) n = Math.min(n, hexDistance(hex, h));
   return n;
+}
+
+/**
+ * Reinforcements that may land at the second port, nearer the front, instead of at the end of the long road (20.15):
+ * every one the rules allow is sent there, soonest first. What cannot land there when the day comes lands as planned.
+ */
+export function planDivert(content: GameContent, state: GameState, side: Side): Command | null {
+  // While the port is closed it is not worth naming anyone: they would land as planned anyway.
+  if (!content.scenario.diversion || content.scenario.diversion.side !== side || diversionClosed(content, state) !== null) return null;
+  for (const r of divertible(content, state, side))
+    if (!state.divert?.includes(r.unit.id) && divertError(content, state, side, r.unit.id, true) === null) return { type: "Divert", side, unitId: r.unit.id, on: true };
+  return null;
+}
+
+/**
+ * Where the Game-Turn's new troops and trucks land, when the side may say (20.76, 20.78): in the city of its own
+ * nearest the enemy, the trucks' quarter too if that is the second city.
+ */
+export function productionCity(content: GameContent, state: GameState, side: Side): { city?: string; trucksToSecond?: boolean } {
+  const cities = productionCities(content, side).filter((c) => (state.control[c.hexes[0]!] ?? side) === side);
+  const enemies = Object.values(state.units).filter((u) => u.side !== side && u.hex && isCombatUnit(content, u)).map((u) => u.hex);
+  if (cities.length < 2 || enemies.length === 0) return {};
+  const front = (h: HexId) => Math.min(...enemies.map((e) => hexDistance(h, e)));
+  const best = [...cities].sort((a, b) => front(a.hexes[0]!) - front(b.hexes[0]!) || a.name.localeCompare(b.name))[0]!;
+  const second = productionCities(content, side)[1];
+  return { city: best.name, ...(second && best.name === second.name ? { trucksToSecond: true } : {}) };
 }
 
 /** A supply unit sent to stranded troops stays with them while any of its side's fighting units is this near. */
