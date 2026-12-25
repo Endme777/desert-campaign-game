@@ -6,7 +6,8 @@ short: The westernmost finished hex of the Commonwealth coastal railway. Trains 
 rules: []
 related: [railMovement, construction]
 ---
-In September 1940 the railway from Alexandria ended at Mersa Matruh.
+In September 1940 the railway from Alexandria ended at Mersa Matruh; when
+[Crusader](crusader) begins it has reached Misheifa.
 Historically it was pushed west during 1941–42 toward Tobruk. In the game,
 railway hexes beyond the railhead don't exist until built. New track can only
 be added at the railhead, heading west, without skipping hexes. Supplies

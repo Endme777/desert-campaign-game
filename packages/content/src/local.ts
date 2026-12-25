@@ -75,5 +75,6 @@ export function loadLocalContent(): GameContent[] {
       scenario: data.scenario,
     });
   }
-  return out;
+  // In the order of history, the shorter first.
+  return out.sort((a, b) => a.scenario.firstTurn - b.scenario.firstTurn || a.scenario.lastTurn - b.scenario.lastTurn);
 }

@@ -2,9 +2,9 @@
 id: victory
 term: Victory conditions
 aliases: [victory, winning, triumph, Narrow victory]
-short: Decided when the scenario ends, by which towns each side holds with a combat unit in supply. The Italian Advance goes by the best goal reached; the other two scenarios count points for places.
+short: Decided when the scenario ends, by which towns each side holds with a combat unit in supply. The Italian Advance goes by the best goal reached; the other scenarios count points for places.
 rules: []
-related: [italianAdvance, raceToTobruk, supplyUnit, garrison]
+related: [italianAdvance, raceToTobruk, crusader, supplyUnit, garrison]
 ---
 Every objective must be *held* by a combat unit, and that unit must be able
 to trace supply back to its side's bases. Ground taken but cut off does not
@@ -53,3 +53,17 @@ outright. Otherwise the points decide:
 - El Agheila: 0 for the Axis, 30 for the Commonwealth
 
 Here a lead of 20 points is a victory and a lead of 60 a decisive one.
+
+**Crusader.** The same rules and the same leads, with other points:
+
+- Mersa Matruh: 40 for the Axis, 0 for the Commonwealth
+- Sidi Barrani: 15 for the Axis, 0 for the Commonwealth
+- Sollum: 5 for the Axis, 10 for the Commonwealth
+- Bardia: 10 for the Axis, 15 for the Commonwealth
+- Tobruk: 60 for the Axis, 40 for the Commonwealth
+- Gazala: 5 for the Axis, 5 for the Commonwealth
+- Mechili: 5 for the Axis, 10 for the Commonwealth
+- Derna: 5 for the Axis, 10 for the Commonwealth
+- Benghazi: 15 for the Axis, 30 for the Commonwealth
+- Agedabia: 5 for the Axis, 20 for the Commonwealth
+- El Agheila: 5 for the Axis, 30 for the Commonwealth

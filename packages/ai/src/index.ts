@@ -1238,7 +1238,19 @@ function planCombat(
       barrages.set(o.hex, guns);
       continue;
     }
-    const probers = own.filter((u) => !used.has(u.id) && hexDistance(u.hex, o.hex) === 1 && canAssault(u));
+    let probers = own.filter((u) => !used.has(u.id) && hexDistance(u.hex, o.hex) === 1 && canAssault(u));
+    // With no way back a stack that leaves a hex alone gives itself up (10.36): the weakest of the larger assaults goes there instead.
+    if (probers.length === 0 && o.units.some((id) => state.units[id] && wayBack(content, state, state.units[id]!, o.hex) === null)) {
+      const spare = assaults
+        .filter((a) => a.units.length > 1)
+        .flatMap((a) => a.units.map((id) => ({ a, u: state.units[id]! })))
+        .filter(({ u }) => o.units.includes(u.id) && canAssault(u))
+        .sort((x, y) => unitStrength(content, x.u).assaultOffense - unitStrength(content, y.u).assaultOffense || x.u.id.localeCompare(y.u.id))[0];
+      if (spare) {
+        spare.a.units = spare.a.units.filter((id) => id !== spare.u.id);
+        probers = [spare.u];
+      }
+    }
     if (probers.length === 0) continue;
     // A probe at too poor odds does not count (10.31): then fall back, or, with no way back, fight in earnest.
     const counts = previewDifferential(content, state, probers, o.hex, true) >= PROBE_COUNTS_FROM;

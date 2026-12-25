@@ -21,6 +21,6 @@
 - Escorts, diverting convoys, choosing where arrivals land, recovering abandoned vehicles, blowing up supplies when falling back, setting up its own forces.
 
 ## Game
-- More scenarios: the winter of 1941, the summer and autumn of 1942.
+- More scenarios: the summer and autumn of 1942, and the whole war.
 - A tutorial, and play for two people.
 - Speed of convoy planning.

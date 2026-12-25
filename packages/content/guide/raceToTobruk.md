@@ -4,7 +4,7 @@ term: The Race to Tobruk
 aliases: [Brevity, Battleaxe, Africa Corps]
 short: March to June 1941, thirteen weeks. Rommel strikes the thin British screen in Cyrenaica and heads for Tobruk; the Commonwealth has to hold the port and gather the strength to relieve it.
 rules: []
-related: [victory, rommel, italianAdvance, commandos, desertRaiders]
+related: [victory, rommel, italianAdvance, crusader, commandos, desertRaiders]
 ---
 **Situation.** The Italian 10th Army was gone, and most of the British force
 that beat it had been sent to Greece. What stayed in Cyrenaica was thinly

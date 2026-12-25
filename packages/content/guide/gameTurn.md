@@ -19,4 +19,4 @@ logistics run on a weekly clock while the fighting runs on a clock of a few
 days.
 
 The Italian Advance lasts six Game-Turns, the Race to Tobruk thirteen, the
-Italian Campaign twenty.
+Italian Campaign twenty, Crusader nine.

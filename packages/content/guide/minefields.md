@@ -31,4 +31,5 @@ terrain outside cities and enemy zones. An engineer unit resting a full
 Stage in a minefield clears it. They can take up your own side's fields too, if
 you order it.
 
-All scenarios start without minefields.
+Crusader starts with Axis minefields at the frontier forts, the other scenarios
+with none.

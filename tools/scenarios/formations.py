@@ -1,4 +1,4 @@
-"""What belonged to each kind of formation, September 1940 to June 1941: which units may be assigned to it in the game.
+"""What belonged to each kind of formation, September 1940 to January 1942: which units may be assigned to it in the game.
 
 Drawn up from the orders of battle on Wikipedia, read on 25 December 2026, each named beside its formation; [OH] is
 Playfair, as in the scenario scripts. Only kinds of formation that a scenario uses are here. Those that were built like
@@ -7,7 +7,7 @@ nothing else (the Maletti Group, garrisons) have none: they keep as many units a
 An establishment on paper, not a day's strength: single units may lack parts of it. A Game-Turn is a week, turn 1 the
 third week of September 1940, four to a month.
 """
-OCT_1940, DEC_1940, MAR_1941 = 4, 11, 23
+OCT_1940, DEC_1940, MAR_1941, NOV_1941 = 4, 11, 23, 55
 
 
 def units(n, *kinds):
@@ -47,8 +47,12 @@ CHART = {
     # "4th Armoured Brigade", "List of orders of battle for the British 7th Armoured Division": two regiments, three from 13 October 1940, with horse artillery [OH].
     "uk-armoured-brigade": [
         {"toTurn": OCT_1940 - 1, "places": units(2, "tank") + units(1, "artillery")},
-        {"fromTurn": OCT_1940, "places": units(3, "tank") + units(1, "artillery")},
+        {"fromTurn": OCT_1940, "toTurn": NOV_1941 - 1, "places": units(3, "tank") + units(1, "artillery")},
+        # "Operation Crusader orders of battle": 4th Armoured Brigade had 2nd Scots Guards too, 22nd a company of riflemen, guns against tanks and planes.
+        {"fromTurn": NOV_1941, "places": units(3, "tank") + units(1, "infantry") + units(1, "artillery") + units(1, "antitank") + [{"of": ["laa"], "sizes": ["company"]}]},
     ],
+    # The same page, "1st Army Tank Brigade", "32nd Army Tank Brigade": three regiments and nothing else.
+    "uk-army-tank-brigade": [{"places": units(3, "tank")}],
     # The same list, and "7th Support Group": two motor battalions, a battalion of Guards and a French company attached until Operation Compass; horse and medium
     # artillery; anti-tank guns; light anti-aircraft guns and, with 2nd Support Group, a machine-gun company [OH].
     "uk-support-group": [
@@ -63,16 +67,19 @@ CHART = {
     # "15th Panzer Division": regiments of two battalions in March 1941. An anti-tank and an infantry gun company each est.
     "ger-panzer-regiment": [{"places": units(2, "tank")}],
     "ger-rifle-regiment": [{"places": units(2, "infantry") + units(1, "antitank") + units(1, "artillery")}],
+    # "Operation Crusader orders of battle", "90th Light Infantry Division": 155th Regiment with three battalions, 361st with two. Anti-tank and infantry gun companies est.
+    "ger-infantry-regiment": [{"places": units(3, "infantry") + units(1, "antitank") + units(1, "artillery")}],
 }
 NAMES = {
     "ital-infantry-division": "infantry division", "ital-blackshirt-division": "Blackshirt division", "ital-libyan-division": "Libyan division", "ital-motorised-division": "motorised division",
     "ital-armoured-division": "armoured division", "ital-bersaglieri-regiment": "Bersaglieri regiment", "uk-armoured-brigade": "armoured brigade", "uk-support-group": "support group",
     "uk-brigade-group": "brigade group", "polish-brigade": "Polish brigade", "ger-panzer-regiment": "panzer regiment", "ger-rifle-regiment": "rifle regiment",
+    "uk-army-tank-brigade": "army tank brigade", "ger-infantry-regiment": "infantry regiment",
     "infantry": "infantry", "machinegun": "machine guns", "tank": "tanks", "artillery": "artillery", "antitank": "anti-tank guns", "laa": "light anti-aircraft guns", "haa": "heavy anti-aircraft guns",
     "recce": "reconnaissance troops", "engineer": "engineers", "brs": "Bersaglieri", "brsMc": "Bersaglieri motorcyclists",
 }
 # Regiments on foot or in lorries, whose headquarters may take anti-tank guns of their own.
-WITH_GUNS = ["ital-bersaglieri-regiment", "ger-rifle-regiment"]
+WITH_GUNS = ["ital-bersaglieri-regiment", "ger-rifle-regiment", "ger-infantry-regiment"]
 
 
 def fill(organization):
