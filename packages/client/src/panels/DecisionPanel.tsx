@@ -5,7 +5,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { AirMissionKind, AirTargetKind, BarrageOrder, BarrageTarget, Command, ConvoyOrder, GameContent, GameEvent, GameState, HexId, Obligation, PatrolOrder, ProductionOption, Side, SiteKind, SiteTarget, Supplies, Trucks, Unit } from "@desert/engine";
 import { partsNextTo, blowCp, blowError, destroySupplyError, divertible, divertError, diversionClosed, picksStage, productionCities, legalDestinations, reportOf, aircraft, ammoFor, canStrikeConvoy, silencesConvoy, chariotRaid, shoreGuns, assaultError, assaultPoints, availableAt, barrageError, barrageTargets, canSend, fallBackHex, firesAtArmor, mayFireAtArmor, hiddenRaider, returnWithdrawnError,
-  heldUnits, limitedWell,
+  heldUnits, knownDry, limitedWell,
   airDistance, planesToCarry, simpleAir, releaseError, withdrawnUnits, combatToe, isMapHex, laneDistance, convoyCpa, convoyReach, hexDistance, KINDS, previewDifferential, PROBE_COUNTS_FROM, holdingOff, wayBack, reactionHexes, retreatHexes, strengthInHex, tonsOf, unitCpa, unitStrength, unitsToFreeze, viewFor, zocObligations, bombardStrength, sitesFor, sitesForShip } from "@desert/engine";
 import { planAirMissions, planConvoys, planProduction, planStrategicAir } from "@desert/ai";
 import { NavalPanel } from "./NavalPanel";
@@ -563,7 +563,7 @@ function ConvoyPanel(p: Props & { head: React.ReactNode; convoys: readonly strin
                 ))}
               </div>
             )}
-            {limitedWell(content, cv.hex) && !(state.logistics?.depleted ?? []).includes(cv.hex) && (
+            {limitedWell(content, cv.hex) && !knownDry(state, p.human, cv.hex) && (
               <label className="check">
                 <input type="checkbox" checked={!!o.well} onChange={(e) => set({ well: e.target.checked })} />
                 fill up with water at the <Term id="water">well</Term> here first ({r.water.drawCp} CP and a roll for how much it gives; the well may run dry)

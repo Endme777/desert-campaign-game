@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 import type { GameContent, GameState, Supplies, UnitSetup, VictoryPoints } from "@desert/engine";
-import { apply, createGame, hexDistance, viewFor } from "@desert/engine";
-import { campaignObjective, createAi, offensiveStock, planAntiTankAddOn, planConvoys, planFormRaider, planProduction, planReserves, planSquadOrders, releaseReserves, trainingPlan, planTravel, planRaid, planSites, planUpgrade, raiderMoves, stockedForOffensive, strongEnoughToAttack } from "@desert/ai";
+import { apply, createGame, fuelAvailable, fuelPerBlock, hexDistance, productionCities, viewFor } from "@desert/engine";
+import { campaignObjective, createAi, offensiveStock, planDivert, planSupplyOrders, productionCity, planAntiTankAddOn, planConvoys, planFormRaider, planProduction, planReserves, planSquadOrders, releaseReserves, trainingPlan, planTravel, planRaid, planSites, planUpgrade, raiderMoves, stockedForOffensive, strongEnoughToAttack } from "@desert/ai";
 import { infantry, tanks, testContent } from "../../engine/test/fixture.js";
 import type { BrokenDown } from "@desert/engine";
+import { availableContent } from "../src/index.js";
 
 /** Invented places: a rich one held in strength and a poorer one held by a single battalion. */
 const VP: VictoryPoints = {
@@ -425,5 +426,109 @@ describe("the computer's journeys by rail (8.7)", () => {
     expect(hexDistance(cmd.order.to, "C0101")).toBeLessThan(hexDistance("C0308", "C0101"));
     expect(hexDistance(cmd.order.to, "C0101")).toBeGreaterThanOrEqual(4);
     expect(apply(c, r.state, cmd).ok).toBe(true);
+  });
+});
+
+describe("the computer's supply orders (32.33)", () => {
+  it("sends the nearest supply unit with fuel to troops that have none left, and leaves it to the game once they have gone", () => {
+    const c = testContent([tanks("t1", "commonwealth", "C0909"), infantry("foe", "axis", "C0505")], {
+      supply: [
+        { side: "commonwealth", hex: "C0909", ammo: 40, fuel: 0 },
+        { side: "commonwealth", hex: "C0101", ammo: 40, fuel: 50 },
+        { side: "commonwealth", hex: "C0102", ammo: 40, fuel: 50 },
+      ],
+    });
+    const s0 = createGame(c, 1).state;
+    const s: GameState = { ...s0, pending: { kind: "movement", side: "commonwealth", movableUnits: [] } };
+    const t1 = s.units["t1"]!;
+    expect(fuelAvailable(c, s, t1)).toBeLessThan(fuelPerBlock(c, t1));
+    const far = Object.values(s.supply).filter((x) => x.fuel > 0).sort((a, b) => hexDistance(a.hex, "C0909") - hexDistance(b.hex, "C0909"))[0]!;
+    const cmd = planSupplyOrders(c, s, "commonwealth");
+    expect(cmd).toEqual({ type: "OrderSupply", side: "commonwealth", supplyId: far.id, order: { to: "C0909" } });
+    const ordered = apply(c, s, cmd!);
+    if (!ordered.ok) throw new Error(ordered.error);
+    expect(ordered.state.supply[far.id]!.order).toEqual({ to: "C0909" });
+    // One supply unit on its way is enough.
+    const going: GameState = { ...s, supply: ordered.state.supply };
+    expect(planSupplyOrders(c, going, "commonwealth")).toBe(null);
+    // Arrived and told to stay, it is left to the game once no troops of its side are near.
+    const arrived: GameState = { ...s, supply: { ...s.supply, [far.id]: { ...far, hex: "C0909", order: { to: null } } } };
+    expect(planSupplyOrders(c, arrived, "commonwealth")).toBe(null);
+    const gone: GameState = { ...arrived, units: { ...arrived.units, t1: { ...t1, hex: "C0101" } } };
+    expect(planSupplyOrders(c, gone, "commonwealth")).toEqual({ type: "OrderSupply", side: "commonwealth", supplyId: far.id });
+    // The Logistics Game has no supply units to order.
+    expect(planSupplyOrders(c, { ...s, logistics: {} as GameState["logistics"] }, "commonwealth")).toBe(null);
+  });
+});
+
+describe("the computer's guards in an advance", () => {
+  it("leaves the guard in a scoring place near the enemy and sends the rest of its stack forward", () => {
+    const c = content([infantry("g1", "commonwealth", "C0808"), infantry("g2", "commonwealth", "C0808"), infantry("foe", "axis", "C0804", 2)]);
+    const ai = { axis: createAi("axis", undefined, c), commonwealth: createAi("commonwealth", { difficulty: "normal", posture: "aggressive" }, c) };
+    let s = createGame(c, 1).state;
+    const moved = new Set<string>();
+    for (let i = 0; i < 200 && !(s.pending.kind === "movement" && s.pending.side === "commonwealth"); i++) {
+      const side = (s.pending as { side?: "axis" | "commonwealth" }).side ?? "axis";
+      const cmd = ai[side].decide(viewFor(s, side, c));
+      if (!cmd) break;
+      const r = apply(c, s, cmd);
+      if (!r.ok) throw new Error(r.error);
+      s = r.state;
+    }
+    expect(s.pending).toMatchObject({ kind: "movement", side: "commonwealth" });
+    for (let i = 0; i < 20 && s.pending.kind === "movement" && s.pending.side === "commonwealth"; i++) {
+      const cmd = ai.commonwealth.decide(viewFor(s, "commonwealth", c));
+      if (!cmd) break;
+      if (cmd.type === "MoveUnit") moved.add(cmd.unitId);
+      const r = apply(c, s, cmd);
+      if (!r.ok) throw new Error(r.error);
+      s = r.state;
+    }
+    expect(moved.size).toBe(1);
+    expect(Object.values(s.units).filter((u) => u.side === "commonwealth" && u.hex === "C0808")).toHaveLength(1);
+  });
+});
+
+describe("the computer's reinforcements at a second port (20.15)", () => {
+  it("names those the rules let land there, a battalion a Stage, and none when the port is closed or the rule is the enemy's", () => {
+    const small = (id: string, size: "battalion" | "company") => ({ ...infantry(id, "axis", "C0101", 3), size, trucks: { light: 0, medium: 14, heavy: 0 } });
+    const base = testContent([infantry("a1", "axis", "C0303"), infantry("c1", "commonwealth", "C0909")]);
+    const c: GameContent = {
+      ...base,
+      scenario: {
+        ...base.scenario,
+        diversion: { side: "axis", hex: "C0304", eastOf: "C0506", level: 3, trucks: 10 },
+        reinforcements: [
+          { turn: 2, stage: 1, lands: { turn: 1, stage: 2 }, unit: small("bn", "battalion") },
+          { turn: 2, stage: 1, lands: { turn: 1, stage: 2 }, unit: small("co", "company") },
+        ],
+      },
+    };
+    const s0 = createGame(c, 1).state;
+    const s: GameState = { ...s0, pending: { kind: "movement", side: "axis", movableUnits: [] } };
+    expect(planDivert(c, s, "axis")).toEqual({ type: "Divert", side: "axis", unitId: "bn", on: true });
+    // The battalion fills that Stage's landing.
+    expect(planDivert(c, { ...s, divert: ["bn"] }, "axis")).toBe(null);
+    expect(planDivert(c, { ...s, pending: { kind: "movement", side: "commonwealth", movableUnits: [] } }, "commonwealth")).toBe(null);
+    const west = { ...s, units: { ...s.units, c1: { ...s.units["c1"]!, hex: "C0506" } } };
+    expect(planDivert(c, west, "axis")).toBe(null);
+  });
+});
+
+describe("where the computer's new troops land (20.76, 20.78)", () => {
+  it("names the city of its own nearest the enemy, with the trucks' quarter when that is the second city", () => {
+    const c = availableContent.find((x) => x.id === "italian-campaign-1940")!;
+    const s = createGame(c, 1).state;
+    const cities = productionCities(c, "commonwealth");
+    expect(cities.length).toBe(2);
+    const plan = productionCity(c, s, "commonwealth");
+    const axis = Object.values(s.units).filter((u) => u.side === "axis" && u.hex).map((u) => u.hex);
+    const front = (h: string) => Math.min(...axis.map((a) => hexDistance(a, h)));
+    const near = [...cities].sort((a, b) => front(a.hexes[0]!) - front(b.hexes[0]!))[0]!;
+    expect(plan.city).toBe(near.name);
+    expect(plan.trucksToSecond ?? false).toBe(near.name === cities[1]!.name);
+    // With the near city in enemy hands it lands at the other as before.
+    expect(productionCity(c, { ...s, control: { ...s.control, [near.hexes[0]!]: "axis" } }, "commonwealth")).toEqual({});
+    expect(productionCity(c, s, "axis")).toEqual({});
   });
 });

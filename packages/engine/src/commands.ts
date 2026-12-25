@@ -274,7 +274,7 @@ type EventBody =
   | { readonly type: "RollingStockLost"; readonly side: Side; readonly tons: number }
   | { readonly type: "SupplyFlown"; readonly side: Side; readonly from: HexId; readonly to: HexId }
   | { readonly type: "WellDrawn"; readonly unitId: string; readonly side: Side; readonly hex: HexId; readonly water: number }
-  | { readonly type: "WellDepleted"; readonly hex: HexId; readonly side: Side }
+  | { readonly type: "WellDepleted"; readonly hex: HexId; readonly side: Side; readonly found?: boolean }
   | { readonly type: "NoWater"; readonly unitId: string; readonly stages: number }
   | { readonly type: "NoStores"; readonly unitId: string; readonly turns: number }
   | { readonly type: "HalfRations"; readonly unitId: string }
