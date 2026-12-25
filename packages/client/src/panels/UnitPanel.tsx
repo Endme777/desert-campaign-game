@@ -31,7 +31,7 @@ import { Term, TermText } from "./Term";
 import { OffMapFromHere } from "./OffMap";
 import { TravelFromHere } from "./Transport";
 import { UnitFacts, UnitStrengths } from "./UnitSheet";
-import { hexName, SIDE_NAMES, supplyText } from "../describe";
+import { hexName, SIDE_NAMES, SIZE_NAMES, supplyText } from "../describe";
 
 const WEATHER_HERE: Record<WeatherKind, string> = {
   normal: "Normal weather",
@@ -145,7 +145,7 @@ export function UnitPanel(props: {
         {unit ? (
           <>
             <p>
-              <strong>{unit.name}</strong> · <Term id="unitSize">{unit.size}</Term> · {unit.hex}
+              <strong>{unit.name}</strong> · <Term id="unitSize">{SIZE_NAMES[unit.size]}</Term> · {unit.hex}
             </p>
             <UnitFacts content={content} state={state} unit={unit} move={canMove ? moveTarget : undefined} />
             {unit.side === human && (

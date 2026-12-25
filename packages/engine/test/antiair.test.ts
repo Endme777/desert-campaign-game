@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { GameContent } from "../src/index.js";
-import { createGame } from "../src/index.js";
+import { ammoCapacity, createGame, fuelCapacity } from "../src/index.js";
 import { infantry, testContent } from "./fixture.js";
 
 /** Invented forces: an anti-aircraft battalion and a mixed battalion with some AA guns. */
@@ -28,5 +28,18 @@ describe("anti-aircraft forces without the Air Game (32.8)", () => {
     expect(s.units["mixed"]!.elements.find((e) => e.type === "rifles")!.toe).toBe(6);
     // Only the side named loses its points.
     expect(s.units["other"]!.elements.find((e) => e.type === "aa-gun")!.toe).toBe(3);
+  });
+
+  it("leaves the unit no more fuel and ammunition than what is left of it holds", () => {
+    const base = content();
+    const groups = [{ id: "west", side: "axis", label: "Anywhere", area: {} }];
+    const units = base.scenario.units.map((u) => (u.id === "mixed" ? { ...u, setup: "west" } : u));
+    const c = { ...base, scenario: { ...base.scenario, units, setup: { groups }, logistics: { dumps: [], convoys: [] } } } as unknown as GameContent;
+    // Seen while the side places its forces: later the start of play would tidy it up.
+    const s = createGame(c, 1, { logistics: true, setup: ["axis"] }).state;
+    expect(s.pending.kind).toBe("setup");
+    const u = s.units["mixed"]!;
+    expect(u.log!.fuel).toBeLessThanOrEqual(fuelCapacity(c, u));
+    expect(u.log!.ammo).toBeLessThanOrEqual(ammoCapacity(c, u));
   });
 });

@@ -2,8 +2,8 @@
  * The computer's organization decisions: taking units into its formations (19.2, 19.4), historical changes of
  * assignment (19.24), and anti-tank guns for its HQs and battalions (19.8, 19.9).
  */
-import type { Command, GameContent, GameState, HexId, Side } from "@desert/engine";
-import { antiTankTargets, apply, comingWithdrawals, upgradeTargets, assignError, bareHeadquarters, chartPeriod, hasPlaceFor, hexDistance, historicalShift, historicalShiftError, isCombatUnit, rebuildTargets } from "@desert/engine";
+import type { Command, GameContent, GameState, HexId, Side, Unit } from "@desert/engine";
+import { antiTankTargets, battleGroupError, combatToe, inPlay, apply, comingWithdrawals, upgradeTargets, assignError, bareHeadquarters, chartPeriod, hasPlaceFor, hexDistance, historicalShift, historicalShiftError, isCombatUnit, rebuildTargets } from "@desert/engine";
 
 /**
  * Anti-tank replacement points no unit has room for become guns of an HQ or battalion, the nearest first. Points that
@@ -173,6 +173,34 @@ function reorganizeOrder(content: GameContent, state: GameState, side: Side): Co
       const r = apply(content, state, attach);
       if (!r.ok) continue;
       if (assignError(content, r.state, side, f.id, u.id) === null) return attach;
+    }
+  }
+  return null;
+}
+
+/**
+ * Battle groups (19.7): battalions and companies that stand together with no formation of theirs at hand become
+ * one counter, so that they move, fight and are supplied together.
+ */
+export function planBattleGroups(content: GameContent, state: GameState, side: Side): Command | null {
+  if (state.pending.kind !== "movement" || state.pending.side !== side || state.clock.segment > 1) return null;
+  if (Object.values(state.units).some((u) => u.side === side && u.movedThisSegment)) return null;
+  const loose = Object.values(state.units)
+    .filter((u) => u.side === side && (u.size === "battalion" || u.size === "company") && u.members.length === 0 && !u.garrison && !u.abroad && !u.raider && !content.rules.commandos?.units[u.id])
+    .filter((u) => u.assignedTo === null || !inPlay(state, u.assignedTo))
+    .filter((u) => combatToe(content, u) > 0)
+    .sort((a, b) => a.id.localeCompare(b.id));
+  const byHex = new Map<string, Unit[]>();
+  for (const u of loose) byHex.set(`${u.hex}|${u.nation}`, [...(byHex.get(`${u.hex}|${u.nation}`) ?? []), u]);
+  for (const units of byHex.values()) {
+    if (units.length < 2) continue;
+    // A formation of the side in the hex takes them in instead.
+    if (Object.values(state.units).some((f) => f.side === side && f.hex === units[0]!.hex && f.members.length > 0)) continue;
+    // As many as the group may take, the strongest first.
+    const pick = [...units].sort((a, b) => combatToe(content, b) - combatToe(content, a));
+    for (let n = pick.length; n >= 2; n--) {
+      const ids = pick.slice(0, n).map((u) => u.id);
+      if (battleGroupError(content, state, side, ids) === null) return { type: "FormBattleGroup", side, unitIds: ids };
     }
   }
   return null;

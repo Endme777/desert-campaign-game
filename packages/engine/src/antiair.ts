@@ -6,6 +6,7 @@
  */
 import type { AntiAirRemoval, GameContent, Side } from "./content.js";
 import type { Draft, Mut } from "./draft.js";
+import { clampCarried } from "./logistics.js";
 import type { GameState, Unit } from "./state.js";
 
 function removal(content: GameContent, state: GameState): AntiAirRemoval | null {
@@ -38,4 +39,6 @@ export function removeAntiAir(d: Draft) {
     u.elements = u.elements.map((e) => (strips(r, e.type, u.side, u.id) ? { ...e, toe: 0, max: 0 } : e));
   }
   d.s.replacements = d.s.replacements.filter((p) => !strips(r, p.type, p.side, p.unitId));
+  // The guns take the fuel and ammunition they were given with them.
+  clampCarried(d);
 }

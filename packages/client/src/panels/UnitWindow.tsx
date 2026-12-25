@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { useEffect, useMemo, useState } from "react";
 import type { Command, GameContent, GameState, HexId, Side, Unit } from "@desert/engine";
 import { tankSquad, bareHeadquarters, battleGroupError, chartPlaces, combatToe, hasPlaceFor, defendsItself, headquartersInDanger, hexDistance, isRommel, mustUnassign } from "@desert/engine";
-import { hexName } from "../describe";
+import { hexName, SIZE_NAMES } from "../describe";
 import { statusOf } from "../forces";
 import type { OrderGroup, UnitOrder } from "../orders";
 import { battleGroupMates, counterFor, notMyMovement, unitOrders } from "../orders";
@@ -140,7 +140,7 @@ export function UnitWindow(props: Props) {
           </nav>
           <div className="panel sheet">
             <p>
-              <Term id="unitSize">{unit.size}</Term>
+              <Term id="unitSize">{SIZE_NAMES[unit.size]}</Term>
             </p>
             <UnitFacts content={content} state={state} unit={unit} />
             <UnitStrengths content={content} unit={unit} />

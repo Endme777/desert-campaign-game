@@ -14,6 +14,7 @@
 import type { GameContent, HexId } from "@desert/engine";
 import { axialToHex, hexToAxial, mapIndex, neighbourIds } from "@desert/engine";
 import { Container, Graphics, Sprite, Text, Texture } from "pixi.js";
+import { edition } from "@desert/content";
 import raw from "./geography-data.json";
 import { hexAt, hexCenter, hexCorners } from "./layout";
 
@@ -36,7 +37,7 @@ const TOWNS: Record<string, LonLat> = {
 };
 
 /** World units for a degree at about 8 km a hex: the starting point of the fit, which matters when few towns are known. */
-const PER_DEGREE = { x: 415, y: -455 };
+const PER_DEGREE = edition.degree;
 
 const unpack = (steps: readonly number[]): LonLat[] => {
   const out: LonLat[] = [];
@@ -249,6 +250,8 @@ const NAMES: readonly { readonly text: string; readonly at: LonLat; readonly kin
   { text: "Tripoli", at: [13.19, 32.89], kind: "city" },
   { text: "Homs", at: [14.26, 32.65], kind: "city" },
   { text: "Misurata", at: [15.09, 32.38], kind: "city" },
+  { text: "Benghazi", at: [20.07, 32.12], kind: "city" },
+  { text: "Derna", at: [22.64, 32.77], kind: "city" },
   { text: "Sirte", at: [16.59, 31.21], kind: "city" },
   { text: "Hun", at: [15.94, 29.13], kind: "city" },
   { text: "Murzuk", at: [13.92, 25.91], kind: "city" },

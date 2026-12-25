@@ -15,7 +15,7 @@
 import type { Command, GameContent, GameState, HexId, PatrolOrder, Reach, Side, SideView, Unit } from "@desert/engine";
 import { planConvoys, planNavalConvoys, planProduction, stockedForOffensive } from "./quartermaster.js";
 import { planAirMissions, planAirRepair, planSquadronMoves, planStrategicAir } from "./airplan.js";
-import { cadreGoals, planAntiTankAddOn, planHistoricalShift, planRebuild, planReorganize, planUpgrade, shiftGoals, withdrawalGoals } from "./organizer.js";
+import { cadreGoals, planAntiTankAddOn, planBattleGroups, planHistoricalShift, planRebuild, planReorganize, planUpgrade, shiftGoals, withdrawalGoals } from "./organizer.js";
 import { commandoLandings, onRaid, planCommandos } from "./commandos.js";
 import { answerFor } from "./answers.js";
 import { planRefitTrucks, planRides } from "./refit.js";
@@ -180,6 +180,9 @@ function strengthOf(content: GameContent, units: readonly Unit[], key: "assaultO
   for (const u of units) if (isCombatUnit(content, u) && !u.garrison && combatToe(content, u) > 0) n += unitStrength(content, u)[key];
   return n;
 }
+
+/** A supply source the enemy is farther from than this is not guarded. */
+const SOURCE_GUARD_RANGE = 12;
 
 /** Our strength against the enemy's that we can see: an offensive starts when we are this much stronger overall. */
 const OFFENSIVE_RATIO = 1.5;
@@ -372,6 +375,8 @@ export function createAi(side: Side, settings: AiSettings = DEFAULT_AI_SETTINGS,
             if (reorganize && apply(content, state, reorganize).ok) return reorganize;
             done.reorganize = seg;
           }
+          const group = planBattleGroups(content, state, side);
+          if (group && apply(content, state, group).ok) return group;
           const refit = planRefitTrucks(content, state, side);
           if (refit && apply(content, state, refit).ok) return refit;
           const expedient = planExpedient(content, state, side);
@@ -661,15 +666,19 @@ function planMoves(content: GameContent, state: GameState, side: Side, prof: Pro
     for (const loc of content.scenario.victoryPoints?.locations ?? [])
       if (loc.points[enemy] > 0 || loc.points[side] > 0) victoryHexes.add(loc.hexes[0]!);
     for (const h of victoryHexes) guards.add(h);
-    for (const h of content.scenario.supplySources[side]) guards.add(h);
+    // A supply source well behind the front needs no one standing in it.
+    for (const h of content.scenario.supplySources[side]) if (victoryHexes.has(h) || nearest(h, enemyHexes) <= SOURCE_GUARD_RANGE) guards.add(h);
   }
   const guarded = new Set<string>();
   // Hexes already in contact are left to the ordinary hold-or-fall-back logic: sending a
   // lone unit forward into them only gets it cut off.
   // A guard far from any supply would only run dry and surrender, so those are skipped.
   // A guard already in place stays even in contact.
+  // The weakest unit there is the guard: a division waiting in a rear hex is not kept from the fighting.
   for (const g of guards) {
-    const there = units.find((u) => u.hex === g && !guarded.has(u.id));
+    const there = units
+      .filter((u) => u.hex === g && !guarded.has(u.id))
+      .sort((a, b) => unitStrength(content, a).assaultOffense - unitStrength(content, b).assaultOffense || a.id.localeCompare(b.id))[0];
     if (there) guarded.add(there.id);
   }
   // A hex the enemy needs for victory is guarded even far from supply: an empty one is simply lost.

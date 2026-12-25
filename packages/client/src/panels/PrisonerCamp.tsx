@@ -2,6 +2,7 @@
 import { useState } from "react";
 import type { Command, GameContent, GameState, HexId, PrisonerGroup, Side } from "@desert/engine";
 import { apply, guardPoints, returnRoom, seats, spareGuards, unusedGuards } from "@desert/engine";
+import { edition } from "@desert/content";
 import { hexName } from "../describe";
 import { Term } from "./Term";
 
@@ -52,7 +53,7 @@ export function PrisonerCamp({ content, state, human, group, onCommand }: Props)
       </label>
       <label className="field">
         March to hex
-        <input list={`departure-${group.id}`} value={to} placeholder="for example C4131" onChange={(e) => setTo(e.target.value)} />
+        <input list={`departure-${group.id}`} value={to} placeholder={`for example ${edition.hexExample}`} onChange={(e) => setTo(e.target.value)} />
         <datalist id={`departure-${group.id}`}>
           {departure.map((h) => (
             <option key={h} value={h}>

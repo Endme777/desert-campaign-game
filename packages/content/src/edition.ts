@@ -9,4 +9,8 @@ export const edition = {
   dataShort: "open data",
   /** What the case numbers in the guide belong to; empty where the guide has none. */
   caseLabel: "",
+  /** Size of a degree on the map (a hex is 34.64 wide), to lay the real lands around it: that of make_map.py's grid. */
+  degree: { x: 412.7, y: -481.5 },
+  /** A hex number shown as an example where one is typed in. */
+  hexExample: "B5430",
 };

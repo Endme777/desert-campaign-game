@@ -9,8 +9,8 @@ body { margin: 0; }
 button, input, select { font-family: inherit; }
 .app {
   display: grid;
-  grid-template-columns: 1fr 320px;
-  grid-template-rows: auto auto 1fr;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  grid-template-rows: auto auto minmax(0, 1fr);
   height: 100vh;
 }
 header {
@@ -359,6 +359,20 @@ header button { flex: none; }
 @media (max-width: 1500px) {
   header { gap: 0.4rem; }
   header button { padding: 0.35rem 0.55rem; font-size: 0.8rem; }
+}
+/* Small windows: the buttons at the top take a second line. */
+@media (max-width: 1000px) {
+  .app > header { height: auto; flex-wrap: wrap; }
+  .app > header .sub { display: none; }
+}
+/* Phones: the panel goes under the map, and the buttons at the top slide sideways. */
+@media (max-width: 700px) {
+  .app { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr) minmax(0, 1fr); }
+  .app > header { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .app > aside { border-left: none; border-top: 1px solid #36444f; }
+  .turn-date, .turn-now { flex-basis: 60%; }
+  .map-bar { right: 8px; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .map-bar button { flex: none; }
 }
 /* After-combat report */
 .combat-report { border-left: 4px solid #6b7f3a; padding: 0.1rem 0 0.4rem 0.9rem; margin: 0.8rem 0 1.2rem; }

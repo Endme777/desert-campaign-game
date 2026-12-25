@@ -1,7 +1,10 @@
 /** Plain-language lines for game events, used by the log and the reports. */
-import type { AirMissionKind, ConvoyMakeUp, GameContent, GameEvent, GameState, ProjectKind, Side, Supplies, Weather } from "@desert/engine";
+import type { AirMissionKind, ConvoyMakeUp, GameContent, GameEvent, GameState, ProjectKind, Side, Supplies, Unit, Weather } from "@desert/engine";
 import type { AirTargetKind } from "@desert/engine";
 import { hiddenRaider, mapIndex } from "@desert/engine";
+
+/** The sizes of units, in words. */
+export const SIZE_NAMES: Record<Unit["size"], string> = { division: "division", superBrigade: "large brigade", brigade: "brigade", battalion: "battalion", company: "company", hq: "headquarters" };
 
 export const SIDE_NAMES: Record<Side, string> = { axis: "Axis", commonwealth: "Commonwealth" };
 
