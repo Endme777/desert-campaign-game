@@ -1,4 +1,4 @@
-"""What belonged to each kind of formation, September 1940 to January 1942: which units may be assigned to it in the game.
+"""What belonged to each kind of formation, September 1940 to December 1942: which units may be assigned to it in the game.
 
 Drawn up from the orders of battle on Wikipedia, read on 25 December 2026, each named beside its formation; [OH] is
 Playfair, as in the scenario scripts. Only kinds of formation that a scenario uses are here. Those that were built like
@@ -7,7 +7,7 @@ nothing else (the Maletti Group, garrisons) have none: they keep as many units a
 An establishment on paper, not a day's strength: single units may lack parts of it. A Game-Turn is a week, turn 1 the
 third week of September 1940, four to a month.
 """
-OCT_1940, DEC_1940, MAR_1941, NOV_1941 = 4, 11, 23, 55
+OCT_1940, DEC_1940, MAR_1941, NOV_1941, JUN_1942 = 4, 11, 23, 55, 83
 
 
 def units(n, *kinds):
@@ -34,11 +34,18 @@ CHART = {
     # from March 1941, a group of heavy anti-aircraft guns; no tanks.
     "ital-motorised-division": [
         {"toTurn": MAR_1941 - 1, "places": units(6, "infantry") + units(2, "brs") + units(1, "brsMc") + ITALIAN_GUNS + companies(3, "antitank") + companies(2, "laa") + units(1, "machinegun") + units(1, "engineer")},
-        {"fromTurn": MAR_1941, "places": units(6, "infantry") + units(2, "brs") + units(1, "brsMc") + ITALIAN_GUNS + companies(3, "antitank") + companies(2, "laa") + units(1, "haa") + units(1, "machinegun") + units(1, "engineer")},
+        {"fromTurn": MAR_1941, "toTurn": JUN_1942 - 1, "places": units(6, "infantry") + units(2, "brs") + units(1, "brsMc") + ITALIAN_GUNS + companies(3, "antitank") + companies(2, "laa") + units(1, "haa") + units(1, "machinegun") + units(1, "engineer")},
+        # Italian Wikipedia, "Ordine di battaglia della seconda battaglia di El Alamein": Trieste with a medium tank battalion and armoured cars, Trento with seven groups of guns.
+        {"fromTurn": JUN_1942, "places": units(6, "infantry") + units(2, "brs") + units(1, "brsMc") + units(7, "artillery") + companies(3, "antitank") + companies(2, "laa") + units(1, "haa") + units(1, "machinegun") + units(1, "engineer") + units(1, "tank") + units(1, "recce", "armdCar")},
     ],
     # "132nd Armored Division Ariete": three light tank battalions, and three medium ones that came between March and July 1941; the 8th Bersaglieri;
     # two groups of field guns; two anti-tank companies and the Bersaglieri's own; engineers.
-    "ital-armoured-division": [{"places": units(6, "tank") + units(2, "brs") + units(1, "brsMc") + units(2, "artillery") + companies(3, "antitank") + companies(2, "laa") + units(1, "engineer")}],
+    "ital-armoured-division": [
+        {"toTurn": JUN_1942 - 1, "places": units(6, "tank") + units(2, "brs") + units(1, "brsMc") + units(2, "artillery") + companies(3, "antitank") + companies(2, "laa") + units(1, "engineer")},
+        # Italian Wikipedia, as above: Ariete and Littorio with three medium tank battalions, two groups of self-propelled guns among six or seven of artillery, heavy
+        # anti-aircraft guns and a squadron of armoured cars or light tanks. The motorcyclists of June 1942 est.
+        {"fromTurn": JUN_1942, "places": units(4, "tank") + units(2, "brs") + units(1, "brsMc") + units(7, "artillery") + companies(3, "antitank") + companies(2, "laa") + units(2, "haa") + units(1, "recce", "armdCar") + units(1, "engineer")},
+    ],
     # "10th Bersaglieri Regiment": a fourth battalion until 30 October 1940; a company of 47 mm guns. The 65 mm guns in its place are est.
     "ital-bersaglieri-regiment": [
         {"toTurn": 6, "places": units(4, "brs", "brsMc") + units(1, "antitank", "artillery")},
@@ -76,7 +83,7 @@ NAMES = {
     "uk-brigade-group": "brigade group", "polish-brigade": "Polish brigade", "ger-panzer-regiment": "panzer regiment", "ger-rifle-regiment": "rifle regiment",
     "uk-army-tank-brigade": "army tank brigade", "ger-infantry-regiment": "infantry regiment",
     "infantry": "infantry", "machinegun": "machine guns", "tank": "tanks", "artillery": "artillery", "antitank": "anti-tank guns", "laa": "light anti-aircraft guns", "haa": "heavy anti-aircraft guns",
-    "recce": "reconnaissance troops", "engineer": "engineers", "brs": "Bersaglieri", "brsMc": "Bersaglieri motorcyclists",
+    "recce": "reconnaissance troops", "armdCar": "armoured cars", "engineer": "engineers", "brs": "Bersaglieri", "brsMc": "Bersaglieri motorcyclists",
 }
 # Regiments on foot or in lorries, whose headquarters may take anti-tank guns of their own.
 WITH_GUNS = ["ital-bersaglieri-regiment", "ger-rifle-regiment", "ger-infantry-regiment"]

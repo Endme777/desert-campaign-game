@@ -9,6 +9,7 @@ import { singleFile } from "./single-file.mjs";
  */
 const PLAYTEST_FILES = [
   "italian-advance-1940.json", "italian-campaign-1940.json", "race-to-tobruk-1941.json", "crusader-1941.json",
+  "el-alamein-1942.json", "long-retreat-1942.json",
   "map-east.json", "map-west.json", "rail-1941.json", "wells.json",
 ];
 

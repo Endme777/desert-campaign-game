@@ -31,5 +31,6 @@ terrain outside cities and enemy zones. An engineer unit resting a full
 Stage in a minefield clears it. They can take up your own side's fields too, if
 you order it.
 
-Crusader starts with Axis minefields at the frontier forts, the other scenarios
-with none.
+Crusader starts with Axis minefields at the frontier forts. At
+[El Alamein](elAlamein) they cover the whole Axis line and the south of the
+Commonwealth's. The other scenarios start with none.
