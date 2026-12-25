@@ -51,7 +51,7 @@ describe("the computer's naval convoys to a rear station", () => {
 describe("the lorries of the rear", () => {
   const deliver = (dump: { ammo: number; fuel: number; stores: number; water?: number }) => {
     const c = rearContent(100_000);
-    const s = structuredClone(createGame(c, 1, { logistics: true }).state) as GameState;
+    const s = JSON.parse(JSON.stringify(createGame(c, 1, { logistics: true }).state)) as GameState;
     const limit = dumpLimit(c, "C0101")!;
     const there = s.logistics!.dumps.find((x) => x.hex === "C0101")!;
     Object.assign(there, { ammo: limit.ammo * dump.ammo, fuel: limit.fuel * dump.fuel, stores: limit.stores * dump.stores, water: limit.water * (dump.water ?? 1) });
