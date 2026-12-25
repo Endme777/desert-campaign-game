@@ -355,17 +355,31 @@ function readSaves(key: string): SavedGame[] {
   }
 }
 
-export function saveGame(content: GameContent, human: Side, snap: TurnSnapshot): SavedGame {
+/** What became of a save: whether the browser kept it, and how many older ones had to go for want of room. */
+export interface SaveResult {
+  readonly kept: boolean;
+  readonly dropped: number;
+}
+
+export function saveGame(content: GameContent, human: Side, snap: TurnSnapshot): SaveResult {
   const save = makeSave(content, human, snap);
   const all = [save, ...listSaves()].slice(0, 10);
   // No room: the older games give up their diaries before this one cannot be saved.
   const lean = all.map((s) => (s === save ? s : { ...s, chronicle: undefined }));
-  if (!store(SAVE_KEY, [all, lean])) {
-    // The player's own saves come before those the game makes.
-    store(AUTO_KEY, [[]]);
-    store(SAVE_KEY, [all, lean]);
+  if (store(SAVE_KEY, [all, lean])) return { kept: true, dropped: 0 };
+  // The player's own saves come before those the game makes.
+  const autos = listAutoSaves();
+  store(AUTO_KEY, [[]]);
+  if (store(SAVE_KEY, [all, lean])) return { kept: true, dropped: 0 };
+  // Late in a long war a few saves fill the browser: the oldest of this scenario make room, then the oldest of the others.
+  const rest = lean.slice(1);
+  while (rest.length > 0) {
+    const same = rest.map((s) => s.contentId).lastIndexOf(save.contentId);
+    rest.splice(same >= 0 ? same : rest.length - 1, 1);
+    if (store(SAVE_KEY, [[save, ...rest]])) return { kept: true, dropped: lean.length - 1 - rest.length };
   }
-  return save;
+  store(AUTO_KEY, [autos]);
+  return { kept: false, dropped: 0 };
 }
 
 /** Keeps the start of the Game-Turn without being asked, in place of this game's last one. */

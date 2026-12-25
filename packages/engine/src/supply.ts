@@ -19,7 +19,7 @@ import { freePoints, pool, setPool, startEngines, truckCost } from "./depots.js"
 import type { Draft, Mut } from "./draft.js";
 import type { Reach } from "./movement.js";
 import { trucksInMines, truckMineCost } from "./construction.js";
-import { enemyCombatHexes, friendlyCombatHexes, pathTo, search, searchBack, zocMap } from "./movement.js";
+import { enemyCombatHexes, friendlyCombatHexes, lineMaps, pathTo, search, searchBack, sharingMoveMaps, zocMap } from "./movement.js";
 import { railheadOf, railNetwork } from "./works.js";
 import type { GameState, SupplyUnit, Unit } from "./state.js";
 import { isCombatUnit, moveClass, unitCpa } from "./units.js";
@@ -32,9 +32,7 @@ export function supplyCpa(content: GameContent, unit: Unit): number {
 
 /** Hexes a side can trace supply through, from `start`, within `budget` CP. */
 export function traceArea(content: GameContent, state: GameState, side: Side, start: HexId, budget: number, cls: "foot" | "vehicle", extraCost?: (h: HexId) => number) {
-  const enemies = enemyCombatHexes(content, state, side);
-  const friends = friendlyCombatHexes(content, state, side);
-  const zoc = zocMap(content, state, otherSide(side));
+  const { enemies, friends, zoc } = lineMaps(content, state, side);
   return search(content, start, {
     cls,
     budget,
@@ -209,9 +207,18 @@ export function railMove(d: Draft, side: Side) {
   }
 }
 
-/** Has this unit ammunition to draw from? Fuel alone does not hold a line: units without ammunition surrender (15.88). */
-function supplied(content: GameContent, state: GameState, unit: Unit): boolean {
-  return (unit.kit?.ammo ?? 0) > 0 || supplyInRange(content, state, unit).some((s) => s.ammo > 0);
+/**
+ * Has this unit ammunition to draw from? Fuel alone does not hold a line: units without ammunition surrender (15.88).
+ * `areas` keeps where each unit can draw from, for as long as no combat unit moves.
+ */
+function supplied(content: GameContent, state: GameState, unit: Unit, areas: Map<string, Reach>): boolean {
+  if ((unit.kit?.ammo ?? 0) > 0) return true;
+  const budget = supplyCpa(content, unit) * content.rules.supply.drawRangeShare;
+  const near = Object.values(state.supply).filter((s) => s.side === unit.side && isRegular(s) && s.ammo > 0 && hexDistance(s.hex, unit.hex) <= budget);
+  if (near.length === 0) return false;
+  const area = areas.get(unit.id) ?? traceArea(content, state, unit.side, unit.hex, budget, moveClass(content, unit));
+  areas.set(unit.id, area);
+  return near.some((s) => area.cost.has(s.hex));
 }
 
 /** Bases on the map whose squadrons have no fuel in reach. */
@@ -251,6 +258,8 @@ export function truckConvoys(d: Draft, side: Side) {
   const foes = enemyCombatHexes(content, state(), side);
   const railhead = railheadOf(content, state(), side, (h) => !foes.has(h));
   let dry: ReturnType<typeof dryBases> | undefined;
+  // Only supply moves here, so what each unit can reach stays the same throughout.
+  const areas = new Map<string, Reach>();
   // Threatened supply first, then the rest, nearest the front first.
   const order = Object.values(d.s.supply)
     .filter((s) => s.side === side)
@@ -310,7 +319,7 @@ export function truckConvoys(d: Draft, side: Side) {
       if (cur.ammo <= 0) continue; // an empty supply unit brings nothing a cut-off unit needs
       const targets: { readonly hex: HexId; readonly id: string }[] = cur.depot
         ? []
-        : Object.values(state().units).filter((u) => u.side === side && isCombatUnit(content, u) && !u.garrison && !supplied(content, state(), u));
+        : sharingMoveMaps(() => Object.values(state().units).filter((u) => u.side === side && isCombatUnit(content, u) && !u.garrison && !supplied(content, state(), u, areas)));
       // Then the squadrons with nothing to draw on (47.13); depots serve only them.
       if (targets.length === 0 && simpleAir(state())) targets.push(...(dry ??= dryBases(content, state(), side)));
       if (targets.length === 0) continue;
