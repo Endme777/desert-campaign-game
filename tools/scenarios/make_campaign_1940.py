@@ -14,6 +14,7 @@ import json
 import os
 
 import make_scenario as sep
+import pilots
 
 A, C, MAP, at, unit, spot = sep.A, sep.C, sep.MAP, sep.at, sep.unit, sep.spot
 NUMBERS = sep.NUMBERS
@@ -21,17 +22,21 @@ glob = sep.glob
 COLUMNS = max(glob(h) for h in MAP["hexes"])
 copy = lambda x: json.loads(json.dumps(x))
 
-TYPES = {**sep.TYPES, "aus-inf": "Australian infantry", "bersaglieri": "Bersaglieri", "bers-moto": "Bersaglieri motorcyclists",
-         "m13": "M13/40 medium tank", "ital-armd-hq": "Italian armoured headquarters", "lrdg": "Long-range patrol"}
-elements = {k: {"id": k, "name": name, "nation": "commonwealth", **NUMBERS["elementTypes"][k]} for k, name in TYPES.items()}
+elements = sep.elements
 
 # --- Rules the short scenario has no use for: replacements and long-range patrols ----------------------------------------
 LAST = 20
 rules = copy(sep.rules)
-rules["training"]["costs"] = NUMBERS["trainingCosts"]
-rules["production"] = NUMBERS["production"]
-rules["raiders"] = NUMBERS["raiders"]
-items = rules["production"]["items"]
+rules["training"]["costs"] = NUMBERS["rules"]["training"]["costs"]
+early = lambda columns: [c for c in columns if c["from"] <= LAST]
+FITS = {"ital-inf": ["ital-motor", "blackshirt", "libyan", "bersaglieri", "bers-moto"], "uk-cars": ["nz-cav"]}
+items = [{**i, "bands": early(i["bands"]), **({"fits": FITS[i["type"]]} if i.get("type") in FITS else {})} for i in NUMBERS["rules"]["production"]["items"]
+         if early(i["bands"]) and i["id"] != "ita-o75"]  # no unit here has the 75/18
+rolled = NUMBERS["rules"]["production"]["rolled"]
+rules["production"] = {"items": items, "delay": NUMBERS["rules"]["production"]["delay"], "spreadStages": [C], "rolled": {
+    "side": C, "infantry": {"type": "uk-inf", "fits": ["uk-motor", "in-inf", "nz-inf", "aus-inf"], "columns": early(rolled["infantry"])},
+    "trucks": {k: early(v) for k, v in rolled["trucks"].items()}}}
+rules["raiders"] = {**NUMBERS["rules"]["raiders"], "nations": {C: ["commonwealth"], A: []}, "maxPerSide": {C: 2, A: 0}}
 
 # --- Places ---------------------------------------------------------------------------------------------------------------
 PLACE = {**sep.PLACE, "Benghazi": {"majorCity": True, "port": True}, "Derna": {"port": True}}
@@ -54,12 +59,13 @@ def later(turn, others=()):
 
 
 # The rear of the 10th Army in September. Garrisons est. unless marked.
-unit("ita-gar-derna", "Derna Garrison", "Der Gar", A, "battalion", "Derna", [("ital-inf", 5), ("c75", 2), ("c20", 1)], garrison=True)
-unit("ita-gar-benghazi", "Benghazi Garrison", "Ben Gar", A, "battalion", "Benghazi", [("ital-inf", 6), ("c75", 3), ("c76-aa", 3), ("c20", 2)], garrison=True)
+unit("ita-gar-derna", "Derna Garrison", "Der Gar", A, "battalion", "Derna", [("ital-inf", 5), ("s105", 1), ("c75", 1), ("c20", 1)], garrison=True)
+unit("ita-gar-benghazi", "Benghazi Garrison", "Ben Gar", A, "battalion", "Benghazi", [("ital-inf", 6), ("s149", 1), ("s105", 1), ("c75", 1), ("c76-aa", 3), ("c20", 2)], garrison=True)
 unit("ita-gar-jalo", "Jalo Garrison", "Jalo Gar", A, "battalion", "Jalo", [("libyan", 5), ("ital-mg", 4), ("c47", 2), ("c20", 1)], garrison=True)  # [OB]
 unit("ita-libyan-para", "Libyan Parachute Regiment", "Lib Par", A, "battalion", "Barce", [("libyan", 9)], morale=1)  # two battalions [OB], strength est.
-unit("ita-gaf-bardia", "Bardia Frontier Guard", "GaF Bar", A, "brigade", "Bardia", [("ital-hq", 1), ("ital-inf", 8), ("ital-inf", 8), ("ital-mg", 7), ("c75", 10), ("c105", 7), ("c47", 6)], morale=-1, garrison=True)  # 2,500 men, 17 batteries, 3 anti-tank companies [OB]
-unit("ita-gaf-tobruk", "Tobruk Frontier Guard", "GaF Tob", A, "brigade", "Tobruk", [("ital-hq", 1), ("ital-inf", 10), ("ital-mg", 11), ("c75", 6), ("c105", 6)], morale=-1, garrison=True)  # 2,300 men, two groups and ten coast batteries [OB]
+# The guns of the frontier guard stood in the works and could not be moved; how many of them faced the sea is est., as are the coast guns of Derna and Benghazi.
+unit("ita-gaf-bardia", "Bardia Frontier Guard", "GaF Bar", A, "brigade", "Bardia", [("ital-hq", 1), ("ital-inf", 8), ("ital-inf", 8), ("ital-mg", 7), ("f75", 8), ("f105", 6), ("s105", 1), ("s149", 1), ("c47", 6)], morale=-1, garrison=True)  # 2,500 men, 17 batteries, 3 anti-tank companies [OB]
+unit("ita-gaf-tobruk", "Tobruk Frontier Guard", "GaF Tob", A, "brigade", "Tobruk", [("ital-hq", 1), ("ital-inf", 10), ("ital-mg", 11), ("f75", 4), ("f105", 4), ("s105", 2), ("s149", 2)], morale=-1, garrison=True)  # 2,300 men, two groups and ten coast batteries [OB]
 unit("ita-10-corps-guns", "10th Corps Artillery", "10 Art", A, "battalion", "Tobruk", [("c105", 6)])  # [OB], guns est.
 unit("ita-20-corps-guns", "20th Corps Artillery", "20 Art", A, "battalion", "Tobruk", [("c105", 6)])
 
@@ -68,36 +74,37 @@ unit("ita-iii-m", "III Medium Tank Battalion", "III M", A, "battalion", "Benghaz
 unit("ita-babini", "Babini Group", "Babini", A, "superBrigade", "Gambut", [("ital-armd-hq", 1), ("bers-moto", 6), ("c75", 3), ("o100", 3), ("c47", 4), ("ital-eng", 1)], turn=10, trucks=(5, 25, 5))  # formed near Tobruk on 25 November [BG, OB]
 later(10, ("Tobruk", "Derna", "Benghazi"))
 unit("ita-v-m", "V Medium Tank Battalion", "V M", A, "battalion", "Benghazi", [("m13", 7)], turn=13)  # December [BG]
-unit("ita-sabratha", "60th Infantry Division Sabratha", "Sabr", A, "division", "Derna", sep.foot_division("ital-inf"), morale=-1, trucks=(5, 20, 5), turn=14)  # [OH ch. XV, OB]
+unit("ita-sabratha", "60th Infantry Division Sabratha", "Sabr", A, "division", "Derna", sep.foot_division("ital-inf"), morale=-1, trucks=(5, 20, 5), turn=14, **sep.FOOT)  # [OH ch. XV, OB]
 later(14, ("Benghazi", "Arco dei Fileni"))
-unit("ita-10-bers", "10th Bersaglieri Regiment", "10 Bers", A, "brigade", "Benghazi", [("ital-hq", 1), ("bersaglieri", 6), ("bersaglieri", 6), ("bersaglieri", 6), ("c65", 1)], morale=1, trucks=(5, 15, 0), turn=15)  # [OB], date est.
+unit("ita-10-bers", "10th Bersaglieri Regiment", "10 Bers", A, "brigade", "Benghazi", [("ital-hq", 1), ("bersaglieri", 6), ("bersaglieri", 6), ("bersaglieri", 6), ("c65", 1)], morale=1, trucks=(5, 15, 0), turn=15, orgType="ital-bersaglieri-regiment")  # [OB], date est.
 later(15, ("Arco dei Fileni",))
 unit("ita-vii-aa", "VII Anti-Aircraft Group", "VII AA", A, "battalion", "Benghazi", [("c76-aa", 3)], turn=15)  # [OB], date est.
 later(15, ("Arco dei Fileni",))
 unit("ita-tripoli-guns", "Artillery from Tripolitania", "Trip Art", A, "battalion", "Benghazi", [("c75", 6), ("o100", 3)], morale=-1, turn=16)  # groups of the Savona, Pavia and Brescia divisions [Wikipedia, Tenth Army], date est.
 later(16, ("Arco dei Fileni",))
-unit("ita-vi-m", "VI Medium Tank Battalion", "VI M", A, "battalion", "Benghazi", [("m13", 7)], morale=-1, turn=17)  # 22 January, untrained [BG]
+unit("ita-vi-m", "VI Medium Tank Battalion", "VI M", A, "battalion", "Benghazi", [("m13", 7)], morale=-1, trainedMorale=0, turn=17)  # 22 January, untrained [BG]
 later(17, ("Arco dei Fileni",))
-unit("ita-xxi-m", "XXI Medium Tank Battalion", "XXI M", A, "battalion", "Benghazi", [("m13", 7)], morale=-1, turn=17)
+unit("ita-xxi-m", "XXI Medium Tank Battalion", "XXI M", A, "battalion", "Benghazi", [("m13", 7)], morale=-1, trainedMorale=0, turn=17)
 later(17, ("Arco dei Fileni",))
 unit("ita-bignami", "Bignami Column", "Bignami", A, "brigade", "Benghazi", [("ital-hq", 1), ("ital-mg", 5), ("ital-mg", 5), ("c75", 3)], trucks=(5, 15, 0), turn=17)  # [OB]
 later(17, ("Arco dei Fileni",))
 
 unit("bri-rnf", "1st Royal Northumberland Fusiliers", "1 RNF", C, "battalion", "El Daba", [("uk-mg", 7)], morale=1)  # machine guns [OB], place est.
-unit("ind-7", "7th Indian Infantry Brigade", "7 Ind", C, "brigade", "Alexandria", sep.brigade("in-inf", "qf-18-25", 3), morale=1, turn=6)  # four battalions landed in the autumn [OH ch. XIII], date est.
+unit("ind-7", "7th Indian Infantry Brigade", "7 Ind", C, "brigade", "Alexandria", sep.brigade("in-inf", "qf-18-25", 3), morale=1, turn=6, **sep.GROUP)  # four battalions landed in the autumn [OH ch. XIII], date est.
 unit("bri-106-rha", "106th Royal Horse Artillery", "106 RHA", C, "battalion", "Alexandria", [("qf-2", 6), ("bofors", 6)], morale=1, turn=8)  # [OB], date est.
 unit("bri-64-med", "64th Medium Regiment", "64 Med", C, "battalion", "Alexandria", [("bl-6in", 4)], turn=10)  # two medium regiments landed by the end of the year [OH ch. XIII]; est.
 unit("bri-field-new", "1st Field Regiment from Home", "Fd Rgt", C, "battalion", "Alexandria", [("qf-25", 6)], turn=9)  # one of three [OH ch. XIII]; the others are with the brigades
 # 6th Australian Division: one brigade in the desert by the middle of December, the whole by its end [OH ch. XIV]. Only two
 # field regiments, one with old guns, and eleven anti-tank guns in the brigades [OH ch. XV].
-australian = lambda guns: [("uk-hq", 1)] + [("aus-inf", 7)] * 3 + guns + [("qf-2", 1)]
-unit("aus-16", "16th Australian Infantry Brigade", "16 Aus", C, "brigade", "Alexandria", australian([("qf-25", 6)]), morale=2, trucks=(0, 15, 0), turn=12)
-unit("aus-17", "17th Australian Infantry Brigade", "17 Aus", C, "brigade", "Alexandria", australian([("qf-18-25", 6)]), morale=2, trucks=(0, 15, 0), turn=13)
-unit("aus-19", "19th Australian Infantry Brigade", "19 Aus", C, "brigade", "Alexandria", australian([]), morale=2, trucks=(0, 15, 0), turn=13)
+australian = lambda guns: [("uk-hq-eng", 1)] + [("aus-inf", 7)] * 3 + guns + [("qf-2", 1)]
+unit("aus-16", "16th Australian Infantry Brigade", "16 Aus", C, "brigade", "Alexandria", australian([("qf-25", 6)]), morale=2, trucks=(0, 15, 0), turn=12, **sep.GROUP)
+unit("aus-17", "17th Australian Infantry Brigade", "17 Aus", C, "brigade", "Alexandria", australian([("qf-18-25", 6)]), morale=2, trucks=(0, 15, 0), turn=13, **sep.GROUP)
+unit("aus-19", "19th Australian Infantry Brigade", "19 Aus", C, "brigade", "Alexandria", australian([]), morale=2, trucks=(0, 15, 0), turn=13, **sep.GROUP)
 unit("aus-6-cav", "6th Australian Divisional Cavalry", "6 Cav", C, "battalion", "Alexandria", [("nz-cav", 5)], morale=2, turn=12)  # one squadron at Bardia, the rest at the oases [OH ch. XV]
 # The first of 2nd Armoured Division [OH ch. XV and XIX]: it landed about New Year and was in Cyrenaica by 7 to 9 February.
-unit("bri-1-kdg", "1st King's Dragoon Guards", "KDG", C, "battalion", "Alexandria", [("uk-cars", 6)], morale=1, turn=16)
-unit("bri-2-armd-cruisers", "Cruiser Regiments of 2nd Armoured Division", "2 AD", C, "brigade", "Alexandria", [("uk-hq", 1), ("a13", 5), ("a10", 5), ("a13", 5), ("a10", 5)], morale=1, trucks=(0, 10, 0), turn=17)  # about 50 tanks each, est.
+unit("bri-1-kdg", "1st King's Dragoon Guards", "KDG", C, "battalion", "Alexandria", [("uk-cars", 6)], morale=0, trainedMorale=1, turn=16)
+unit("bri-2-armd-cruisers", "Cruiser Regiments of 2nd Armoured Division", "2 AD", C, "brigade", "Alexandria", [("uk-hq", 1), ("a13", 5), ("a10", 5, True), ("a13", 5), ("a10", 5, True)], morale=0, trainedMorale=1, trucks=(0, 10, 0), turn=17, **sep.ARMOUR)  # about 50 tanks each, est.
+# Neither had been in the desert or trained there [OH ch. XIX], so they start a point of morale short, est.
 assert L >= september_late
 withdrawals = [
     # 4th Indian Division left for the Sudan as soon as Sidi Barrani had fallen [OH ch. XIV]; its third brigade followed, est.
@@ -168,8 +175,7 @@ sep.wing("Sicily Bombers", A, "ITALY", "SM79", 20)  # est.: the raids on Malta w
 sep.wing("Sicily Fighters", A, "ITALY", "CR42", 12)
 squadrons = [{**q, "hex": base["Berka"] if q["hex"] == "BENGHAZI" and q["id"].endswith("-B") else moved.get(q["hex"], q["hex"])} for q in sep.squadrons]
 arrive = lambda turn, side, kind, count, **k: {"turn": turn, "side": side, "nation": "italian" if side == A else "commonwealth", "type": kind, "count": count, **k}
-malta = copy(NUMBERS["malta"])
-malta.update(harbor="harbour", aa=10)  # 34 heavy and 8 light guns [OH ch. VI]
+malta = {"malta": "MALTA", "harbor": "harbour", "buildFrom": 3, "from": ["ITALY"], "aa": 10, "uses": [None, 0, 0, 0], **copy(NUMBERS["malta"])}  # 34 heavy and 8 light guns [OH ch. VI]
 air = {
     "facilities": facilities, "squadrons": squadrons, "offMapDistances": distances, "malta": malta,
     # The monthly flow across Africa, twelve Hurricanes and twelve Blenheims at best [OH ch. X and XIII], est. from November on.
@@ -184,6 +190,7 @@ air = {
     "withdrawals": [{"turn": t, "side": C, "kind": k, "count": 1, "minPlanes": 12} for t, k in ((7, "fighter"), (9, "fighter"), (10, "bomber"), (16, "fighter"), (17, "bomber"))],
 }
 air["reinforcements"].sort(key=lambda r: r["turn"])
+air["pilotArrivals"] = pilots.arrivals(1, LAST)  # no Germans: their first squadrons are left out here
 
 # --- What a player may place ---------------------------------------------------------------------------------------------------
 # The frontier: 25 degrees east, a hex further where the Libyan forts and Giarabub stand on it.
@@ -215,6 +222,7 @@ logistics["dumps"] = freed(logistics["dumps"])
 logistics["convoys"] = [{**c, "setup": "ita-lorries" if c["side"] == A else "bri-lorries"} for c in logistics["convoys"]]
 
 # --- The whole ---------------------------------------------------------------------------------------------------------------
+sep.own_lorries(sep.units + [r["unit"] for r in sep.late])
 s = copy(sep.scenario)
 dump, goal = sep.dump, sep.goal
 control = {**s["control"], **{at[n]: A for n in ("Benghazi", "Derna", "Barce", "Mechili", "Agedabia", "Mersa Brega", "El Agheila", "Jalo", "Msus", "Arco dei Fileni")}}
@@ -228,7 +236,7 @@ s.update({
     "supplySources": {A: [at["Tobruk"], at["Benghazi"], EDGE], C: IN("Alexandria", "Cairo")}, "supplyBases": {A: [at["Tobruk"], at["Benghazi"], EDGE], C: IN("Alexandria", "Cairo")},
     "control": control, "westLimit": {C: 5}, "trainingHexes": {A: IN("Benghazi", "Tobruk"), C: IN("Alexandria", "Cairo")}, "prisonerDeparture": {C: IN("Alexandria", "Cairo"), A: [EDGE]},
     "repairFacilities": s["repairFacilities"] + [{"hex": at["Benghazi"], "kind": "temporary"}, {"hex": at["Cairo"], "kind": "major"}],
-    "productionFrom": NUMBERS["productionFrom"], "productionHexes": {C: IN("Alexandria", "Cairo"), A: IN("Benghazi", "Tobruk")},
+    "productionFrom": 7, "productionHexes": {C: IN("Alexandria", "Cairo"), A: IN("Benghazi", "Tobruk")},
     "offMap": {"side": A, "edge": EDGE, "road": [EDGE, at["El Agheila"]], "boxes": [{"id": "SIRTICA", "name": "Sirtica"}, {"id": "TRIPOLI", "name": "Tripoli"}],
                "stages": [{"between": ["TRIPOLI", "SIRTICA"], "stages": [1, 1, 3]}, {"between": ["TRIPOLI", "map"], "stages": [2, 2, 6]}, {"between": ["SIRTICA", "map"], "stages": [1, 1, 3]}]},
     # Tobruk decides: the Italians win while they hold the frontier, the British once Tobruk is theirs.
@@ -237,13 +245,14 @@ s.update({
                       "margin": [{"atLeast": 30, "name": "Victory"}, {"atLeast": 100, "name": "Decisive victory"}],
                       "locations": [worth("Mersa Matruh", 60, 0), worth("Siwa", 10, 0), worth("Sidi Barrani", 20, 5), worth("Bardia", 10, 20), worth("Giarabub", 5, 5), worth("Tobruk", 20, 40),
                                     worth("Derna", 10, 20), worth("Benghazi", 10, 40), worth("Agedabia", 5, 10), worth("El Agheila", 0, 25)]},
-    "logistics": logistics, "air": air,
+    "logistics": logistics, "air": air, "harborAttackBonus": 0,
     "offensives": s["offensives"] + [{"side": C, "name": "Compass", "fromTurn": 12, "toTurn": 20}],
 })
 s["abstractAntiAir"] = {"units": ["ita-vii-aa"], "elements": s["abstractAntiAir"]["elements"]}
 kinds = {p["type"] for q in squadrons for p in q["planes"]} | {r["type"] for r in air["reinforcements"]}
 assert kinds <= set(rules["air"]["aircraft"]), kinds
 used = {e["type"] for u in s["units"] + [r["unit"] for r in s["reinforcements"]] for e in u["elements"]} | {"guard", "ital-inf", "uk-inf", "lrdg"} | {i["type"] for i in items if "type" in i}
+rules["training"]["costs"] = {k: v for k, v in rules["training"]["costs"].items() if k in used}
 west = {h for h in MAP["hexes"] if glob(h) < sep.WEST}
 sep.write("map-west.json", {"notice": MAP["notice"], "hexes": {h: t for h, t in MAP["hexes"].items() if h in west},
                             **{k: [x for x in MAP[k] if x[0] in west or x[1] in west] for k in ("hexsides", "roads", "tracks", "railroads")}})

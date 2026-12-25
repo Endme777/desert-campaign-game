@@ -38,12 +38,13 @@ Core principle: automate everything that is not a player decision.
 The files in `packages/content/data` are written by scripts and not edited by hand:
 
 ```sh
-python tools/scenarios/make_campaign_1940.py    # both scenarios, the map files and the wells
+python tools/scenarios/make_race_1941.py    # all scenarios, the map files and the wells
 python tools/scenarios/make_map.py <heights.nc> tools/scenarios/map.json    # only when the map itself changes
 ```
 
 `map.json` is the whole map. `numbers.json` holds the numbers of the rules under
-our own names for troops and weapons. Say in the script where a unit, date or
+our own names for troops and weapons, `formations.py` which units belong to each
+kind of formation, and `pilots.py` when new pilots come. Say in the script where a unit, date or
 figure comes from, mark estimates "est.", and list new sources in
 [sources.md](sources.md).
 

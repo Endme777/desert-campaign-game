@@ -2,8 +2,7 @@
 
     python tools/scenarios/make_scenario.py
 
-The numbers of the rules (costs, combat and supply tables, ratings of weapons and troops) stand in
-numbers.json. Everything else is ours: the map, which units there
+The numbers of the rules (costs, combat and supply tables, ratings of weapons and troops) are in numbers.json. Everything else is ours: the map, which units there
 are, what they consist of, where they start, what arrives when, and who wins. Units and dates come from
   [OH]  Playfair, The Mediterranean and Middle East, vol. I (HMSO 1954), ch. XI, on HyperWar
   [WP]  Wikipedia, Italian invasion of Egypt, orders of battle for September 1940 (with the Italian air force's by group)
@@ -15,32 +14,20 @@ import json
 import math
 import os
 
+import formations
+
 HERE = os.path.dirname(os.path.abspath(__file__))
-NUMBERS = json.load(open(os.path.join(HERE, "numbers.json"), encoding="utf-8"))  # costs, tables and ratings
+NUMBERS = json.load(open(os.path.join(HERE, "numbers.json"), encoding="utf-8"))
 OUT = os.path.join(HERE, "../../packages/content/data")
 MAP = json.load(open(os.path.join(HERE, "map.json"), encoding="utf-8"))  # from make_map.py
 WEST = 55  # the first column of this scenario's map: just west of Gazala
 
-# Our types of troops and weapons. Their ratings stand in numbers.json under the same names.
-TYPES = {
-    "uk-hq": "British headquarters", "uk-inf": "British infantry", "uk-motor": "British motor infantry",
-    "in-inf": "Indian infantry", "nz-inf": "New Zealand infantry", "uk-mg": "Vickers machine guns",
-    "uk-cars": "Armoured cars", "nz-cav": "Divisional cavalry",
-    "a9": "A9 cruiser tank", "a10": "A10 cruiser tank", "a13": "A13 cruiser tank",
-    "matilda": "Matilda infantry tank", "vickers-vi": "Light Tank Mk VI",
-    "qf-25": "25-pounder gun", "qf-18-25": "18/25-pounder gun", "bl-60": "60-pounder gun",
-    "bl-6in": "6-inch howitzer", "qf-2": "2-pounder anti-tank gun",
-    "ital-hq": "Italian headquarters", "ital-inf": "Italian infantry", "ital-motor": "Lorried Blackshirts",
-    "blackshirt": "Blackshirt infantry", "libyan": "Libyan infantry", "ital-mg": "Italian machine guns",
-    "ital-eng": "Italian engineers", "l3": "L3 tankette", "m11": "M11/39 medium tank",
-    "c65": "65/17 infantry gun", "c75": "75/27 field gun", "o100": "100/17 howitzer",
-    "c105": "105/28 gun", "c47": "47/32 anti-tank gun", "c20": "20 mm anti-aircraft gun",
-    "c76-aa": "76 mm anti-aircraft gun", "bofors": "Bofors anti-aircraft gun", "qf-37": "3.7-inch anti-aircraft gun",
-    "guard": "Prisoner guards",
-}
-
-elements = {k: {"id": k, "name": name, **NUMBERS["elementTypes"][k]} for k, name in TYPES.items()}
-rules = json.loads(json.dumps(NUMBERS["rules"]))
+elements = NUMBERS["elementTypes"]
+rules = {k: v for k, v in NUMBERS["rules"].items() if k not in ("production", "rommel", "commandos")}  # no Rommel and no commandos before 1941
+rules["organization"] = formations.fill(rules["organization"])
+rules["training"] = {k: v for k, v in rules["training"].items() if k != "costs"}
+# The first patrols of the Long Range Desert Group went out in September 1940; the Axis had nothing like them.
+rules["raiders"] = {**rules["raiders"], "nations": {"commonwealth": ["commonwealth"], "axis": []}, "maxPerSide": {"commonwealth": 2, "axis": 0}}
 
 
 def glob(h):
@@ -85,8 +72,9 @@ units, late = [], []
 
 
 def unit(uid, name, short, side, size, where, parts, morale=0, trucks=None, turn=None, **more):
+    """Each part is (type, points), with True behind it when it belongs to the same battalion as the part before."""
     u = {"id": uid, "name": name, "short": short, "side": side, "size": size, "hex": at.get(where, where), "morale": morale,
-         "nation": "italian" if side == "axis" else "commonwealth", "elements": [{"type": t, "toe": n} for t, n in parts], **more}
+         "nation": "italian" if side == "axis" else "commonwealth", "elements": [{"type": t, "toe": n, **({"joined": True} if with_last else {})} for t, n, *with_last in parts], **more}
     if trucks:
         u["trucks"] = dict(zip(("light", "medium", "heavy"), trucks))
     if turn:
@@ -100,23 +88,41 @@ def foot_division(kind, battalions=6):
     return [("ital-hq", 1)] + [(kind, 6)] * battalions + [("c65", 2), ("c75", 6), ("o100", 3), ("c47", 2), ("ital-mg", 3), ("ital-eng", 1), ("c20", 1)]
 
 
+# Two Libyan divisions: two groups of field guns, no machine-gun battalion, one anti-tank company and engineers ("1st Libyan Division" on Wikipedia).
+LIBYANS = [("ital-hq", 1)] + [("libyan", 6)] * 6 + [("c75", 3), ("c75", 3), ("c47", 2), ("ital-eng", 1), ("c20", 1)]
+VEHICLES = {"tank", "recce", "gun", "antitank", "antiaircraft"}
+
+
+def own_lorries(everyone):
+    """Battalions with guns or vehicles had lorries of their own to bring up water and ammunition: one point for four, est.
+    Without them they stand still in the desert, because vehicles need water before they drive."""
+    for u in everyone:
+        n = sum(e["toe"] for e in u["elements"] if elements[e["type"]]["kind"] in VEHICLES)
+        if u["size"] == "battalion" and n and "trucks" not in u and not u.get("garrison"):
+            u["trucks"] = {"light": 0, "medium": -(-n // 4), "heavy": 0}
+
+
+# Kinds of formation in formations.py. The Maletti Group, the garrisons and the frontier guard were built like nothing else and have none.
+FOOT, BLACKSHIRTS, LIBYAN = {"orgType": "ital-infantry-division"}, {"orgType": "ital-blackshirt-division"}, {"orgType": "ital-libyan-division"}
+GROUP, ARMOUR, SUPPORT = {"orgType": "uk-brigade-group"}, {"orgType": "uk-armoured-brigade"}, {"orgType": "uk-support-group"}
+
 # --- Italian 10th Army ------------------------------------------------------------------------------------------------
 A = "axis"
-unit("ita-23-marzo", "1st Blackshirt Division 23 Marzo", "23 Mar", A, "division", "Fort Capuzzo", foot_division("ital-motor"), trucks=(10, 60, 10))  # motorised [WP]
-unit("ita-cirene", "63rd Infantry Division Cirene", "Cirene", A, "division", "Fort Capuzzo", foot_division("ital-inf"), morale=-1, trucks=(5, 25, 5))
-unit("ita-marmarica", "62nd Infantry Division Marmarica", "Marmar", A, "division", "Sidi Omar", foot_division("ital-inf"), morale=-1, trucks=(5, 25, 5))
-unit("ita-libyan-1", "1st Libyan Division", "1 Lib", A, "division", "Bardia", foot_division("libyan"), trucks=(5, 25, 5))  # 650 vehicles for both [WP]
-unit("ita-libyan-2", "2nd Libyan Division", "2 Lib", A, "division", "Bardia", foot_division("libyan"), trucks=(5, 25, 5))
+unit("ita-23-marzo", "1st Blackshirt Division 23 Marzo", "23 Mar", A, "division", "Fort Capuzzo", foot_division("ital-motor"), trucks=(10, 60, 10), **BLACKSHIRTS)  # motorised [WP]
+unit("ita-cirene", "63rd Infantry Division Cirene", "Cirene", A, "division", "Fort Capuzzo", foot_division("ital-inf"), morale=-1, trucks=(5, 25, 5), **FOOT)
+unit("ita-marmarica", "62nd Infantry Division Marmarica", "Marmar", A, "division", "Sidi Omar", foot_division("ital-inf"), morale=-1, trucks=(5, 25, 5), **FOOT)
+unit("ita-libyan-1", "1st Libyan Division", "1 Lib", A, "division", "Bardia", LIBYANS, trucks=(5, 25, 5), **LIBYAN)  # 650 vehicles for both [WP]
+unit("ita-libyan-2", "2nd Libyan Division", "2 Lib", A, "division", "Bardia", LIBYANS, trucks=(5, 25, 5), **LIBYAN)
 unit("ita-maletti", "Maletti Group", "Maletti", A, "superBrigade", "Sidi Omar",
      [("ital-hq", 1), ("libyan", 6), ("libyan", 6), ("libyan", 6), ("m11", 7), ("l3", 3), ("c75", 4), ("c47", 2)], morale=1, trucks=(5, 30, 10))  # 450 vehicles [WP]
 unit("ita-i-m", "I Medium Tank Battalion", "I M", A, "battalion", "Fort Capuzzo", [("m11", 7)])  # 72 M11/39 in all, half with Maletti [WP]
 for n, where in (("XXI", "Fort Capuzzo"), ("LXII", "Sidi Omar"), ("LXIII", "Fort Capuzzo"), ("IX", "Bardia"), ("XX", "Bardia"), ("LXI", "Bardia")):
     unit(f"ita-{n.lower()}-l", f"{n} Light Tank Battalion", f"{n} L", A, "battalion", where, [("l3", 8)], **({"setup": "ita-tankettes"} if where == "Bardia" else {}))  # about 40 tankettes each, est.
 unit("ita-corps-guns", "XXIII Corps Artillery", "XXIII Art", A, "battalion", "Fort Capuzzo", [("c105", 6)])  # est.
-unit("ita-catanzaro", "64th Infantry Division Catanzaro", "Catanz", A, "division", "Tobruk", foot_division("ital-inf"), morale=-1)  # in reserve, short of lorries [WP]
-unit("ita-3-gennaio", "4th Blackshirt Division 3 Gennaio", "3 Gen", A, "division", "Tobruk", foot_division("blackshirt"), morale=-1)
-unit("ita-sirte", "61st Infantry Division Sirte", "Sirte", A, "division", "Gambut", foot_division("ital-inf"), morale=-1)
-unit("ita-28-ottobre", "2nd Blackshirt Division 28 Ottobre", "28 Ott", A, "division", "El Adem", foot_division("blackshirt"), morale=-1)
+unit("ita-catanzaro", "64th Infantry Division Catanzaro", "Catanz", A, "division", "Tobruk", foot_division("ital-inf"), morale=-1, **FOOT)  # in reserve, short of lorries [WP]
+unit("ita-3-gennaio", "4th Blackshirt Division 3 Gennaio", "3 Gen", A, "division", "Tobruk", foot_division("blackshirt"), morale=-1, **BLACKSHIRTS)
+unit("ita-sirte", "61st Infantry Division Sirte", "Sirte", A, "division", "Gambut", foot_division("ital-inf"), morale=-1, **FOOT)
+unit("ita-28-ottobre", "2nd Blackshirt Division 28 Ottobre", "28 Ott", A, "division", "El Adem", foot_division("blackshirt"), morale=-1, **BLACKSHIRTS)
 unit("ita-gar-tobruk", "Tobruk Garrison", "Tob Gar", A, "battalion", "Tobruk", [("ital-inf", 5), ("c75", 3), ("c76-aa", 3), ("c20", 2)], garrison=True)  # est.
 unit("ita-gar-bardia", "Bardia Garrison", "Bar Gar", A, "battalion", "Bardia", [("ital-inf", 5), ("c75", 3), ("c76-aa", 1), ("c20", 1)], garrison=True)  # est.
 unit("ita-gar-giarabub", "Giarabub Garrison", "Giar Gar", A, "battalion", "Giarabub", [("ital-inf", 6), ("c65", 2)], garrison=True)  # est.
@@ -124,23 +130,24 @@ unit("ita-gar-giarabub", "Giarabub Garrison", "Giar Gar", A, "battalion", "Giara
 # --- Western Desert Force ---------------------------------------------------------------------------------------------
 C = "commonwealth"
 unit("bri-support-group", "7th Support Group", "7 Spt", C, "brigade", "Sollum",
-     [("uk-hq", 1), ("uk-motor", 7), ("uk-motor", 7), ("uk-motor", 7), ("qf-25", 6), ("qf-2", 6), ("bl-6in", 1)], morale=2, trucks=(10, 30, 0))  # [OH] p. 205
+     [("uk-hq-eng", 1), ("uk-motor", 7), ("uk-motor", 7), ("uk-motor", 7), ("qf-25", 6), ("qf-2", 6), ("bl-6in", 1)], morale=2, trucks=(10, 30, 0), **SUPPORT)  # [OH] p. 205
 unit("bri-11-hussars", "11th Hussars", "11 H", C, "battalion", "Buq Buq", [("uk-cars", 6)], morale=3)
 # 85 cruisers, 15 of them in the workshops [OH]; 275 tanks in all [WP]. The rest are light tanks, spread evenly.
 unit("bri-4-armd", "4th Armoured Brigade", "4 Armd", C, "brigade", "Mersa Matruh",
-     [("uk-hq", 1), ("a9", 3), ("a10", 2), ("vickers-vi", 7), ("a9", 1), ("a13", 3), ("vickers-vi", 7), ("qf-25", 3)], morale=2, trucks=(0, 15, 0), setup="bri-armour")
+     [("uk-hq", 1), ("a9", 3), ("a10", 2, True), ("vickers-vi", 7, True), ("a9", 1), ("a13", 3, True), ("vickers-vi", 7, True), ("qf-25", 3)], morale=2, trucks=(0, 15, 0), setup="bri-armour", **ARMOUR)
 unit("bri-7-armd", "7th Armoured Brigade", "7 Armd", C, "brigade", "Mersa Matruh",
-     [("uk-hq", 1), ("a10", 2), ("a13", 1), ("vickers-vi", 9), ("a9", 1), ("a13", 1), ("vickers-vi", 9), ("qf-25", 3)], morale=2, trucks=(0, 15, 0), setup="bri-armour")
+     [("uk-hq", 1), ("a10", 2), ("a13", 1, True), ("vickers-vi", 9, True), ("a9", 1), ("a13", 1, True), ("vickers-vi", 9, True), ("qf-25", 3)], morale=2, trucks=(0, 15, 0), setup="bri-armour", **ARMOUR)
 
 
 def brigade(kind, guns, n):
-    return [("uk-hq", 1)] + [(kind, 7)] * 3 + [(guns, n), ("qf-2", 1)]
+    """A brigade group; a field company of engineers went with its headquarters."""
+    return [("uk-hq-eng", 1)] + [(kind, 7)] * 3 + [(guns, n), ("qf-2", 1)]
 
 
-unit("ind-5", "5th Indian Infantry Brigade", "5 Ind", C, "brigade", "Mersa Matruh", brigade("in-inf", "qf-18-25", 6), morale=2, trucks=(0, 20, 0))
-unit("ind-11", "11th Indian Infantry Brigade", "11 Ind", C, "brigade", "Fuka", brigade("in-inf", "qf-18-25", 6), morale=2, trucks=(0, 20, 0))
-unit("bri-16", "16th Infantry Brigade", "16 Bde", C, "brigade", "El Daba", brigade("uk-inf", "qf-25", 6), morale=1, trucks=(0, 10, 0))
-unit("nz-4", "4th New Zealand Brigade", "4 NZ", C, "brigade", "Burg el Arab", brigade("nz-inf", "qf-25", 6) + [("uk-mg", 4)], morale=2, trucks=(0, 10, 0))
+unit("ind-5", "5th Indian Infantry Brigade", "5 Ind", C, "brigade", "Mersa Matruh", brigade("in-inf", "qf-18-25", 6), morale=2, trucks=(0, 20, 0), **GROUP)
+unit("ind-11", "11th Indian Infantry Brigade", "11 Ind", C, "brigade", "Fuka", brigade("in-inf", "qf-18-25", 6), morale=2, trucks=(0, 20, 0), **GROUP)
+unit("bri-16", "16th Infantry Brigade", "16 Bde", C, "brigade", "El Daba", brigade("uk-inf", "qf-25", 6), morale=1, trucks=(0, 10, 0), **GROUP)
+unit("nz-4", "4th New Zealand Brigade", "4 NZ", C, "brigade", "Burg el Arab", brigade("nz-inf", "qf-25", 6) + [("uk-mg", 4)], morale=2, trucks=(0, 10, 0), **GROUP)
 unit("nz-cavalry", "New Zealand Divisional Cavalry", "NZ Cav", C, "battalion", "Burg el Arab", [("nz-cav", 3)], morale=2)  # under strength [WP]
 unit("bri-matruh", "Matruh Garrison Force", "Matruh", C, "brigade", "Mersa Matruh", [("uk-hq", 1)] + [("uk-inf", 6)] * 3 + [("qf-18-25", 3), ("qf-2", 2)], garrison=True)
 unit("bri-7-med", "7th Medium Regiment", "7 Med", C, "battalion", "Mersa Matruh", [("bl-60", 2), ("bl-6in", 2)], morale=1)
@@ -275,6 +282,7 @@ air = {
     "reinforcements": [{"turn": t, "side": C, "nation": "commonwealth", "type": k, "count": n} for t, k, n in ((3, "HurricaneI", 6), (3, "BlenheimIV", 1), (5, "HurricaneI", 6), (5, "BlenheimIV", 6))],
 }
 
+own_lorries(units + [r["unit"] for r in late])
 s = rules["supply"]
 full = {"ammo": s["maxAmmo"], "fuel": s["maxFuel"]}
 dump = lambda side, where, count=1, **k: {"side": side, "hex": at[where], **full, "count": count, **k}
@@ -284,11 +292,14 @@ control.update({at[n]: C for n in ("Sollum", "Buq Buq", "Sidi Barrani", "Sofafi"
 scenario = {
     "id": "italian-advance-1940", "name": "The Italian Advance into Egypt",
     "description": "September and October 1940: the Italian 10th Army crosses the frontier wire. The British screen falls back on Mersa Matruh and waits for tanks from home. Six Game-Turns.",
+    "startNotes": [{"side": A, "abstractSupply": True, "text": "Giarabub and the Sirte Division at Gambut begin out of reach of any dump, so they have no ammunition and would surrender if attacked. Send a supply unit, or lead the division back to Tobruk or Bardia."}],
     "firstTurn": 1, "lastTurn": 6, "fixedInitiative": {"1": A}, "units": units, "reinforcements": late,
     "supply": [dump(A, "Tobruk", 2), dump(A, "Bardia", 3), dump(A, "Fort Capuzzo", 3), dump(A, "Sidi Omar", 2),
                dump(C, "Sidi Barrani"), dump(C, "Mersa Matruh", 3), dump(C, "Fuka"), dump(C, "El Daba", 2), dump(C, "Alexandria", 2)],
     "supplySources": {A: [at["Tobruk"]], C: [at["Alexandria"], at["Cairo"]]}, "supplyBases": {A: [at["Tobruk"]], C: [at["Alexandria"], at["Cairo"]]},
     "convoyTrucks": {A: 120, C: 120}, "railhead": {C: at["Mersa Matruh"]}, "control": control,
+    # 15 of the 85 cruisers were in the workshops [OH ch. XI]
+    "brokenDown": [{"side": C, "hex": at["Alexandria"], "type": "a9", "toe": 2}, {"side": C, "hex": at["Alexandria"], "type": "a10", "toe": 1}],
     "trainingHexes": {A: [at["Tobruk"]], C: [at["Alexandria"], at["Cairo"]]}, "prisonerDeparture": {C: [at["Alexandria"], at["Cairo"]], A: [at["Tobruk"]]},
     "repairFacilities": [{"hex": at["Tobruk"], "kind": "temporary"}, {"hex": at["Mersa Matruh"], "kind": "temporary"}, {"hex": at["Alexandria"], "kind": "major"}],
     "setup": {"groups": [
@@ -307,7 +318,7 @@ scenario = {
 
 types = {p["type"] for q in squadrons for p in q["planes"]} | {r["type"] for r in air["reinforcements"]}
 assert types <= set(rules["air"]["aircraft"]), types
-used = {e["type"] for u in units + [r["unit"] for r in late] for e in u["elements"]} | {"guard", "ital-inf", "uk-inf"}
+used = {e["type"] for u in units + [r["unit"] for r in late] for e in u["elements"]} | {"guard", "ital-inf", "uk-inf", "lrdg"}
 os.makedirs(OUT, exist_ok=True)
 
 
