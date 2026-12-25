@@ -24,6 +24,7 @@
 - Escorts, diverting convoys, choosing where arrivals land, recovering abandoned vehicles, blowing up supplies when falling back, setting up its own forces.
 
 ## Game
+- Dry and poisoned wells are shown to both sides, and the computer plans with them: a side should learn that a well is dry only by trying it and paying its CP, after which both sides know (52.14); a well's poisoning can be kept secret the same way (52.16). Hide them in the side's view until then, and have the computer plan only with what its side knows.
 - More scenarios: the summer of 1942, and the whole war.
 - A tutorial, and play for two people.
 - Speed of convoy planning.
