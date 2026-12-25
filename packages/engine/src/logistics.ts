@@ -513,8 +513,16 @@ function infantryUnits(content: GameContent, unit: Unit): number {
   return n;
 }
 
+/** Something that may draw from a well: a unit, or a truck convoy (52.13, 52.45). */
+interface Drawer {
+  readonly id: string;
+  readonly side: Side;
+  readonly hex: HexId;
+  cpSpent: number;
+}
+
 /** Draw water from the well in the unit's hex: 1 CP and a roll in a town, village or bir (52.13). Returns the points drawn. */
-function drawWell(d: Draft, unit: MUnit): number {
+function drawWell(d: Draft, unit: Drawer): number {
   const state = d.s as GameState;
   const kind = wellAt(d.content, unit.hex);
   if (!kind || state.logistics!.depleted.includes(unit.hex)) return 0;
@@ -546,6 +554,20 @@ function drawWell(d: Draft, unit: MUnit): number {
     }
   }
   return got;
+}
+
+/**
+ * A truck convoy fills up at the town well or bir in its hex: 1 CP and a roll,
+ * as for a unit (52.13), keeping what its trucks can carry (52.45). A reading:
+ * the rules do not say outright that a convoy may draw. Returns the points kept.
+ */
+export function convoyDrawWell(d: Draft, c: Drawer & { readonly trucks: Trucks; cargo: Mut<Supplies> }): number {
+  if (!limitedWell(d.content, c.hex)) return 0;
+  const space = room(d.content, c.trucks, c.cargo, "water");
+  if (space <= 0) return 0;
+  const kept = Math.min(drawWell(d, c), space);
+  c.cargo.water = r2(c.cargo.water + kept);
+  return kept;
 }
 
 /** Water Distribution Segment: infantry drink; those without water suffer (52.41, 52.5). */

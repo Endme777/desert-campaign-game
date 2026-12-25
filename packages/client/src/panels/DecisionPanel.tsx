@@ -5,7 +5,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { AirMissionKind, AirTargetKind, BarrageOrder, BarrageTarget, Command, ConvoyOrder, GameContent, GameEvent, GameState, HexId, Obligation, PatrolOrder, ProductionOption, Side, SiteKind, SiteTarget, Supplies, Trucks, Unit } from "@desert/engine";
 import { partsNextTo, blowCp, blowError, destroySupplyError, divertible, divertError, diversionClosed, picksStage, productionCities, legalDestinations, reportOf, aircraft, ammoFor, canStrikeConvoy, silencesConvoy, chariotRaid, shoreGuns, assaultError, assaultPoints, availableAt, barrageError, barrageTargets, canSend, fallBackHex, firesAtArmor, mayFireAtArmor, hiddenRaider, returnWithdrawnError,
-  heldUnits,
+  heldUnits, limitedWell,
   airDistance, planesToCarry, simpleAir, releaseError, withdrawnUnits, combatToe, isMapHex, laneDistance, convoyCpa, convoyReach, hexDistance, KINDS, previewDifferential, PROBE_COUNTS_FROM, holdingOff, wayBack, reactionHexes, retreatHexes, strengthInHex, tonsOf, unitCpa, unitStrength, unitsToFreeze, viewFor, zocObligations, bombardStrength, sitesFor, sitesForShip } from "@desert/engine";
 import { planAirMissions, planConvoys, planProduction, planStrategicAir } from "@desert/ai";
 import { NavalPanel } from "./NavalPanel";
@@ -361,6 +361,7 @@ interface ConvoyDraft {
   readonly load: Supplies;
   readonly to: string;
   readonly unload: boolean;
+  readonly well?: boolean;
 }
 
 const NO_LOAD: Supplies = { ammo: 0, fuel: 0, stores: 0, water: 0 };
@@ -515,10 +516,11 @@ function ConvoyPanel(p: Props & { head: React.ReactNode; convoys: readonly strin
   ]);
   const orders = (): ConvoyOrder[] =>
     Object.entries(plan)
-      .filter(([, o]) => o.to || o.unload || KINDS.some((k) => o.load[k] > 0))
+      .filter(([, o]) => o.to || o.unload || o.well || KINDS.some((k) => o.load[k] > 0))
       .map(([convoyId, o]) => ({
         convoyId,
         ...(KINDS.some((k) => o.load[k] > 0) ? { load: o.load } : {}),
+        ...(o.well ? { drawWell: true } : {}),
         ...(o.to ? { to: o.to } : {}),
         ...(o.unload ? { unload: "all" as const } : {}),
       }));
@@ -560,6 +562,12 @@ function ConvoyPanel(p: Props & { head: React.ReactNode; convoys: readonly strin
                   </label>
                 ))}
               </div>
+            )}
+            {limitedWell(content, cv.hex) && !(state.logistics?.depleted ?? []).includes(cv.hex) && (
+              <label className="check">
+                <input type="checkbox" checked={!!o.well} onChange={(e) => set({ well: e.target.checked })} />
+                fill up with water at the <Term id="water">well</Term> here first ({r.water.drawCp} CP and a roll for how much it gives; the well may run dry)
+              </label>
             )}
             <div className="row">
               Drive to:{" "}

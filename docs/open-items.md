@@ -27,3 +27,9 @@
 - The whole war: ships cannot leave the fleet again; the frontier works of 1941 and the lines at El Alamein are not there unless the players build them.
 - A tutorial, and play for two people.
 - Speed of convoy planning.
+
+## Readings of unclear rules
+
+Where the rules leave room, the game follows these readings. Each can be changed later.
+
+- Truck convoys may draw water at a town, village or bir well (52.13, 52.45): 1 CP and a roll on the Water Availability Table, keeping what the trucks can carry. The well may run dry or turn out poisoned as for any unit. The rules give every well the same way of drawing and let trucks carry water, but never say outright that a convoy counts as a unit here.

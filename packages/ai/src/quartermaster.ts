@@ -24,6 +24,8 @@ import {
   hexDistance,
   isCombatUnit,
   KINDS,
+  leastWellDraw,
+  limitedWell,
   loadFraction,
   portWeek,
   realDumpAt,
@@ -133,6 +135,10 @@ function sources(content: GameContent, state: GameState, side: Side, wants: Map<
 
 /** Hexes from a convoy through a well to a stranded unit, at most, for a water run. */
 const WATER_RUN_RANGE = 40;
+/** Least water worth driving to troops whose vehicles have none. */
+const MIN_WATER_DROP = 10;
+/** Hexes a convoy already carrying water goes, at most, to bring it to such troops. */
+const WATER_DROP_RANGE = 20;
 /** How much more a hex with units stranded for want of vehicle water counts when choosing where trucks go. */
 const STUCK_WEIGHT = 3;
 /** The same for hexes beside the enemy whose troops are short of ammunition. */
@@ -358,10 +364,38 @@ export function planConvoys(content: GameContent, state: GameState, side: Side, 
   // Water runs first: for each stranded hex, the empty convoy with the shortest way through a well fills up and
   // drives straight there (or as far towards it as it safely can, leaving the water for the next convoy).
   const used = new Set<string>();
+  // Town wells and birs a convoy can fill up at (52.13): not known to be dry or poisoned, and safe to stand in.
+  const known = state.logistics.poisoned ?? [];
+  const drawable = stuck.size === 0 ? [] : Object.keys(content.map.hexes).filter(
+    (w) =>
+      limitedWell(content, w) &&
+      !state.logistics!.depleted.includes(w) &&
+      !known.some((p) => p.hex === w && (p.side === side || p.revealed)) &&
+      (nearestEnemy(state, side, w, content) > SAFE || held(content, state, side, w)),
+  );
   for (const h of [...stuck].sort()) {
     const need = demand.get(h)?.water ?? 0;
     if (need <= 0) continue;
-    const wells = [...stock].filter(([, s]) => s.water >= need).map(([w]) => w);
+    // A convoy that already carries water to spare takes it there, the nearest first (convoys' loads are no use to
+    // troops until they are unloaded, 49.16).
+    let carrier: Convoy | null = null;
+    let cd = Infinity;
+    for (const c of fleet) {
+      if (used.has(c.id) || c.cargo.water - reserve(content, c).water < Math.min(need, MIN_WATER_DROP)) continue;
+      const dd = hexDistance(c.hex, h);
+      if (dd < cd && dd <= WATER_DROP_RANGE) [carrier, cd] = [c, dd];
+    }
+    if (carrier) {
+      used.add(carrier.id);
+      const water = Math.min(need, Math.max(0, carrier.cargo.water - reserve(content, carrier).water));
+      const stop = carrier.hex === h ? h : stopTowards(carrier, h, convoyCpa(content, carrier) - carrier.cpSpent - r.loadCp);
+      claim(h, { ammo: 0, fuel: 0, stores: 0, water });
+      const unload = { ammo: 0, fuel: 0, stores: 0, water };
+      if (stop === carrier.hex) orders.push({ convoyId: carrier.id, ...(leaveAt(stop, h) ? { unload } : {}) });
+      else if (stop) orders.push({ convoyId: carrier.id, to: stop, ...(leaveAt(stop, h) ? { unload } : {}) });
+      continue;
+    }
+    const wells = [...new Set([...[...stock].filter(([, s]) => s.water >= need).map(([w]) => w), ...drawable])];
     if (wells.length === 0) continue;
     const wellFor = (from: HexId) => wells.reduce((a, b) => (hexDistance(from, a) + hexDistance(a, h) <= hexDistance(from, b) + hexDistance(b, h) ? a : b));
     let pick: Convoy | null = null;
@@ -386,12 +420,39 @@ export function planConvoys(content: GameContent, state: GameState, side: Side, 
       claim(h, { ammo: 0, fuel: 0, stores: 0, water });
       const unload = { ammo: 0, fuel: 0, stores: 0, water };
       orders.push({ convoyId: pick.id, load, ...(stop && stop !== pick.hex ? { to: stop, ...(leaveAt(stop, h) ? { unload } : {}) } : {}) });
+    } else if (drawable.includes(pick.hex) && !freeWater(content, side, pick.hex, state)) {
+      // Fill up at the well here, by roll, and take what it gives on.
+      const stop = stopTowards(pick, h, budget - (content.rules.logistics?.water.drawCp ?? 0) - r.loadCp);
+      const water = Math.min(leastWellDraw(content, pick.hex), truckCapacity(content, pick.trucks, "water"));
+      claim(h, { ammo: 0, fuel: 0, stores: 0, water });
+      orders.push({ convoyId: pick.id, drawWell: true, ...(stop && stop !== pick.hex ? { to: stop, ...(leaveAt(stop, h) ? { unload: { ammo: 0, fuel: 0, stores: 0, water: truckCapacity(content, pick.trucks, "water") } } : {}) } : {}) });
     } else {
       const stop = stopTowards(pick, wellFor(pick.hex), budget);
       if (stop && stop !== pick.hex) orders.push({ convoyId: pick.id, to: stop });
     }
   }
   for (const c of fleet) if (!used.has(c.id)) orders.push(...planTrip(c, convoyCpa(content, c) - c.cpSpent));
+  // Trucks without water for their own next drive cannot move (52.51): where none is to hand, they first fill up at
+  // the town well or bir they stand at, before anything else they are told (and before a split, so both parts share it).
+  const thirst = (c: Convoy) => totalTrucks(c.trucks) * r.water.vehicleToe * (state.weather?.kind === "hot" ? r.water.hotFactor : 1);
+  for (const c of [...fleet, ...convoys]) {
+    if (orders.some((o) => o.convoyId === c.id && o.drawWell)) continue;
+    if (c.cargo.water >= thirst(c) || availableAt(content, state, side, c.hex, "water") >= thirst(c)) continue;
+    if (!limitedWell(content, c.hex) || state.logistics.depleted.includes(c.hex) || known.some((p) => p.hex === c.hex && (p.side === side || p.revealed))) continue;
+    const at = orders.findIndex((o) => o.convoyId === c.id);
+    if (at >= 0) orders.splice(at, 0, { convoyId: c.id, drawWell: true });
+  }
+  // A convoy that still has no water for its drive would not move at all: it is given no drive, and so no load
+  // to carry about either (only splits stand).
+  const dumpWater = (h: HexId) => availableAt(content, state, side, h, "water");
+  const dryIds = new Set<string>();
+  for (const c of [...fleet, ...convoys]) {
+    const mine = orders.filter((o) => o.convoyId === c.id);
+    if (c.driven !== undefined || !mine.some((o) => o.to && o.to !== c.hex) || mine.some((o) => o.drawWell)) continue;
+    // It drinks from its load and what lies in its hex (52.51), as the engine has it.
+    if (c.cargo.water + dumpWater(c.hex) < thirst(c)) dryIds.add(c.id);
+  }
+  if (dryIds.size > 0) return orders.filter((o) => !dryIds.has(o.convoyId) || (o.trucks && !o.to && !o.load && o.unload === undefined));
   // A convoy given nothing to do that stands alone near the enemy drives back to the nearest safe hex (10.29).
   for (const c of fleet) {
     if (orders.some((o) => o.convoyId === c.id) || nearestEnemy(state, side, c.hex, content) > SAFE || held(content, state, side, c.hex)) continue;

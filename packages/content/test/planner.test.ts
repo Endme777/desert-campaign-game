@@ -125,6 +125,63 @@ describe("the computer's campaign planning", () => {
     expect(amount(run!.unload, "water")).toBeGreaterThan(0);
   });
 
+  it("has an empty convoy fill up at a bir and take the water on, when no unlimited well is near (52.13, 52.51)", () => {
+    const base = testContent([tanks("a1", "axis", "C0505", 4), infantry("c1", "commonwealth", "C1010")]);
+    const c: GameContent = {
+      ...base,
+      map: { ...base.map, wells: { C0503: "bir" } },
+      rules: { ...base.rules, weather: undefined },
+      scenario: {
+        ...base.scenario,
+        lastTurn: 3,
+        logistics: {
+          dumps: [{ side: "axis", hex: "C0505", fuel: 100, stores: 100 }],
+          convoys: [{ side: "axis", hex: "C0503", trucks: { light: 0, medium: 4, heavy: 0 } }],
+        },
+      },
+    };
+    const s0 = createGame(c, 3, { logistics: true }).state;
+    const s = { ...s0, units: { ...s0.units, a1: { ...s0.units["a1"]!, log: { ...s0.units["a1"]!.log!, vehiclesWatered: false } } } } as GameState;
+    const run = planConvoys(c, s, "axis").find((o) => o.drawWell);
+    expect(run).toBeDefined();
+    expect(run!.to).toBe("C0505");
+    // A well known to be dry is no help.
+    const dry = { ...s, logistics: { ...s.logistics!, depleted: ["C0503"] } } as GameState;
+    expect(planConvoys(c, dry, "axis").some((o) => o.drawWell)).toBe(false);
+  });
+
+  it("gives no drive to a convoy with no water for its trucks, which could not move (52.51), and fills up first at a village well", () => {
+    const base = testContent([infantry("a1", "axis", "C0510", 6), infantry("c1", "commonwealth", "C1010")]);
+    const make = (wells: Record<string, "village">, water: number): GameContent => ({
+      ...base,
+      map: { ...base.map, wells },
+      rules: { ...base.rules, weather: undefined },
+      scenario: {
+        ...base.scenario,
+        lastTurn: 3,
+        logistics: {
+          dumps: [{ side: "axis", hex: "C0502", ammo: 50, fuel: 500, stores: 200, water }],
+          convoys: [{ side: "axis", hex: "C0502", trucks: { light: 0, medium: 4, heavy: 0 } }],
+        },
+      },
+    });
+    const plan = (c: GameContent) => {
+      const s0 = createGame(c, 3, { logistics: true }).state;
+      // Hungry troops up the road want stores.
+      const s = { ...s0, units: { ...s0.units, a1: { ...s0.units["a1"]!, log: { ...s0.units["a1"]!.log!, stores: 0, hungryTurns: 1 } } } } as GameState;
+      return { s, orders: planConvoys(c, s, "axis") };
+    };
+    const wet = plan(make({}, 100));
+    const id = wet.s.logistics!.convoys[0]!.id;
+    expect(wet.orders.some((o) => o.convoyId === id && o.to)).toBe(true);
+    const dry = plan(make({}, 0));
+    expect(dry.orders.filter((o) => o.convoyId === id)).toEqual([]);
+    const well = plan(make({ C0502: "village" }, 0));
+    const mine = well.orders.filter((o) => o.convoyId === id);
+    expect(mine[0]).toEqual({ convoyId: id, drawWell: true });
+    expect(mine.some((o) => o.to)).toBe(true);
+  });
+
   it("puts down a load of fuel nobody wants in a dump and takes ammunition to troops beside the enemy instead", () => {
     const base = testContent([infantry("a1", "axis", "C0505"), infantry("c1", "commonwealth", "C0506")]);
     const c: GameContent = {

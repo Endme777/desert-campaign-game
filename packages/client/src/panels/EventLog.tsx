@@ -78,7 +78,7 @@ export function logLines(log: readonly LogEntry[], state: GameState, content: Ga
   /** The throws, named after the unit where a line speaks of several. */
   const named = (e: GameEvent): readonly DiceThrow[] => {
     const id = e.type === "WellDrawn" || e.type === "BreakdownCheck" ? e.unitId : null;
-    const what = id !== null ? (state.units[id]?.name ?? id) : e.type === "ConvoyBrokeDown" ? hexName(content, e.hex) : null;
+    const what = id !== null ? (state.units[id]?.name ?? (state.logistics?.convoys.some((c) => c.id === id) ? "a truck convoy" : id)) : e.type === "ConvoyBrokeDown" ? hexName(content, e.hex) : null;
     return what === null ? (e.dice ?? []) : (e.dice ?? []).map((t) => ({ ...t, what }));
   };
   for (const { n, event: e } of [...log].reverse()) {

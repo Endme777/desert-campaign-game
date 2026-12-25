@@ -370,6 +370,8 @@ export function describe(e: GameEvent, state: GameState, content: GameContent, h
     case "SupplyFlown":
       return `A supply unit was flown from ${at(e.from)} to ${at(e.to)}.`;
     case "WellDrawn":
+      if (!state.units[e.unitId] && state.logistics?.convoys.some((c) => c.id === e.unitId))
+        return e.water > 0 ? `A truck convoy drew ${e.water} water from the well at ${at(e.hex)}.` : `A truck convoy got no water from the well at ${at(e.hex)}.`;
       return e.water > 0 ? `${name(e.unitId)} drew ${e.water} water from the well at ${at(e.hex)}.` : `${name(e.unitId)} got no water from the well at ${at(e.hex)}.`;
     case "WellDepleted":
       return `The well at ${at(e.hex)} has run dry.`;
