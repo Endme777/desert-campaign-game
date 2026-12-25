@@ -305,7 +305,8 @@ export function captureConvoysAt(d: Draft, hex: HexId, by: Side) {
   for (const c of logi.convoys) {
     if (c.hex !== hex || c.side === by) continue;
     c.side = by;
-    c.cargo.ammo = Math.ceil(c.cargo.ammo * share.ammo - 1e-9);
+    // Rounded up, but never to more than there was: a fraction of a point is not made a whole one.
+    c.cargo.ammo = Math.min(c.cargo.ammo, Math.ceil(c.cargo.ammo * share.ammo - 1e-9));
     c.cargo.stores = Math.floor(c.cargo.stores * share.stores + 1e-9);
     d.events.push({ type: "ConvoyCaptured", convoyId: c.id, by, hex });
   }
