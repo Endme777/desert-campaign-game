@@ -177,6 +177,19 @@ describe("supply planned ahead (32.43) and Axis convoys (32.6)", () => {
     expect(s.supplyRoad).toEqual([{ side: "axis", hex: "C0103", units: 3, stages: 1 }]);
   });
 
+  it("suggests a share by the road from the rear while vehicles stand at its end without fuel", () => {
+    const suggestion = (hex: string) => {
+      const { c, s: s0 } = game([tanks("a2", "axis", hex), infantry("c1", "commonwealth", "C0909")], sea, []);
+      const s = run(c, { ...s0, asks: { axis: ["supply"] }, supplyDue: [{ side: "axis", turn: 2, units: 3, points: 0 }], supplyPlanned: { axis: 8, commonwealth: 8 } }, { type: "ChooseOrder", side: "axis", goFirst: true }).state;
+      if (s.pending.kind !== "question") throw new Error("not asked");
+      const q = s.pending.question;
+      if (q.ask !== "lanes") throw new Error(q.ask);
+      return Object.fromEntries(q.suggested.load.map((x) => [x.lane, x.units]));
+    };
+    expect(suggestion("C0502")).toEqual({ 2: 0, 6: 3 });
+    expect(suggestion("C0103")).toEqual({ 2: 1, 6: 2 });
+  });
+
   it("loses by the lane: small losses spare the supply units, larger ones take at least one (32.65)", () => {
     expect(laneLoss(3, 10, "units")).toBe(0);
     expect(laneLoss(3, 20, "units")).toBe(1);
