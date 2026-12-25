@@ -17,6 +17,7 @@
 - Supply on long advances: a chain of dumps ahead of an advance; coastal ships carry one kind of supply a voyage.
 - Fleet: attacking ships at sea and in port, keeping damaged ships home and heavy ships out of threatened harbours.
 - Air war: bombing ports, mines, flak, strafing, parachute drops, new ground units, when to turn back; bombing roads and railways on purpose.
+- Captured planes: the captor may also wreck them instead of flying them (35.27); there is no order for that yet, so they are always flown.
 - Air Game with simple supply: bombing supply units, flying supply forward, where to keep depots.
 - Escorts, diverting convoys, choosing where arrivals land, recovering abandoned vehicles, blowing up supplies when falling back, setting up its own forces.
 

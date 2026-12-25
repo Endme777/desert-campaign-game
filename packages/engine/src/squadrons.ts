@@ -11,7 +11,7 @@ import { facilityOf, onWater } from "./fields.js";
 import { ask } from "./questions.js";
 import type { GameState, Squadron } from "./state.js";
 import { isCombatUnit, totalToe } from "./units.js";
-import { addUnready, aircraft, baseType, groundReach, holdsFacility, sgsuCpa, squadronSize } from "./air.js";
+import { addUnready, aircraft, baseType, groundReach, holdsFacility, joinsSquadron, sgsuCpa, squadronSize } from "./air.js";
 
 /** Phases in which a side looks after its squadrons. */
 function mayManage(state: GameState, side: Side): boolean {
@@ -169,7 +169,10 @@ export function captureStranded(d: Draft, hex: HexId, by: Side) {
   air.stranded = air.stranded.filter((s) => s.hex !== hex || s.side === by);
 }
 
-/** Planes left behind join a squadron of their side that comes to their field; captured planes, after a Game-Turn, one that flies such planes (35.22, 35.27). */
+/**
+ * Planes left behind join a squadron of their side that comes to their field; captured planes, after a Game-Turn, any
+ * squadron of their class, those already flying the same type first (35.22, 35.27).
+ */
 export function takeOverPlanes(d: Draft) {
   const { content } = d;
   const air = d.s.air;
@@ -177,7 +180,7 @@ export function takeOverPlanes(d: Draft) {
   const room = (sq: Mut<Squadron>) => squadronSize(content, sq.nation, d.s.clock.turn) - sq.planes.reduce((n, p) => n + p.ready + p.unready, 0);
   const fits = (sq: Mut<Squadron>, type: string) => {
     const t = aircraft(content, type);
-    return room(sq) > 0 && air.facilities.some((f) => f.hex === sq.hex && onWater(f) === !!t.flyingBoat) && (sq.planes.length === 0 || sq.planes.some((p) => aircraft(content, p.type).fighter === t.fighter));
+    return room(sq) > 0 && air.facilities.some((f) => f.hex === sq.hex && onWater(f) === !!t.flyingBoat) && joinsSquadron(content, sq, type);
   };
   for (const s of air.stranded ?? []) {
     for (const sq of air.squadrons.filter((x) => x.side === s.side && x.hex === s.hex && (x.nation === s.nation || (x.nation === "italian" && s.nation === "german")))) {
