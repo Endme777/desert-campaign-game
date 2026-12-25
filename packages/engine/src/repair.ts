@@ -40,6 +40,7 @@ import { facilityClosed, facilityLevel, repairFacilities } from "./sites.js";
 import { inHomePort } from "./commandos.js";
 import { takeWeapons, absorbCaptured, isCaptured, isForeign, otherModelRoom, reopenCaptured } from "./captured.js";
 import { ask } from "./questions.js";
+import { pointHexes } from "./recruits.js";
 import { drive, rideError } from "./ride.js";
 import { inReserve, repairSquadAt, squadServes } from "./squads.js";
 import { availableAt, fuelFor, fuelRateOf, NO_SUPPLIES, takeAt } from "./logistics.js";
@@ -609,6 +610,8 @@ export function moveReplacements(d: Draft, side: Side) {
   const friends = friendlyCombatHexes(content, state, side);
   const zoc = zocMap(content, state, otherSide(side));
   const enemyWithin = (h: HexId, n: number) => [...enemies].some((e) => hexDistance(e, h) <= n);
+  // Guards and headquarters of the enemy bar the way too, and so do its replacements that can fight (20.42).
+  const taken = new Set([...Object.values(state.units).filter((u) => u.side !== side && !u.raider).map((u) => u.hex), ...pointHexes(content, state, otherSide(side))]);
   for (const r of d.s.replacements) {
     if (r.side !== side || r.trainingLeft > 0 || r.order === null || r.toe <= 0) continue;
     const unit = r.unitId ? state.units[r.unitId] : undefined;
@@ -631,7 +634,7 @@ export function moveReplacements(d: Draft, side: Side) {
     const reach = search(content, r.hex, {
       cls,
       budget: Math.min(cpa, fuel.budget),
-      blocked: (h) => enemies.has(h) || (zoc.has(h) && !friends.has(h)),
+      blocked: (h) => taken.has(h) || (zoc.has(h) && !friends.has(h)),
       stopsIn: () => false,
       ground: state,
       extraCost: (h) => truckMineCost(content, state, side, h, cpa),

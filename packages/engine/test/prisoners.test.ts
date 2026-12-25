@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { GameContent, GameState } from "../src/index.js";
-import { apply, checkEscapes, createGame, formGuards, movePrisoners, orderPrisoners, returnGuards, recapture, takePrisoners } from "../src/index.js";
+import { apply, checkEscapes, createGame, formGuards, movePrisoners, moveReplacements, orderPrisoners, returnGuards, recapture, takePrisoners } from "../src/index.js";
 import { begin } from "../src/draft.js";
 import { infantry, testContent } from "./fixture.js";
 
@@ -52,6 +52,28 @@ describe("prisoners", () => {
     movePrisoners(d, "commonwealth");
     expect(d.s.prisoners).toEqual([]);
     expect(d.s.returning).toEqual([expect.objectContaining({ side: "commonwealth", points: 2 })]);
+  });
+
+  it("keep out of a hex with enemy replacements that can fight, and the other way round", () => {
+    const { content, state } = setup();
+    const start = apply(content, state, { type: "ChooseOrder", side: "axis", goFirst: true });
+    if (!start.ok) throw new Error(start.error);
+    const type = state.units["c1"]!.elements[0]!.type;
+    const men = { id: "rp1", side: "commonwealth" as const, hex: "C0305", type, toe: 4, unitId: null, trainingLeft: 0 };
+    const camp = (rp: typeof men & { order?: string }) => {
+      const d = begin(content, { ...start.state, replacements: [rp] });
+      takePrisoners(d, "axis", "C0505", 1);
+      return d;
+    };
+    const march = camp(men);
+    expect(orderPrisoners(march, "axis", march.s.prisoners[0]!.id, "C0305")).toBeNull();
+    movePrisoners(march, "axis");
+    expect(march.s.prisoners[0]!.hex).not.toBe("C0305");
+    // The guards stand alone: the replacements' way to that hex ends beside it.
+    const walk = camp({ ...men, order: "C0505" });
+    delete walk.s.units["a1"];
+    moveReplacements(walk, "commonwealth");
+    expect(walk.s.replacements[0]!.hex).not.toBe("C0505");
   });
 
   it("march where they are ordered, in part if there are not guards for all, and guards return to their unit", () => {

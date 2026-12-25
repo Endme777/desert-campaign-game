@@ -27,6 +27,7 @@ import { mapIndex } from "./map-index.js";
 import { shareOut } from "./repair.js";
 import { availableAt, loadFraction, mergeLogistics, splitLogistics, TRUCK_TYPES, wellAt } from "./logistics.js";
 import { ask } from "./questions.js";
+import { pointHexes } from "./recruits.js";
 import { replacementTraining } from "./training.js";
 
 type MUnit = Mut<Unit>;
@@ -321,8 +322,9 @@ export function movePrisoners(d: Draft, side: Side) {
   const zoc = zocMap(content, state, otherSide(side));
   const enemies = enemyCombatHexes(content, state, side);
   const friends = friendlyCombatHexes(content, state, side);
-  // Any enemy counter bars the way, even one with no combat strength left.
+  // Any enemy counter bars the way, even one with no combat strength left, and so do replacements that can fight (20.42).
   for (const u of Object.values(state.units)) if (u.side !== side) enemies.add(u.hex);
+  for (const h of pointHexes(content, state, otherSide(side))) enemies.add(h);
   const blocked = (h: HexId) => enemies.has(h) || (zoc.has(h) && !friends.has(h));
   const departure = content.scenario.prisonerDeparture?.[side] ?? [];
   for (const g of [...d.s.prisoners]) {
