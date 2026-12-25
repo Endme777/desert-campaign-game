@@ -172,4 +172,24 @@ describe("patrols", () => {
     }
     expect(hits).toBeGreaterThan(0);
   });
+
+  it("leave what a column's last lorry carried in the hex", () => {
+    const enemy: UnitSetup = { id: "c1", name: "c1", side: "commonwealth", size: "company", hex: "C0508", morale: 0, elements: [{ type: "sappers", toe: 3 }] };
+    let hits = 0;
+    for (let seed = 1; seed <= 12; seed++) {
+      const c = supplied(30, 30, enemy, 1);
+      const s = toPatrolSupplied(c, seed);
+      const l = s.logistics!;
+      const cargo = { ammo: 0, fuel: 7, stores: 0, water: 0 };
+      const loaded: GameState = { ...s, logistics: { ...l, convoys: l.convoys.map((x) => ({ ...x, cargo })) } };
+      const fuel = (x: GameState) => x.logistics!.dumps.filter((d) => d.side === "commonwealth" && d.hex === "C0508").reduce((n, d) => n + d.fuel, 0);
+      const r = ok(apply(c, loaded, { type: "SubmitPatrols", side: "axis", patrols: [{ target: "C0508", from: [{ hex: "C0505", points: 2 }] }] }));
+      const e = r.events.find((x) => x.type === "Patrol");
+      if (e?.type !== "Patrol" || !e.trucks) continue;
+      hits++;
+      expect(r.state.logistics!.convoys).toEqual([]);
+      expect(fuel(r.state)).toBeGreaterThan(fuel(loaded));
+    }
+    expect(hits).toBeGreaterThan(0);
+  });
 });

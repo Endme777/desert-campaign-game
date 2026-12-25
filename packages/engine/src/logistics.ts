@@ -150,6 +150,8 @@ export function cargoTrucks(content: GameContent, unit: Unit): Trucks {
  */
 export function room(content: GameContent, trucks: Trucks, cargo: Supplies, kind: SupplyKind): number {
   const used = loadFraction(content, trucks, cargo);
+  // Also when all the trucks are needed for the troops and there is still something aboard: the load is then beyond measure.
+  if (used >= 1) return 0;
   return Math.max(0, Math.floor((1 - used) * truckCapacity(content, trucks, kind) * 100 + 1e-6) / 100);
 }
 

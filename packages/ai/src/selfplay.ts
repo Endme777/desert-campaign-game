@@ -32,7 +32,7 @@ export function checkInvariants(content: GameContent, state: GameState): string[
     if (!idx.hexes.get(s.hex)) out.push(`${s.id} is off the map`);
   }
   // Logistics Game: no negative stock anywhere, convoys on the map and within their CPA, tanks within capacity.
-  const negative = (s: Supplies) => s.ammo < -1e-6 || s.fuel < -1e-6 || s.stores < -1e-6 || s.water < -1e-6;
+  const negative = (s: Supplies) => ![s.ammo, s.fuel, s.stores, s.water].every(Number.isFinite) || s.ammo < -1e-6 || s.fuel < -1e-6 || s.stores < -1e-6 || s.water < -1e-6;
   for (const x of state.logistics?.dumps ?? []) {
     if (negative(x)) out.push(`dump ${x.id} has negative stock`);
     if (!idx.hexes.get(x.hex)) out.push(`dump ${x.id} is off the map`);

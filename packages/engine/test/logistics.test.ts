@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { DumpSetup, GameContent, GameState, Side, UnitSetup } from "../src/index.js";
 import { apply, createGame, fuelCapacity, fuelFor, fuelRate, unitCpRemaining, viewFor } from "../src/index.js";
+import { distributeSupplies, room } from "../src/logistics.js";
+import { begin } from "../src/draft.js";
 import { infantry, tanks, testContent } from "./fixture.js";
 
 function ok(r: ReturnType<typeof apply>): GameState {
@@ -141,6 +143,19 @@ describe("the Logistics Game", () => {
     // Four tank points with no armor to fight close-assault at 2 each: 8, from their own load.
     expect(state.units["a1"]!.log!.ammo).toBe(carried - 8);
     expect(state.logistics!.dumps[0]!.ammo).toBe(100);
+  });
+
+  it("loads nothing more on lorries that are all needed for the troops, and leaves the dump whole", () => {
+    const none = { light: 0, medium: 0, heavy: 0 };
+    const aboard = { ammo: 12, fuel: 0, stores: 0, water: 0 };
+    const c = logisticsContent([{ ...infantry("a1", "axis", "C0505", 6), trucks: { ...none, medium: 2 } }, infantry("c1", "commonwealth", "C1010")], [{ side: "axis", hex: "C0505", ammo: 100, fuel: 0, stores: 0, water: 0 }]);
+    expect(room(c, none, aboard, "ammo")).toBe(0);
+    const s = start(c);
+    const a1 = s.units["a1"]!;
+    const d = begin(c, { ...s, units: { ...s.units, a1: { ...a1, trucks: none, log: { ...a1.log!, cargo: aboard } } } });
+    distributeSupplies(d);
+    expect(d.s.units["a1"]!.log!.cargo).toEqual(aboard);
+    expect(Number.isFinite(d.s.logistics!.dumps[0]!.ammo)).toBe(true);
   });
 
   it("captures enemy dumps: a share of the ammunition and stores, all the fuel and water (50.16, 51.16)", () => {
