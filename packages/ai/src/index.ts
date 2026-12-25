@@ -67,6 +67,8 @@ import {
   hasEngineers,
   storesNeed,
   truckCapacity,
+  outOfAmmo,
+  zocMap,
 } from "@desert/engine";
 
 /** How the computer plays. Adjustable by the player before a game. */
@@ -479,7 +481,16 @@ export function createAi(side: Side, settings: AiSettings = DEFAULT_AI_SETTINGS,
             if (u?.log) return u.log.ammo + availableAt(content, state, side, u.hex, "ammo") < LOW_AMMO_SHARE * ammoFor(content, u, "assault");
             return !!u && ammoAvailable(content, state, u) < LOW_AMMO_SHARE * content.rules.ammo.assaultDefend * u.elements.length;
           };
-          const units = p.choices.filter((c) => c.differential >= prof.retreatAt || c.units.some(noAmmo)).flatMap((c) => c.units);
+          // In the Logistics Game a hex whose defence would use up all the ammunition there is left too: with the
+          // enemy still beside them, troops without any give up (50.12).
+          const usedUp = (ids: readonly string[]) => {
+            const here = ids.map((id) => state.units[id]).filter((u): u is Unit => !!u?.log);
+            if (here.length === 0 || here.length < ids.length) return false;
+            const hex = here[0]!.hex;
+            const has = availableAt(content, state, side, hex, "ammo") + here.reduce((n, u) => n + u.log!.ammo, 0);
+            return has <= here.reduce((n, u) => n + ammoFor(content, u, "assault"), 0) + 1e-6;
+          };
+          const units = p.choices.filter((c) => c.differential >= prof.retreatAt || c.units.some(noAmmo) || usedUp(c.units)).flatMap((c) => c.units);
           return { type: "RetreatBeforeAssault", side, units };
         }
       }
@@ -509,6 +520,69 @@ function fortifySites(content: GameContent, state: GameState, side: Side): HexId
     .filter((l) => l.points[side] > 0 || l.points[enemy] > 0)
     .map((l) => l.hexes[0]!)
     .filter((h) => held.has(h) || state.control[h] === side);
+}
+
+
+/** Enemy this close may step beside a unit before its side moves again. */
+const DRY_THREAT = 3;
+
+/**
+ * Units of the side that are out of ammunition, with none in their hex nor on a friend there, that the enemy is
+ * within `range` hexes of: once his zone of control reaches them, they surrender when a Combat Segment starts (50.12).
+ */
+export function ammoDryNearEnemy(content: GameContent, state: GameState, side: Side, range = DRY_THREAT): Unit[] {
+  if (!state.logistics) return [];
+  const foes = Object.values(state.units).filter((o) => o.side !== side && isCombatUnit(content, o)).map((o) => o.hex);
+  return Object.values(state.units).filter(
+    (u) =>
+      u.side === side &&
+      outOfAmmo(content, state, u) &&
+      !Object.values(state.units).some((o) => o.side === side && o.hex === u.hex && (o.log?.ammo ?? 0) > 0) &&
+      foes.some((f) => hexDistance(f, u.hex) <= range),
+  );
+}
+
+/**
+ * Where each unit that may give up for want of ammunition goes (50.12): to a hex with ammunition or friends who have
+ * some, out of the enemy's zone of control, else as far from the enemy as it gets; if it cannot get out of his zone of
+ * control, a friend with ammunition joins it.
+ */
+function ammoRescue(content: GameContent, state: GameState, side: Side, movers: readonly Unit[]): { unitId: string; to: HexId }[] {
+  const dry = ammoDryNearEnemy(content, state, side);
+  if (dry.length === 0) return [];
+  const zoc = zocMap(content, state, otherSide(side));
+  const foes = Object.values(state.units).filter((o) => o.side !== side && isCombatUnit(content, o)).map((o) => o.hex);
+  const near = (h: HexId) => Math.min(...foes.map((f) => hexDistance(f, h)));
+  const free = new Set(movers.map((u) => u.id));
+  const armed = (h: HexId) => availableAt(content, state, side, h, "ammo") > 0 || Object.values(state.units).some((o) => o.side === side && o.hex === h && (o.log?.ammo ?? 0) > 0 && !dry.includes(o));
+  const out: { unitId: string; to: HexId }[] = [];
+  const helped = new Set<HexId>();
+  for (const u of dry) {
+    if (!free.has(u.id)) continue;
+    const reach = legalDestinations(content, state, u.id);
+    let best: HexId | null = null;
+    let bs = armed(u.hex) ? 0 : zoc.has(u.hex) ? -Infinity : Math.min(near(u.hex), DRY_THREAT + 1) * 3;
+    for (const [h, cost] of reach.cost) {
+      if (h === u.hex || (zoc.has(h) && !armed(h))) continue;
+      const sc = (armed(h) ? 20 : Math.min(near(h), DRY_THREAT + 1) * 3) - (zoc.has(h) ? 10 : 0) - cost / 10;
+      if (sc > bs) [bs, best] = [sc, h];
+    }
+    if (best) {
+      out.push({ unitId: u.id, to: best });
+      continue;
+    }
+    // It cannot get away: the nearest friend with ammunition to spare that can reach it joins it.
+    if (helped.has(u.hex) || !zoc.has(u.hex)) continue;
+    const helper = movers
+      .filter((o) => o.id !== u.id && !dry.includes(o) && (o.log?.ammo ?? 0) > 0 && !out.some((m) => m.unitId === o.id) && hexDistance(o.hex, u.hex) <= 6)
+      .sort((a, b) => hexDistance(a.hex, u.hex) - hexDistance(b.hex, u.hex) || a.id.localeCompare(b.id))
+      .find((o) => legalDestinations(content, state, o.id).cost.has(u.hex));
+    if (helper) {
+      helped.add(u.hex);
+      out.push({ unitId: helper.id, to: u.hex });
+    }
+  }
+  return out;
 }
 
 /**
@@ -671,6 +745,12 @@ function planMoves(content: GameContent, state: GameState, side: Side, prof: Pro
     for (const h of content.scenario.supplySources[side]) if (victoryHexes.has(h) || nearest(h, enemyHexes) <= SOURCE_GUARD_RANGE) guards.add(h);
   }
   const guarded = new Set<string>();
+  // Troops without ammunition give up in an enemy zone of control (50.12): before anything else they leave it, or
+  // their hex gets a unit that has some.
+  for (const m of ammoRescue(content, state, side, units)) {
+    guarded.add(m.unitId);
+    moves.push({ unitId: m.unitId, to: m.to, score: 0 });
+  }
   // Hexes already in contact are left to the ordinary hold-or-fall-back logic: sending a
   // lone unit forward into them only gets it cut off.
   // A guard far from any supply would only run dry and surrender, so those are skipped.
