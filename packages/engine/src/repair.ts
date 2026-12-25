@@ -31,7 +31,7 @@ import { die, twoDice } from "./draft.js";
 import { breakdownColumnOf, breakdownGroups, breakdownLoss, pathBreakdown, sandstormCost } from "./breakdown.js";
 import { mapIndex } from "./map-index.js";
 import { truckMineCost, trucksInMines } from "./construction.js";
-import { enemyCombatHexes, friendlyCombatHexes, pathTo, search, stepCost, zocMap } from "./movement.js";
+import { enemyCombatHexes, friendlyCombatHexes, lineMaps, pathTo, search, sharingMoveMaps, stepCost, zocMap } from "./movement.js";
 import type { BrokenDown, Element, GameState, Question, ReplacementPoints, Unit } from "./state.js";
 import { combatToe, elementType, isFootElement, SIZE_ORDER, unitCpa } from "./units.js";
 import { sandstormShift, weatherAt } from "./weather.js";
@@ -90,8 +90,7 @@ export function addWreck(d: Draft, w: Omit<BrokenDown, "id" | "towed">) {
 
 /** Facilities the side can use right now: in its hands, and (for temporary ones) not in an enemy zone of control unless in a major city. */
 function usableFacilities(content: GameContent, state: GameState, side: Side): RepairFacility[] {
-  const zoc = zocMap(content, state, otherSide(side));
-  const enemies = enemyCombatHexes(content, state, side);
+  const { enemies, zoc } = lineMaps(content, state, side);
   const idx = mapIndex(content);
   return repairFacilities(content, state).filter((f) => {
     if (facilityClosed(state, f)) return false;
@@ -256,32 +255,35 @@ function towing(d: Draft, side: Side) {
   const rows: Row[] = [];
   const orders: { repair: number; tow: number; to?: HexId }[] = [];
   const wrecks: Wreck[] = [];
-  for (const w of d.s.brokenDown) {
-    if (w.side !== side || w.abandoned) continue;
-    const squad = bySquads.has(w.id);
-    const repair = !squad && !w.towed && workable(content, state, zoc, w);
-    const options: HexId[] = [];
-    // Never out of a hex the enemy controls (21.64), always towards the nearest facility (21.67).
-    if (dist.size > 0 && !facilityAt(content, state, side, w.hex) && !enemyControlled(state, zoc, side, w.hex)) {
-      const reach = search(content, w.hex, {
-        cls: "vehicle",
-        budget: squad ? rules.squads!.towCp : rules.towCp,
-        blocked: (h) => enemies.has(h) || enemyControlled(state, zoc, side, h),
-        stopsIn: () => false,
-        ground: state,
-      });
-      const far = (h: HexId) => dist.get(h) ?? Infinity;
-      const here = far(w.hex);
-      options.push(...[...reach.cost.keys()].filter((h) => far(h) < here).sort((a, b) => far(a) - far(b)));
+  // Nothing changes while the wrecks are looked over, so the maps behind the facilities are worked out once.
+  sharingMoveMaps(() => {
+    for (const w of d.s.brokenDown) {
+      if (w.side !== side || w.abandoned) continue;
+      const squad = bySquads.has(w.id);
+      const repair = !squad && !w.towed && workable(content, state, zoc, w);
+      const options: HexId[] = [];
+      // Never out of a hex the enemy controls (21.64), always towards the nearest facility (21.67).
+      if (dist.size > 0 && !facilityAt(content, state, side, w.hex) && !enemyControlled(state, zoc, side, w.hex)) {
+        const reach = search(content, w.hex, {
+          cls: "vehicle",
+          budget: squad ? rules.squads!.towCp : rules.towCp,
+          blocked: (h) => enemies.has(h) || enemyControlled(state, zoc, side, h),
+          stopsIn: () => false,
+          ground: state,
+        });
+        const far = (h: HexId) => dist.get(h) ?? Infinity;
+        const here = far(w.hex);
+        options.push(...[...reach.cost.keys()].filter((h) => far(h) < here).sort((a, b) => far(a) - far(b)));
+      }
+      if (!repair && options.length === 0) continue;
+      // By itself: repaired where it stands if that is ever possible, else towed as far as it goes.
+      const stays = !squad && (fieldRepairable(content, state, w) || (w.destroyed && repairSquadAt(content, state, side, w.hex, w)));
+      const best = stays ? undefined : options[0];
+      rows.push({ id: w.id, hex: w.hex, type: w.type, toe: w.toe, destroyed: w.destroyed, repair, options });
+      orders.push(best ? { repair: 0, tow: w.toe, to: best } : { repair: repair ? w.toe : 0, tow: 0 });
+      wrecks.push(w);
     }
-    if (!repair && options.length === 0) continue;
-    // By itself: repaired where it stands if that is ever possible, else towed as far as it goes.
-    const stays = !squad && (fieldRepairable(content, state, w) || (w.destroyed && repairSquadAt(content, state, side, w.hex, w)));
-    const best = stays ? undefined : options[0];
-    rows.push({ id: w.id, hex: w.hex, type: w.type, toe: w.toe, destroyed: w.destroyed, repair, options });
-    orders.push(best ? { repair: 0, tow: w.toe, to: best } : { repair: repair ? w.toe : 0, tow: 0 });
-    wrecks.push(w);
-  }
+  });
   const suggested = { ask: "repair" as const, orders };
   // Free repairs with nothing to tow leave nothing to choose.
   const given = rows.some((x) => x.options.length > 0 || (x.repair && d.s.logistics)) ? ask(d, side, { ask: "repair", rows, suggested }) : suggested;

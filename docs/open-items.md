@@ -28,7 +28,8 @@
 - More scenarios: the summer of 1942.
 - The whole war: ships cannot leave the fleet again; the frontier works of 1941 and the lines at El Alamein are not there unless the players build them.
 - A tutorial, and play for two people.
-- Speed of convoy planning.
+- Speed of convoy planning, and of the supply units at the end of movement in the Land Game: in the whole war both still take several seconds from 1942 on.
+- Squadrons formed during the game are listed under their internal ids ("ax-new-233"). Give them a name to show.
 - The automatic tests cut long scenarios at Game-Turn 8 (`TEST_TURNS`), so those that begin later play only their first week there. The whole war plays two weeks. Before each release, play every scenario to the end.
 
 ## Readings of unclear rules

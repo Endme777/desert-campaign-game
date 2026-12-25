@@ -391,6 +391,16 @@ function shared<T>(key: string, make: () => T): T {
   if (!sharedMaps.has(key)) sharedMaps.set(key, make());
   return sharedMaps.get(key) as T;
 }
+/** What keeps trucks and supply lines of a side out of a hex: enemy combat units and their zones of control, unless friends hold the hex. */
+export function lineMaps(content: GameContent, state: GameState, side: Side) {
+  const enemy = otherSide(side);
+  return {
+    enemies: shared(`foes:${side}`, () => enemyCombatHexes(content, state, side)),
+    friends: shared(`friends:${side}`, () => friendlyCombatHexes(content, state, side)),
+    zoc: shared(`zoc:${enemy}`, () => zocMap(content, state, enemy)),
+  };
+}
+
 /**
  * Run `f` with the maps every unit's movement search needs (enemy hexes, friends, zones of control) worked out once
  * instead of once per unit. Only for code that does not change the state while it runs.

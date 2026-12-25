@@ -23,7 +23,7 @@ import { pathBreakdown, sandstormCost } from "./breakdown.js";
 import { ask } from "./questions.js";
 import { sandstormShift } from "./weather.js";
 import { combatToe, isCombatUnit } from "./units.js";
-import { enemyCombatHexes, forbiddenFor, friendlyCombatHexes, pathTo, search, zocMap } from "./movement.js";
+import { forbiddenFor, friendlyCombatHexes, lineMaps, pathTo, search, zocMap } from "./movement.js";
 import type { Reach } from "./movement.js";
 import type { Convoy, GameState } from "./state.js";
 import { availableAt, convoyDrawWell, fuelFor, KINDS, loadFraction, NO_SUPPLIES, putInDump, realDumpAt, room, takeAt, takeAtDumps, totalTrucks, truckCapacity, TRUCK_TYPES } from "./logistics.js";
@@ -63,9 +63,7 @@ export function convoyFuelRate(content: GameContent, c: { readonly trucks: Truck
 
 /** Hexes the convoy can drive to with `budget` CP. */
 export function convoyReach(content: GameContent, state: GameState, c: Convoy, budget: number): Reach {
-  const enemies = enemyCombatHexes(content, state, c.side);
-  const friends = friendlyCombatHexes(content, state, c.side);
-  const zoc = zocMap(content, state, otherSide(c.side));
+  const { enemies, friends, zoc } = lineMaps(content, state, c.side);
   const forbidden = forbiddenFor(content, c.side);
   return search(content, c.hex, {
     // Light trucks keep out of the soft desert; alone they can cross a salt marsh (8.44, 8.45).

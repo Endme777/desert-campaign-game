@@ -29,6 +29,7 @@ import {
   loadFraction,
   portWeek,
   realDumpAt,
+  sharingMoveMaps,
   storesNeed,
   tonsOf,
   totalTrucks,
@@ -263,9 +264,32 @@ export function stockedForOffensive(content: GameContent, state: GameState, side
   return tons(content, s.short) <= tons(content, s.need) * 0.1;
 }
 
+/** What a side's convoys do this phase. The plan only reads the state, so the maps its many searches need are worked out once. */
 export function planConvoys(content: GameContent, state: GameState, side: Side, stockpile = false): ConvoyOrder[] {
+  return sharingMoveMaps(() => convoyPlan(content, state, side, stockpile));
+}
+
+function convoyPlan(content: GameContent, state: GameState, side: Side, stockpile: boolean): ConvoyOrder[] {
   const r = content.rules.logistics;
   if (!r || !state.logistics) return [];
+  // Many convoys stand in the same hexes and look at the same stops: each question is worked out once.
+  const once = <T>(make: (h: HexId) => T) => {
+    const known = new Map<HexId, T>();
+    return (h: HexId): T => {
+      if (!known.has(h)) known.set(h, make(h));
+      return known.get(h)!;
+    };
+  };
+  const enemyNear = once((h) => nearestEnemy(state, side, h, content));
+  const ours = once((h) => held(content, state, side, h));
+  const reaches = new Map<string, ReturnType<typeof convoyReach>>();
+  const reachOf = (c: Convoy, budget: number) => {
+    // All that a convoy's reach depends on besides the state.
+    const key = `${c.hex} ${budget} ${convoyCpa(content, c)} ${c.trucks.light > 0} ${c.trucks.medium + c.trucks.heavy <= 0}`;
+    const reach = reaches.get(key) ?? convoyReach(content, state, c, budget);
+    reaches.set(key, reach);
+    return reach;
+  };
   const wants = wantsByHex(content, state, side);
   const demand = demandByHex(content, state, side, wants);
   // Building up for an offensive: the forward depot wants what is still short, after the troops' own needs.
@@ -293,7 +317,7 @@ export function planConvoys(content: GameContent, state: GameState, side: Side, 
   // Those with none left at all come first of all.
   const contact = new Map<HexId, number>();
   for (const u of Object.values(state.units)) {
-    if (u.side !== side || !u.log || !isCombatUnit(content, u) || nearestEnemy(state, side, u.hex, content) > CONTACT_RANGE) continue;
+    if (u.side !== side || !u.log || !isCombatUnit(content, u) || enemyNear(u.hex) > CONTACT_RANGE) continue;
     const has = u.log.ammo + availableAt(content, state, side, u.hex, "ammo");
     if (has < ammoCapacity(content, u)) contact.set(u.hex, Math.max(contact.get(u.hex) ?? 1, has <= 0 ? CONTACT_WEIGHT * 2 : CONTACT_WEIGHT));
   }
@@ -320,13 +344,13 @@ export function planConvoys(content: GameContent, state: GameState, side: Side, 
   // rest stays aboard, the trucks tied up (24.9).
   const leaveAt = (stop: HexId, goal: HexId) => stop === goal || realDumpAt(content, state, side, stop);
   const stopTowards = (c: Convoy, goal: HexId, budget: number): HexId | null => {
-    const reach = convoyReach(content, state, c, budget);
+    const reach = reachOf(c, budget);
     // Trucks left alone beside the enemy are taken (10.29): the goal itself has to be safe too.
-    if (reach.cost.has(goal) && (nearestEnemy(state, side, goal, content) > SAFE || held(content, state, side, goal))) return goal;
+    if (reach.cost.has(goal) && (enemyNear(goal) > SAFE || ours(goal))) return goal;
     let best: HexId | null = null;
     let bd = hexDistance(c.hex, goal);
     for (const h of reach.cost.keys()) {
-      if (nearestEnemy(state, side, h, content) <= SAFE && !held(content, state, side, h)) continue;
+      if (enemyNear(h) <= SAFE && !ours(h)) continue;
       const dd = hexDistance(h, goal);
       if (dd < bd) {
         bd = dd;
@@ -371,7 +395,7 @@ export function planConvoys(content: GameContent, state: GameState, side: Side, 
       limitedWell(content, w) &&
       !state.logistics!.depleted.includes(w) &&
       !known.some((p) => p.hex === w && (p.side === side || p.revealed)) &&
-      (nearestEnemy(state, side, w, content) > SAFE || held(content, state, side, w)),
+      (enemyNear(w) > SAFE || ours(w)),
   );
   for (const h of [...stuck].sort()) {
     const need = demand.get(h)?.water ?? 0;
@@ -455,12 +479,12 @@ export function planConvoys(content: GameContent, state: GameState, side: Side, 
   if (dryIds.size > 0) return orders.filter((o) => !dryIds.has(o.convoyId) || (o.trucks && !o.to && !o.load && o.unload === undefined));
   // A convoy given nothing to do that stands alone near the enemy drives back to the nearest safe hex (10.29).
   for (const c of fleet) {
-    if (orders.some((o) => o.convoyId === c.id) || nearestEnemy(state, side, c.hex, content) > SAFE || held(content, state, side, c.hex)) continue;
-    const reach = convoyReach(content, state, c, convoyCpa(content, c) - c.cpSpent);
+    if (orders.some((o) => o.convoyId === c.id) || enemyNear(c.hex) > SAFE || ours(c.hex)) continue;
+    const reach = reachOf(c, convoyCpa(content, c) - c.cpSpent);
     let best: HexId | null = null;
     let bd = Infinity;
     for (const h of reach.cost.keys()) {
-      if (nearestEnemy(state, side, h, content) <= SAFE && !held(content, state, side, h)) continue;
+      if (enemyNear(h) <= SAFE && !ours(h)) continue;
       const dd = hexDistance(c.hex, h);
       if (dd < bd) [best, bd] = [h, dd];
     }
@@ -529,8 +553,8 @@ export function planConvoys(content: GameContent, state: GameState, side: Side, 
     }
     let emptied = false;
     if (loadFraction(content, c.trucks, extra) >= SWAP_SHARE && (forContact > 0 || wantedElse(c.cargo))) {
-      const reach = convoyReach(content, state, c, Math.max(0, left - r!.loadCp));
-      const safe = (h: HexId) => nearestEnemy(state, side, h, content) > SAFE || held(content, state, side, h);
+      const reach = reachOf(c, Math.max(0, left - r!.loadCp));
+      const safe = (h: HexId) => enemyNear(h) > SAFE || ours(h);
       const dumps = [...new Set(state.logistics!.dumps.filter((x) => x.side === side && !x.dummy && reach.cost.has(x.hex) && safe(x.hex) && realDumpAt(content, state, side, x.hex)).map((x) => x.hex))];
       const has = (h: HexId) => (forContact > 0 ? (stock.get(h)?.ammo ?? 0) > 0 : stock.has(h));
       const into = dumps.sort((a, b) => Number(!has(a)) - Number(!has(b)) || reach.cost.get(a)! - reach.cost.get(b)! || a.localeCompare(b))[0];
@@ -553,7 +577,7 @@ export function planConvoys(content: GameContent, state: GameState, side: Side, 
       }
       // Load for the hexes this trip can serve, nearest first, or else for the neediest.
       const area = zero();
-      const reach = convoyReach(content, state, { ...c, hex: pos }, Math.max(0, left - 2 * r!.loadCp));
+      const reach = reachOf({ ...c, hex: pos }, Math.max(0, left - 2 * r!.loadCp));
       const near = [...demand].filter(([h, need]) => reach.cost.has(h) && tons(content, need) >= 2).sort((a, b) => reach.cost.get(a[0])! - reach.cost.get(b[0])!);
       if (emptied && forContact > 0) area.ammo = forContact;
       else for (const [, need] of near.slice(0, 4)) for (const k of KINDS) area[k] += need[k];
@@ -572,7 +596,7 @@ export function planConvoys(content: GameContent, state: GameState, side: Side, 
     let cargo = payload({ ...c, cargo: aboard }, keep);
     let drove = false;
     for (let stops = 0; stops < 4 && left > r!.loadCp && tons(content, cargo) >= 1; stops++) {
-      const reach = convoyReach(content, state, { ...c, hex: pos }, left - r!.loadCp);
+      const reach = reachOf({ ...c, hex: pos }, left - r!.loadCp);
       let best: HexId | null = null;
       let bestCost = Infinity;
       for (const [h, need] of demand) {
