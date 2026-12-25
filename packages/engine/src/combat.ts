@@ -648,7 +648,13 @@ export function dryUnitsGiveUp(d: Draft) {
       if (captor) lost.push({ hex, units: [...dry].map((id) => d.s.units[id]!).filter((u) => u.hex === hex && u.side === side), captor: captor.hex, side: to });
     }
   }
-  for (const x of lost) surrender(d, x.units, x.side, "surrendered: no ammunition, with the enemy next to it", x.captor);
+  for (const x of lost) {
+    // With nobody left there who can fight, the replacement points in the hex go with them (17.52).
+    const ids = new Set(x.units.map((u) => u.id));
+    const others = Object.values(d.s.units).some((u) => u.hex === x.hex && u.side !== x.side && !ids.has(u.id) && combatToe(content, u as Unit) > 0);
+    const points = others ? [] : d.s.replacements.filter((r) => r.hex === x.hex && r.side !== x.side);
+    surrender(d, x.units, x.side, "surrendered: no ammunition, with the enemy next to it", x.captor, points);
+  }
 }
 
 function resolveBarrages(d: Draft, orders: CombatOrders) {

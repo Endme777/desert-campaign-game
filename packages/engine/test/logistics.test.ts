@@ -52,6 +52,16 @@ describe("the Logistics Game", () => {
     expect(fuelFor(c, 2, 4, 6)).toBe(2);
   });
 
+  it("takes the replacement points of a hex along when its troops give up without ammunition (17.52, 50.12)", () => {
+    const c = logisticsContent([infantry("a1", "axis", "C0505"), infantry("a2", "axis", "C0101"), infantry("c1", "commonwealth", "C0506"), infantry("c2", "commonwealth", "C1010")], []);
+    const s = start(c);
+    const log = (id: string, ammo: number) => ({ ...s.units[id]!, log: { ...s.units[id]!.log!, ammo } });
+    const points = { side: "axis" as const, type: "rifles", toe: 2, unitId: null, trainingLeft: 0 };
+    const over = ok(apply(c, { ...s, units: { ...s.units, a1: log("a1", 0), a2: log("a2", 50), c1: log("c1", 50), c2: log("c2", 50) }, replacements: [{ ...points, id: "r1", hex: "C0505" }, { ...points, id: "r2", hex: "C0101" }] }, { type: "EndMovement", side: "axis", fight: true }));
+    expect(over.units["a1"]).toBeUndefined();
+    expect(over.replacements.map((r) => r.id)).toEqual(["r2"]);
+  });
+
   it("starts units with full tanks and pays for movement from the start hex before the tanks (49.14, 49.16)", () => {
     const c = logisticsContent([tanks("a1", "axis", "C0505", 4), infantry("c1", "commonwealth", "C1010")], [fullDump("axis", "C0505")]);
     let state = start(c);
