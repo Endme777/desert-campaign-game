@@ -6,7 +6,7 @@
  *   node tools/guard.mjs --message <file>    looks at a commit message (the commit-msg hook)
  *
  * Everywhere it looks for names and kinds of files that have no place here. On a computer that has the original's data
- * and rules text, it also compares with them: ids and make-up of units, its table of formations, the terrain of its map, and eight words in a row
+ * and rules text, it also compares with them: ids and make-up of units, its table of formations, its schedules of arrivals, the terrain of its map, and eight words in a row
  * from its rules. Those are read from a folder outside this repository and are never copied here:
  *
  *   git config desert.private <folder with packages/content/data and "Campaign Rules">
@@ -47,6 +47,7 @@ const ids = new Set();
 const parts = new Set();
 const traced = { hexes: {}, sides: new Set() };
 const chart = new Set();
+const plans = new Set();
 const book = new Set();
 const words = (t) => t.toLowerCase().match(/[a-z0-9']+/g) ?? [];
 const sideKey = (h) => `${[h[0], h[1]].sort().join()}${h[2]}`;
@@ -56,6 +57,11 @@ const unitsOf = (d) => [...(d.scenario?.units ?? []), ...(d.scenario?.reinforcem
 const formations = (d) =>
   Object.values(d.rules?.organization?.chart ?? {}).flat().filter((e) => e.places?.length > 2)
     .map((e) => JSON.stringify([e.places.map((p) => [p.of.map((x) => (/[.-]/.test(x) ? "*" : x)), p.sizes ?? []]), e.fromTurn ?? 0, e.toTurn ?? 0]));
+/** What arrives when: replacements by their total and pace, pilots by their table. */
+const schedules = (d) => [
+  ...((d.production ?? d.rules?.production)?.items ?? []).filter((i) => i.total > 20).map((i) => `${i.side} ${i.total} ${JSON.stringify((i.bands ?? []).slice(0, 1))}`),
+  ...(d.pilotArrivals ?? d.scenario?.air?.pilotArrivals ?? []).map((x) => JSON.stringify(x.table)),
+];
 if (home) {
   const data = join(home, "packages/content/data");
   const text = join(home, "Campaign Rules");
@@ -67,6 +73,7 @@ if (home) {
       for (const h of d.hexsides) traced.sides.add(sideKey(h));
     }
     for (const f of formations(d)) chart.add(f);
+    for (const f of schedules(d)) plans.add(f);
     for (const id of Object.keys(d.elementTypes ?? {})) if (/[./-]/.test(id)) ids.add(id);
     for (const u of unitsOf(d)) {
       if (u.id.length > 5 && u.id.includes("-")) ids.add(u.id);
@@ -77,7 +84,7 @@ if (home) {
     const w = words(readFileSync(join(text, f), "utf8"));
     for (let i = 0; i + 8 <= w.length; i++) book.add(w.slice(i, i + 8).join(" "));
   }
-  if (ids.size === 0 || parts.size === 0 || chart.size === 0 || book.size === 0 || traced.sides.size === 0) throw new Error("The original's data was found but could not be read, so nothing can be compared with it");
+  if (ids.size === 0 || parts.size === 0 || chart.size === 0 || plans.size === 0 || book.size === 0 || traced.sides.size === 0) throw new Error("The original's data was found but could not be read, so nothing can be compared with it");
   // Work from this computer goes out under the public name, not a private address.
   if (staged) {
     const who = git("var", "GIT_AUTHOR_IDENT").toString() + git("var", "GIT_COMMITTER_IDENT").toString();
@@ -115,6 +122,8 @@ for (const name of list) {
     const sides = d.hexsides ?? [];
     if (sides.length > 50 && sides.filter((h) => traced.sides.has(sideKey(h))).length / sides.length > 0.4) report(name, "the hexsides follow the original's map");
   }
+  const planned = schedules(d).filter((f) => plans.has(f)).length;
+  if (planned > 2 || (d.pilotArrivals ?? d.scenario?.air?.pilotArrivals ?? []).some((x) => plans.has(JSON.stringify(x.table)))) report(name, `the schedule of replacements or pilots follows the original's: ${planned} entries`);
   const own = formations(d);
   const taken = own.filter((f) => chart.has(f)).length;
   if (taken > 5 && taken / own.length > 0.5) report(name, `the table of formations follows the original's: ${taken} of ${own.length} entries`);

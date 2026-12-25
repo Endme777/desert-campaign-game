@@ -23,4 +23,5 @@
 ## Game
 - More scenarios: from March 1941, the winter of 1941, the summer and autumn of 1942.
 - A tutorial, and play for two people.
+- When a group move leads to a "caught the enemy" decision, the rest of the group stops and has to be ordered again.
 - Speed of convoy planning.
