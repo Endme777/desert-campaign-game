@@ -169,7 +169,10 @@ export function captureStranded(d: Draft, hex: HexId, by: Side) {
   air.stranded = air.stranded.filter((s) => s.hex !== hex || s.side === by);
 }
 
-/** Planes left behind join a squadron of their side that comes to their field; captured planes, after a Game-Turn, one that flies such planes (35.22, 35.27). */
+/**
+ * Planes left behind join a squadron of their side that comes to their field; captured planes, after a Game-Turn, any
+ * squadron of their class, those already flying the same type first (35.22, 35.27).
+ */
 export function takeOverPlanes(d: Draft) {
   const { content } = d;
   const air = d.s.air;

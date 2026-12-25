@@ -441,8 +441,21 @@ describe("one class of planes to a squadron (35.21, 35.28)", () => {
     expect(joinsSquadron(c, sq("italian"), "jumper")).toBe(true);
   });
 
-  it("keeps Italian planes out of German squadrons, but not the other way round", () => {
-    expect(joinsSquadron(c, sq("german", "demo-bomber"), "demo-bomber", "italian")).toBe(false);
-    expect(joinsSquadron(c, sq("italian", "demo-bomber"), "demo-bomber", "german")).toBe(true);
+  it("never mixes Italian and German planes: an Italian squadron may fly German ones, but then only those (35.28)", () => {
+    const c2 = {
+      ...c,
+      rules: { ...c.rules, air: { ...c.rules.air!, aircraft: { ...c.rules.air!.aircraft, "it-b": { ...c.rules.air!.aircraft["demo-bomber"]!, id: "it-b", nation: "italian" }, "de-b": { ...c.rules.air!.aircraft["demo-bomber"]!, id: "de-b", nation: "german" }, "cw-b": { ...c.rules.air!.aircraft["demo-bomber"]!, id: "cw-b", nation: "commonwealth" } } } },
+    } as GameContent;
+    expect(joinsSquadron(c2, sq("italian"), "de-b")).toBe(true);
+    expect(joinsSquadron(c2, sq("italian", "de-b"), "de-b")).toBe(true);
+    expect(joinsSquadron(c2, sq("italian", "it-b"), "de-b")).toBe(false);
+    expect(joinsSquadron(c2, sq("italian", "de-b"), "it-b")).toBe(false);
+    expect(joinsSquadron(c2, sq("german"), "it-b")).toBe(false);
+    expect(joinsSquadron(c2, sq("german", "de-b"), "de-b")).toBe(true);
+    // An entry with nothing left in it does not count.
+    expect(joinsSquadron(c2, { nation: "italian", planes: [{ type: "it-b", ready: 0, unready: 0 }] }, "de-b")).toBe(true);
+    // Captured Commonwealth planes may join either.
+    expect(joinsSquadron(c2, sq("german", "de-b"), "cw-b")).toBe(true);
+    expect(joinsSquadron(c2, sq("italian", "it-b"), "cw-b")).toBe(true);
   });
 });
