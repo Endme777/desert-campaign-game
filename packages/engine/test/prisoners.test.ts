@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { GameContent, GameState } from "../src/index.js";
-import { apply, checkEscapes, createGame, formGuards, movePrisoners, moveReplacements, orderPrisoners, returnGuards, recapture, takePrisoners } from "../src/index.js";
+import { apply, checkEscapes, createGame, formGuards, movePrisoners, moveReplacements, neighbourIds, orderPrisoners, returnGuards, recapture, takePrisoners } from "../src/index.js";
 import { begin } from "../src/draft.js";
 import { infantry, testContent } from "./fixture.js";
 
@@ -52,6 +52,16 @@ describe("prisoners", () => {
     movePrisoners(d, "commonwealth");
     expect(d.s.prisoners).toEqual([]);
     expect(d.s.returning).toEqual([expect.objectContaining({ side: "commonwealth", points: 2 })]);
+  });
+
+  it("are not led into a hex with enemy replacements when the nearer camps are full", () => {
+    const { content, state } = setup();
+    const type = state.units["c1"]!.elements[0]!.type;
+    const hexes = neighbourIds("C0505");
+    const one = (hex: string, i: number) => ({ id: `rp${i}`, side: "commonwealth" as const, hex, type, toe: 4, unitId: null, trainingLeft: 0 });
+    const d = begin(content, { ...state, replacements: hexes.map(one) });
+    takePrisoners(d, "axis", "C0505", content.rules.pows!.maxPerHex + 3);
+    expect(d.s.prisoners.filter((p) => hexes.includes(p.hex))).toEqual([]);
   });
 
   it("keep out of a hex with enemy replacements that can fight, and the other way round", () => {

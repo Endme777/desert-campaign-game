@@ -4,7 +4,7 @@
  * shake out rule bugs; also handy for balancing.
  */
 import type { Command, GameContent, GameEvent, GameOptions, GameState, Supplies } from "@desert/engine";
-import { apply, convoyCpa, createGame, fuelCapacity, loadFraction, mapIndex, viewFor, fitsStack, unitsAt } from "@desert/engine";
+import { apply, convoyCpa, createGame, defends, fuelCapacity, isCombatUnit, loadFraction, mapIndex, viewFor, fitsStack, unitsAt } from "@desert/engine";
 import type { Ai, AiSettings } from "./index.js";
 import { createAi, DEFAULT_AI_SETTINGS } from "./index.js";
 
@@ -55,6 +55,7 @@ export function checkInvariants(content: GameContent, state: GameState): string[
     if (u.raider) continue;
     const enemies = unitsAt(state, u.hex).filter((o) => o.side !== u.side && !o.raider);
     if (enemies.length > 0) out.push(`${u.id} shares ${u.hex} with the enemy`);
+    else if (isCombatUnit(content, u) && state.replacements.some((r) => r.hex === u.hex && r.side !== u.side && defends(content, state, r))) out.push(`${u.id} shares ${u.hex} with enemy replacements`);
   }
   void fitsStack;
   return out;
