@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { GameContent } from "@desert/engine";
-import { createGame } from "@desert/engine";
+import type { GameContent, GameState } from "@desert/engine";
+import { createGame, dumpLimit, rearDeliveries } from "@desert/engine";
 import { planNavalConvoys } from "@desert/ai";
 import { infantry, testContent } from "../../engine/test/fixture.js";
 
@@ -45,5 +45,35 @@ describe("the computer's naval convoys to a rear station", () => {
     const poor = rearContent(0);
     const fuelTo = (c: GameContent) => planNavalConvoys(c, createGame(c, 1, { logistics: true }).state, 4000, [1])[0]!.cargo.fuel;
     expect(fuelTo(rich)).toBeLessThan(fuelTo(poor));
+  });
+});
+
+describe("the lorries of the rear", () => {
+  const deliver = (dump: { ammo: number; fuel: number; stores: number }) => {
+    const c = rearContent(100_000);
+    const s = structuredClone(createGame(c, 1, { logistics: true }).state) as GameState;
+    const limit = dumpLimit(c, "C0101")!;
+    const there = s.logistics!.dumps.find((x) => x.hex === "C0101")!;
+    Object.assign(there, { ammo: limit.ammo * dump.ammo, fuel: limit.fuel * dump.fuel, stores: limit.stores * dump.stores, water: 0 });
+    const before = { ...there };
+    const stock = { ...s.logistics!.rear!["depot"]! };
+    const events: { type: string; supplies?: { ammo: number; fuel: number; stores: number } }[] = [];
+    rearDeliveries({ content: c, s, events } as unknown as Parameters<typeof rearDeliveries>[0], "axis");
+    return { before, there, stock, left: s.logistics!.rear!["depot"]!, brought: events.find((e) => e.type === "RearDelivered")?.supplies };
+  };
+
+  it("bring what the dump at the end of the road lacks, not what lies about in the station", () => {
+    const { brought } = deliver({ ammo: 1, fuel: 0, stores: 1 });
+    expect(brought!.fuel).toBeGreaterThan(0);
+    expect([brought!.ammo, brought!.stores]).toEqual([0, 0]);
+  });
+
+  it("lose nothing that finds no room", () => {
+    const { before, there, stock, left, brought } = deliver({ ammo: 0.99, fuel: 0.99, stores: 0.99 });
+    for (const k of ["ammo", "stores"] as const) {
+      expect(there[k] - before[k]).toBeCloseTo(brought![k]);
+      expect(stock[k] - left[k]).toBeCloseTo(brought![k]);
+    }
+    expect(there.fuel - before.fuel).toBeCloseTo(brought!.fuel);
   });
 });
