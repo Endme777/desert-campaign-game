@@ -26,5 +26,5 @@ battalion of some strength must sit in the hex for three full Stages, with a
 large amount of stores. Not in mountains, salt marsh, sand desert, cities or
 the Delta, and new works not inside an enemy zone of control.
 
-Crusader starts with works at Halfaya and Sidi Omar, the other scenarios with
-only the cities' built-in defences.
+Crusader starts with works at Halfaya, Sidi Omar, Sollum and Bir Ghirba, the
+other scenarios with only the cities' built-in defences.

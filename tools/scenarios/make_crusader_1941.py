@@ -301,7 +301,7 @@ s.update({
     "setup": {"border": border, "groups": groups},
     "supplySources": {A: [EDGE, at["Benghazi"]], C: IN("Alexandria", "Cairo")}, "supplyBases": {A: [EDGE, at["Benghazi"], at["Derna"]], C: IN("Alexandria", "Cairo", "Tobruk")},
     "railhead": {C: at["Mersa Matruh"]},
-    "works": {"rails": laid, "minefields": fields, "forts": {HALFAYA: 2, at["Sidi Omar"]: 1, GHIRBA: 1, at["Sollum"]: 1}},
+    "start": {"rails": laid, "minefields": fields, "forts": {HALFAYA: 2, at["Sidi Omar"]: 1, GHIRBA: 1, at["Sollum"]: 1}},
     "convoyTrucks": {A: 220, C: 330}, "convoyTrucksAir": {A: 230, C: 345},
     "control": {h: C if h in ours else A for h in race.s["control"]}, "westLimit": {C: 3},
     "trainingHexes": {A: [EDGE, at["Benghazi"]], C: IN("Alexandria", "Cairo", "Mersa Matruh")}, "prisonerDeparture": {C: IN("Alexandria", "Cairo", "Tobruk"), A: [EDGE, at["Benghazi"]]},
