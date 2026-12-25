@@ -184,8 +184,8 @@ function dragAfterCapture(d: Draft, w: Wreck, side: Side): { best: HexId; option
 const facilitySearches = new WeakMap<GameContent, Map<string, ReadonlyMap<HexId, number>>>();
 const MAX_FACILITY_SEARCHES = 64;
 
-/** CP from every hex to the nearest usable facility of the side, moving as a medium truck. */
-function facilityDistances(content: GameContent, state: GameState, side: Side): Map<HexId, number> {
+/** CP from every hex to the nearest usable facility of the side, moving as a medium truck; `fresh` skips the kept searches. */
+export function facilityDistances(content: GameContent, state: GameState, side: Side, fresh = false): Map<HexId, number> {
   const out = new Map<HexId, number>();
   const enemies = enemyCombatHexes(content, state, side);
   let kept = facilitySearches.get(content);
@@ -193,7 +193,7 @@ function facilityDistances(content: GameContent, state: GameState, side: Side): 
   const around = `${[...enemies].sort().join(",")}|${JSON.stringify(state.weather ?? null)}|${JSON.stringify(state.works ?? null)}`;
   for (const f of usableFacilities(content, state, side)) {
     const key = `${f.hex}|${around}`;
-    let cost = kept.get(key);
+    let cost = fresh ? undefined : kept.get(key);
     if (!cost) {
       cost = search(content, f.hex, { cls: "vehicle", budget: 1e9, blocked: (h) => enemies.has(h), stopsIn: () => false, ground: state }).cost;
       if (kept.size >= MAX_FACILITY_SEARCHES) kept.clear();

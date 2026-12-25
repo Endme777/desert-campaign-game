@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { BrokenDown, GameContent, GameEvent, GameState } from "../src/index.js";
 import { apply, createGame } from "../src/index.js";
+import { facilityDistances } from "../src/repair.js";
 import { infantry, tanks, testContent } from "./fixture.js";
 
 function ok(r: ReturnType<typeof apply>): { state: GameState; events: readonly GameEvent[] } {
@@ -169,5 +170,37 @@ describe("wrecks and repair", () => {
     state = ok(apply(content, state, { type: "Answer", side: "axis", answer: { ask: "repair", orders: [{ repair: 0, tow: 3, to: "C0507" }] } })).state;
     expect(state.brokenDown.map((w) => [w.hex, w.toe, w.towed]).sort()).toEqual([["C0507", 3, true], ["C0508", 1, false]]);
     expect(state.brokenDown.some((w) => w.idle)).toBe(false);
+  });
+});
+
+describe("the searches kept for dragging wrecks", () => {
+  it("are searched again when the facility, the enemy in the way, the weather or the works change", () => {
+    const plain = testContent([infantry("a1", "axis", "C0101"), infantry("c1", "commonwealth", "C1010")], {
+      repairFacilities: [{ hex: "C0501", kind: "major" }],
+      control: { C0501: "axis", C0901: "axis" },
+    });
+    // A road out of the facility, so that the works and the weather matter.
+    const road = Array.from({ length: 7 }, (_, i) => [`C050${i + 1}`, `C050${i + 2}`] as [string, string]);
+    const content: GameContent = { ...plain, map: { ...plain.map, roads: road } };
+    const base = withWrecks(content, []);
+    const same = (s: GameState) => {
+      const kept = facilityDistances(content, s, "axis");
+      expect([...kept].sort()).toEqual([...facilityDistances(content, s, "axis", true)].sort());
+      return kept;
+    };
+    const first = same(base);
+    // Each change below alters the distances, and the kept searches must follow.
+    const moved: GameState = { ...base, workshops: { list: [{ hex: "C0901", kind: "major", side: "axis" }] } };
+    expect(same(moved).get("C0901")).toBe(0);
+    const blocked: GameState = { ...base, units: { ...base.units, c1: { ...base.units["c1"]!, hex: "C0502" } } };
+    expect(same(blocked).has("C0502")).toBe(false);
+    const cut: GameState = { ...base, works: { roadsCut: ["C0503"] } };
+    const broken = same(cut);
+    const differ = (a: Map<string, number>, b: Map<string, number>) => [...a].some(([h, c]) => b.get(h) !== c);
+    expect(differ(broken, first)).toBe(true);
+    const rain: GameState = { ...base, weather: { kind: "rainstorm", season: "winter", sections: ["C"] } as GameState["weather"] };
+    expect(differ(same(rain), first)).toBe(true);
+    // And back again, from what was kept.
+    expect([...same(base)].sort()).toEqual([...first].sort());
   });
 });
