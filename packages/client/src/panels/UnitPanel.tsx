@@ -17,6 +17,7 @@ import { reportOf,
   mapIndex,
   repairFacilities,
   weatherAt,
+  knownDry,
   wellAt,
   antiTankTargets,
   HQ_POINTS,
@@ -226,7 +227,7 @@ export function UnitPanel(props: {
               ))}
             {state.logistics && infoHex && wellAt(content, infoHex) && (
               <p className="hint">
-                <Term id="water">Well</Term>: {wellAt(content, infoHex) === "unlimited" ? "water without limit" : state.logistics.depleted.includes(infoHex) ? "dry until the next rain" : "draw by die roll"}
+                <Term id="water">Well</Term>: {wellAt(content, infoHex) === "unlimited" ? "water without limit" : knownDry(state, human, infoHex) ? "dry until the next rain" : "draw by die roll"}
                 {(state.logistics.poisoned ?? []).some((x) => x.hex === infoHex && (x.side === human || x.revealed)) ? " (poisoned)" : ""}
               </p>
             )}

@@ -391,6 +391,8 @@ export interface LogisticsState {
   readonly landed?: readonly ({ readonly side: Side; readonly hex: HexId } & Supplies)[];
   /** Wells drawn dry, until the next rainstorm on their map section (52.15). */
   readonly depleted: readonly HexId[];
+  /** Who drew each of those wells dry, and whether the enemy has found out by trying it (52.14). */
+  readonly depletedBy?: readonly { readonly hex: HexId; readonly side: Side; readonly revealed: boolean }[];
   /** Water pipelines (52.2). */
   readonly pipelines?: readonly { readonly side: Side; readonly hex: HexId }[];
   /** Poisoned wells (52.16): who poisoned them, and whether the enemy has found out. */

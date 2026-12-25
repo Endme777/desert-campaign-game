@@ -7,18 +7,26 @@
 import type { Command, GameContent, GameState, HexId, Side, SupplyKind, TravelOrder, Unit } from "@desert/engine";
 import {
   airliftError,
+  ammoAvailable,
   availableAt,
   coasterError,
   coasterPorts,
   coastersOf,
+  diversionClosed,
+  divertError,
+  divertible,
+  fuelAvailable,
+  fuelPerBlock,
   hexDistance,
   isCombatUnit,
   KINDS,
   portsOf,
+  productionCities,
   railDestinations,
   railOwner,
   rollingStockError,
   travelError,
+  unitCpa,
   voyage,
 } from "@desert/engine";
 import { withdrawalGoals } from "./organizer.js";
@@ -39,6 +47,65 @@ function nearest(hex: HexId, hexes: readonly HexId[]): number {
   let n = Infinity;
   for (const h of hexes) n = Math.min(n, hexDistance(hex, h));
   return n;
+}
+
+/**
+ * Reinforcements that may land at the second port, nearer the front, instead of at the end of the long road (20.15):
+ * every one the rules allow is sent there, soonest first. What cannot land there when the day comes lands as planned.
+ */
+export function planDivert(content: GameContent, state: GameState, side: Side): Command | null {
+  // While the port is closed it is not worth naming anyone: they would land as planned anyway.
+  if (!content.scenario.diversion || content.scenario.diversion.side !== side || diversionClosed(content, state) !== null) return null;
+  for (const r of divertible(content, state, side))
+    if (!state.divert?.includes(r.unit.id) && divertError(content, state, side, r.unit.id, true) === null) return { type: "Divert", side, unitId: r.unit.id, on: true };
+  return null;
+}
+
+/**
+ * Where the Game-Turn's new troops and trucks land, when the side may say (20.76, 20.78): in the city of its own
+ * nearest the enemy, the trucks' quarter too if that is the second city.
+ */
+export function productionCity(content: GameContent, state: GameState, side: Side): { city?: string; trucksToSecond?: boolean } {
+  const cities = productionCities(content, side).filter((c) => (state.control[c.hexes[0]!] ?? side) === side);
+  const enemies = Object.values(state.units).filter((u) => u.side !== side && u.hex && isCombatUnit(content, u)).map((u) => u.hex);
+  if (cities.length < 2 || enemies.length === 0) return {};
+  const front = (h: HexId) => Math.min(...enemies.map((e) => hexDistance(h, e)));
+  const best = [...cities].sort((a, b) => front(a.hexes[0]!) - front(b.hexes[0]!) || a.name.localeCompare(b.name))[0]!;
+  const second = productionCities(content, side)[1];
+  return { city: best.name, ...(second && best.name === second.name ? { trucksToSecond: true } : {}) };
+}
+
+/** A supply unit sent to stranded troops stays with them while any of its side's fighting units is this near. */
+const SUPPLY_STAYS = 3;
+
+/**
+ * Land Game supply units (32.33): the game moves those without orders to troops short of ammunition, but never closer
+ * to the enemy than a few hexes, so a unit that has burnt its fuel at the front stays where it is. Such a unit, or one
+ * with no ammunition in reach, gets the nearest supply unit that has what it lacks sent into its hex. A supply unit
+ * that has arrived is left to the game again once no fighting unit of its side is near it.
+ */
+export function planSupplyOrders(content: GameContent, state: GameState, side: Side): Command | null {
+  if (state.logistics || state.pending.kind !== "movement" || state.pending.side !== side) return null;
+  const own = Object.values(state.units).filter((u) => u.side === side && isCombatUnit(content, u) && !u.garrison && !u.raider && unitCpa(content, u) > 0);
+  const supplies = Object.values(state.supply).filter((s) => s.side === side && !s.dummy && !s.depot);
+  for (const s of supplies.sort((a, b) => a.id.localeCompare(b.id)))
+    if (s.order && "to" in s.order && s.order.to === null && !own.some((u) => hexDistance(u.hex, s.hex) <= SUPPLY_STAYS)) return { type: "OrderSupply", side, supplyId: s.id };
+  const foes = enemyHexes(content, state, side);
+  const sent = new Set(supplies.filter((s) => s.order && "to" in s.order && s.order.to !== null).map((s) => s.order && "to" in s.order ? s.order.to : null));
+  const sources = new Set(content.scenario.supplySources[side]);
+  const stranded = own
+    .map((u) => ({ u, fuel: fuelPerBlock(content, u) > 0 && fuelAvailable(content, state, u) < fuelPerBlock(content, u), ammo: ammoAvailable(content, state, u) <= 0 }))
+    .filter((x) => (x.fuel || x.ammo) && !sent.has(x.u.hex))
+    .sort((a, b) => nearest(a.u.hex, foes) - nearest(b.u.hex, foes) || a.u.id.localeCompare(b.u.id));
+  for (const { u, fuel, ammo } of stranded) {
+    const pick = supplies
+      .filter((s) => !s.order && !s.moved && !s.flown && s.hex !== u.hex && (!fuel || s.fuel >= fuelPerBlock(content, u)) && (!ammo || s.ammo > 0))
+      // The last supply unit at a supply source stays there.
+      .filter((s) => !sources.has(s.hex) || supplies.filter((o) => o.hex === s.hex).length > 1)
+      .sort((a, b) => hexDistance(a.hex, u.hex) - hexDistance(b.hex, u.hex) || a.id.localeCompare(b.id))[0];
+    if (pick) return { type: "OrderSupply", side, supplyId: pick.id, order: { to: u.hex } };
+  }
+  return null;
 }
 
 /** Rolling stock for the Axis on captured track, where it has the stores and fuel for it (54.43). */

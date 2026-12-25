@@ -10,6 +10,7 @@ import type { GameContent, Side } from "./content.js";
 import type { HexId } from "./hex.js";
 import type { GameState, IntelReport, SupplyUnit, Unit } from "./state.js";
 import { hiddenRaider } from "./raiders.js";
+import { knownDry } from "./logistics.js";
 import { zocReach } from "./movement.js";
 import { initialMembers } from "./organization.js";
 import { armorOf, bareHeadquarters } from "./units.js";
@@ -141,6 +142,9 @@ export function viewFor(state: GameState, side: Side, content?: GameContent): Si
     // A poisoned well is the poisoner's secret until the enemy finds out (52.16).
     ...(state.logistics.coasters && side !== "axis" ? { coasters: undefined, rearFirst: undefined } : {}),
     ...(state.logistics.poisoned ? { poisoned: state.logistics.poisoned.filter((x) => x.side === side || x.revealed) } : {}),
+    // So is a well drawn dry, until the enemy tries it (52.14).
+    depleted: state.logistics.depleted.filter((h) => knownDry(state, side, h)),
+    ...(state.logistics.depletedBy ? { depletedBy: state.logistics.depletedBy.filter((x) => x.side === side || x.revealed) } : {}),
   };
   // Enemy squadron bases are seen; what planes and pilots they hold, and the missions they were given, are not (34.72).
   const air = state.air && {

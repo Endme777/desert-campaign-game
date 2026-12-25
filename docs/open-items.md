@@ -22,10 +22,10 @@
 - Air war: bombing ports, mines, flak, strafing, parachute drops, new ground units, when to turn back; bombing roads and railways on purpose.
 - Captured planes: the captor may also wreck them instead of flying them (35.27); there is no order for that yet, so they are always flown.
 - Air Game with simple supply: bombing supply units, flying supply forward, where to keep depots.
-- Escorts, diverting convoys, choosing where arrivals land, recovering abandoned vehicles, blowing up supplies when falling back, setting up its own forces.
+- Escorts (commandos riding with the long-range raiders, 27.88), recovering abandoned vehicles, blowing up supplies when falling back, setting up its own forces, diverting convoys.
 
 ## Game
-- Dry and poisoned wells are shown to both sides, and the computer plans with them: a side should learn that a well is dry only by trying it and paying its CP, after which both sides know (52.14); a well's poisoning can be kept secret the same way (52.16). Hide them in the side's view until then, and have the computer plan only with what its side knows.
+- A unit whose vehicles have no water cannot leave a well that the enemy secretly drew dry or poisoned: the order is refused, which gives the secret away without the unit paying to try the well (52.14, 52.16).
 - More scenarios: the summer of 1942.
 - The whole war: ships cannot leave the fleet again; the frontier works of 1941 and the lines at El Alamein are not there unless the players build them.
 - A tutorial, and play for two people.
