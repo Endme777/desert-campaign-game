@@ -54,6 +54,12 @@ describe("organization", () => {
     expect(s.units["mix.1"]!.elements.map((e) => e.type)).toEqual(["rifles", "field-gun"]);
   });
 
+  it("does not call a tank battalion of several types after the first of them", () => {
+    const armour: UnitSetup = { ...brigade, id: "arm", elements: [{ type: "hq", toe: 1 }, { type: "medium-tank", toe: 3 }, { type: "at-gun", toe: 2, joined: true }, { type: "medium-tank", toe: 3 }, { type: "at-gun", toe: 2, joined: true }, { type: "medium-tank", toe: 4 }] };
+    const { state } = setup([armour]);
+    expect(state.units["arm"]!.members.map((m) => m.name.replace(/^.*: /, ""))).toEqual(["tank battalion 1", "tank battalion 2", "Medium tank"]);
+  });
+
   it("puts guns added to a battalion inside it, and those of a headquarters with the headquarters (63.31, 63.48)", () => {
     const gun = { type: "field-gun", toe: 1, addOn: true };
     const armed: UnitSetup = { ...brigade, id: "arm", elements: [{ type: "hq", toe: 1 }, gun, { type: "rifles", toe: 6 }, gun, { type: "rifles", toe: 6 }, gun] };

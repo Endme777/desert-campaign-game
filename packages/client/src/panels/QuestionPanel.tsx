@@ -26,7 +26,10 @@ export function elementName(content: GameContent, u: Unit | undefined, at: numbe
   const e = u?.elements[at];
   if (!u || !e) return "?";
   const own = e.group ? u.members.find((m) => m.id === e.group)?.name : undefined;
-  return `${own ? `${u.short}, ${own}` : u.name}: ${elementType(content, e).name}`;
+  const type = elementType(content, e).name;
+  // Most battalions inside a formation are called after what they have: once is enough.
+  if (own?.replace(/ \d+$/, "").endsWith(`: ${type}`)) return own;
+  return `${own ?? u.name}: ${type}`;
 }
 
 const CAUSES: Readonly<Record<Extract<Question, { ask: "losses" }>["cause"], { text: string; term: string }>> = {

@@ -59,6 +59,8 @@ export function initialMembers(content: GameContent, u: UnitSetup): { elements: 
   const extra = (e: { readonly addOn?: boolean }) => (e.addOn ? { addOn: true as const } : {});
   const parts = small ? [] : entries.filter((x) => (x.kind !== "hq" || x.e.unit) && !x.e.joined && !x.e.addOn);
   if (parts.length < 2 && !parts.some((x) => x.e.unit)) return { elements: u.elements.map((e) => ({ type: e.type, toe: e.toe, max: e.max ?? e.toe, ...extra(e) })), members: [] };
+  // A tank battalion of several types is not called after the first of them.
+  const mixed = new Set(parts.filter((p) => p.kind === "tank" && entries[p.i + 1]?.e.joined && entries[p.i + 1]!.e.type !== p.e.type).map((p) => p.i));
   const members: Member[] = [];
   const count = new Map<string, number>();
   const elements = entries.map(({ e, i, kind }) => {
@@ -68,10 +70,11 @@ export function initialMembers(content: GameContent, u: UnitSetup): { elements: 
     if ((e.joined || e.addOn) && last) return { type: e.type, toe: e.toe, max: e.max ?? e.toe, group: last.id, ...extra(e) };
     const id = e.unit?.id ?? `${u.id}.${i}`;
     const t = content.elementTypes[e.type]!;
-    const n = (count.get(e.type) ?? 0) + 1;
-    count.set(e.type, n);
-    const sameType = parts.filter((p) => p.e.type === e.type).length;
-    const label = sameType > 1 ? `${t.name} ${n}` : t.name;
+    const what = mixed.has(i) ? "tank battalion" : e.type;
+    const n = (count.get(what) ?? 0) + 1;
+    count.set(what, n);
+    const alike = mixed.has(i) ? mixed.size : parts.filter((p) => p.e.type === e.type && !mixed.has(p.i)).length;
+    const label = `${mixed.has(i) ? what : t.name}${alike > 1 ? ` ${n}` : ""}`;
     members.push({
       id,
       name: e.unit?.name ?? `${u.name}: ${label}`,

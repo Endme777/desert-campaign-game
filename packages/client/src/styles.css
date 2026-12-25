@@ -157,7 +157,7 @@ button.link { background: none; border: none; padding: 0; margin: 0; color: #cfe
 .enemy { color: #e3a874; }
 /* Not a flex box: the text after the box holds hover terms, which must flow on as one sentence. */
 .check { display: block; position: relative; padding-left: 1.4rem; font-size: 0.85rem; line-height: 1.4; margin: 0.3rem 0; }
-.check input { position: absolute; left: 0; top: 0.2em; margin: 0; }
+.check input:is([type="checkbox"], [type="radio"]) { position: absolute; left: 0; top: 0.2em; margin: 0; }
 .choice { border-top: 1px solid #36444f; margin-top: 0.4rem; padding-top: 0.4rem; font-size: 0.85rem; }
 .setup-group { border-top: 1px solid #36444f; padding: 0.35rem 0; font-size: 0.85rem; }
 .setup-group summary { cursor: pointer; }

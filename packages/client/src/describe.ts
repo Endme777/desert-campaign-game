@@ -564,6 +564,7 @@ export function describe(e: GameEvent, state: GameState, content: GameContent, h
       if (e.undefended) return `${e.probe ? "Probe" : "Close assault"} by the ${SIDE_NAMES[e.attacker]} on ${at(e.target)}: every defender was pinned, so the hex was given up without a fight.`;
       return `${e.probe ? "Probe" : "Close assault"} by the ${SIDE_NAMES[e.attacker]} on ${at(e.target)}: differential ${e.differential >= 0 ? "+" : ""}${e.differential}; attacker lost ${e.attackerLossPct}%, defender ${e.defenderLossPct}%${e.retreat ? `, defender retreats ${e.retreat}` : ""}${e.surrendered.length ? `, ${e.surrendered.length} unit(s) surrendered` : ""}.`;
     case "Retreated":
+      if (e.to === e.from) return `${name(e.unitId)} had no hex to retreat to and stays in ${at(e.from)}${e.extraLossPct ? ` (extra loss ${e.extraLossPct}%)` : ""}.`;
       return `${name(e.unitId)} retreated from ${at(e.from)} to ${at(e.to)}${e.extraLossPct ? ` (extra loss ${e.extraLossPct}%)` : ""}.`;
     case "ZocFallback":
       return e.from === e.to
