@@ -1,6 +1,6 @@
 import type { DiceThrow, GameContent, GameEvent, GameState, Side } from "@desert/engine";
 import type { LogEntry } from "../session";
-import { describe, hexName, isPrivateToEnemy, MISSION_NAMES, SIDE_NAMES } from "../describe";
+import { describe, hexName, isConvoyId, isPrivateToEnemy, MISSION_NAMES, SIDE_NAMES } from "../describe";
 import { DiceMark } from "./DiceMark";
 import { reportIdOf } from "../combatReport";
 import { TermText } from "./Term";
@@ -78,7 +78,7 @@ export function logLines(log: readonly LogEntry[], state: GameState, content: Ga
   /** The throws, named after the unit where a line speaks of several. */
   const named = (e: GameEvent): readonly DiceThrow[] => {
     const id = e.type === "WellDrawn" || e.type === "BreakdownCheck" ? e.unitId : null;
-    const what = id !== null ? (state.units[id]?.name ?? id) : e.type === "ConvoyBrokeDown" ? hexName(content, e.hex) : null;
+    const what = id !== null ? (state.units[id]?.name ?? (isConvoyId(id) ? "a truck convoy" : id)) : e.type === "ConvoyBrokeDown" ? hexName(content, e.hex) : null;
     return what === null ? (e.dice ?? []) : (e.dice ?? []).map((t) => ({ ...t, what }));
   };
   for (const { n, event: e } of [...log].reverse()) {

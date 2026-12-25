@@ -26,7 +26,7 @@ import { combatToe, isCombatUnit } from "./units.js";
 import { enemyCombatHexes, forbiddenFor, friendlyCombatHexes, pathTo, search, zocMap } from "./movement.js";
 import type { Reach } from "./movement.js";
 import type { Convoy, GameState } from "./state.js";
-import { availableAt, fuelFor, KINDS, loadFraction, NO_SUPPLIES, putInDump, realDumpAt, room, takeAt, takeAtDumps, totalTrucks, truckCapacity, TRUCK_TYPES } from "./logistics.js";
+import { availableAt, convoyDrawWell, fuelFor, KINDS, loadFraction, NO_SUPPLIES, putInDump, realDumpAt, room, takeAt, takeAtDumps, totalTrucks, truckCapacity, TRUCK_TYPES } from "./logistics.js";
 import { trucksInMines, truckMineCost } from "./construction.js";
 import { ambush, ambusher } from "./raiders.js";
 import { addWreck, truckWreckType } from "./repair.js";
@@ -39,6 +39,8 @@ export interface ConvoyOrder {
   readonly trucks?: Trucks;
   /** Load at a dump in the convoy's hex before it moves. */
   readonly load?: Partial<Supplies>;
+  /** Fill up with water at the town well or bir in the convoy's hex before it moves: 1 CP and a roll (52.13). */
+  readonly drawWell?: boolean;
   readonly to?: HexId;
   /** Unload where it stops, into a dump: these amounts, or everything. */
   readonly unload?: Partial<Supplies> | "all";
@@ -145,6 +147,7 @@ export function moveConvoys(d: Draft, side: Side, orders: readonly ConvoyOrder[]
       }
       if (loaded) c.cpSpent += r.loadCp;
     }
+    if (o.drawWell && c.cpSpent + r.water.drawCp <= cpa) convoyDrawWell(d, c);
     if (o.to && o.to !== c.hex) driveConvoy(d, c, o.to, o.unload !== undefined);
     if (o.unload !== undefined && c.cpSpent + r.loadCp <= cpa) {
       const want = o.unload === "all" ? c.cargo : amounts(o.unload);

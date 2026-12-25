@@ -39,7 +39,7 @@ import { hexDistance, parseHexId } from "./hex.js";
 import { mapIndex } from "./map-index.js";
 import { railheadOf, railNetwork } from "./works.js";
 import type { Coaster, GameState, NavalPlan } from "./state.js";
-import { KINDS, NO_SUPPLIES, availableAt, putInDump, takeAt } from "./logistics.js";
+import { KINDS, NO_SUPPLIES, availableAt, dumpLimit, putInDump, takeAt } from "./logistics.js";
 import { strikeConvoy } from "./air.js";
 import { portStates } from "./airsupply.js";
 import type { ConvoyMakeUp } from "./depots.js";
@@ -338,22 +338,40 @@ export function rearDeliveries(d: Draft, side: Side) {
     delivered = { ...NO_SUPPLIES } as Mut<Supplies>;
   }
 
-  /** Take up to `tons` from a station's stock: the kind asked for first, the rest in proportion to what it holds. */
+  /**
+   * Take up to `tons` from a station's stock, and nothing the dump at the end of the road has no room for: the kind
+   * asked for first, the rest shared out by how empty the dump is of each kind, so that what the troops use up comes
+   * instead of what lies about. The wells of the rear never run dry (52.11), so water needs no stock there, but it takes
+   * up room on the lorries like the rest (52.45).
+   */
   function carry(stock: Mut<Supplies>, tons: number) {
+    const limit = dumpLimit(content, rear!.hex);
+    const there = logi!.dumps.find((x) => x.hex === rear!.hex && x.side === side && !x.dummy);
+    const inStock = (k: SupplyKind) => (k === "water" ? Infinity : stock[k]);
+    const wanted = (k: SupplyKind) => Math.max(0, Math.min(inStock(k), limit ? limit[k] - (there?.[k] ?? 0) - delivered[k] : Infinity));
     const first = logi!.rearFirst;
     if (first) {
-      const n = Math.min(stock[first], Math.floor(tons / r.tons[first]));
-      stock[first] = r2(stock[first] - n);
+      const n = Math.min(wanted(first), Math.floor(tons / r.tons[first]));
+      if (first !== "water") stock[first] = r2(stock[first] - n);
       delivered[first] += n;
       tons -= n * r.tons[first];
     }
-    const have = tonsOf(content, stock);
-    if (have <= 0 || tons <= 0) return;
-    const f = Math.min(1, tons / have);
-    const part = scale(stock, f);
-    for (const k of KINDS) {
-      stock[k] = r2(stock[k] - part[k]);
-      delivered[k] += part[k];
+    const share = (k: SupplyKind) => (limit ? wanted(k) / limit[k] : stock[k] * r.tons[k]);
+    // What one kind cannot fill goes to the others.
+    let kinds = KINDS.filter((k) => share(k) > 0);
+    const shares = Object.fromEntries(kinds.map((k) => [k, share(k)])) as Record<SupplyKind, number>;
+    while (kinds.length > 0 && tons > 0.01) {
+      const all = kinds.reduce((n, k) => n + shares[k], 0);
+      const full = kinds.filter((k) => wanted(k) * r.tons[k] <= (tons * shares[k]) / all);
+      const now = full.length > 0 ? full : kinds;
+      const each = tons / all;
+      for (const k of now) {
+        const n = Math.min(wanted(k), (each * shares[k]) / r.tons[k]);
+        if (k !== "water") stock[k] = r2(stock[k] - n);
+        delivered[k] = r2(delivered[k] + n);
+        tons -= n * r.tons[k];
+      }
+      kinds = full.length > 0 ? kinds.filter((k) => !full.includes(k)) : [];
     }
   }
 }

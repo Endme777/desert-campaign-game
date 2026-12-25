@@ -71,6 +71,8 @@ import {
   ammoCapacity,
   zocMap,
   neighbourIds,
+  freeWater,
+  limitedWell,
 } from "@desert/engine";
 
 /** How the computer plays. Adjustable by the player before a game. */
@@ -117,6 +119,8 @@ const REACTION_DISTANCE = 3;
 
 /** Cohesion below which the computer weighs overspending CP heavily; units rest at -10, so this keeps them going. */
 const COHESION_FLOOR = -5;
+/** What a stop where the vehicles would have no water for their next move weighs against a hex. */
+const DRY_STOP = 2;
 
 /** Logistics Game: hexes a unit may stray from a real dump before it starts to weigh getting back. */
 const LOGISTICS_LEASH = 6;
@@ -706,6 +710,16 @@ function planMoves(content: GameContent, state: GameState, side: Side, prof: Pro
     return most > 0 ? holding("stores", most) : storesHexes;
   };
   const waterHexes = holding("water", 20);
+  // Wells our troops may drink from: the unlimited ones and the town wells and birs not known to be dry (52.1).
+  const wellHexes = state.logistics
+    ? Object.keys(content.map.hexes).filter((h) => (freeWater(content, side, h, state) || (limitedWell(content, h) && !state.logistics!.depleted.includes(h))) && !enemyHexes.includes(h))
+    : [];
+  const wellSet = new Set(wellHexes);
+  const hot = state.weather?.kind === "hot" ? content.rules.logistics?.water.hotFactor ?? 1 : 1;
+  /** Water the unit's vehicles need the next time they move (52.42, 52.51). */
+  const vehicleWater = (u: Unit) => (vehicleToe(content, u) + totalTrucks(u.trucks)) * (content.rules.logistics?.water.vehicleToe ?? 0) * hot;
+  /** Water at hand in a hex for the unit: its own trucks', a dump's, or a well's. */
+  const waterAt = (u: Unit, h: HexId) => wellSet.has(h) || (u.log?.cargo.water ?? 0) + availableAt(content, state, side, h, "water") >= vehicleWater(u);
   const ammoHexes = holding("ammo", 2);
   const bases = content.scenario.supplyBases[side];
   // Enemy strength around each hex, for safety.
@@ -1023,6 +1037,8 @@ function planMoves(content: GameContent, state: GameState, side: Side, prof: Pro
       if (empty && h !== u.hex && dryAt(content, state, side, h, enemyHexes)) continue;
       let score = 0;
       if (goal) score -= (task ? Math.max(prof.objectiveWeight, 3) : prof.objectiveWeight) * hexDistance(h, goal);
+      // Vehicles that would stand without water could not move on from there (52.51).
+      if (state.logistics && h !== u.hex && vehicleWater(u) > 0 && !waterAt(u, h)) score -= DRY_STOP;
       const ed = nearest(h, enemyHexes);
       const danger = threat(h);
       if (advance) {

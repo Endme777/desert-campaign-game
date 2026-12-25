@@ -26,8 +26,8 @@ import { ask } from "./questions.js";
 import type { GameState, SupplyUnit, Unit } from "./state.js";
 import { bombLane, openLanes } from "./shipping.js";
 import { simpleAir } from "./airsupply.js";
-import { afterUse, ammoAvailable, driveArea, isRegular, newSupply, supplyRoom } from "./supply.js";
-import { elementType, footToe, isCombatUnit, isImmobile, stackPoints, unitCpa } from "./units.js";
+import { afterUse, ammoAvailable, driveArea, fuelAvailable, isRegular, newSupply, supplyRoom } from "./supply.js";
+import { elementType, footToe, fuelPerBlock, isCombatUnit, isImmobile, stackPoints, unitCpa } from "./units.js";
 
 /** Classes of replacement points, as reported of a convoy (47.63). */
 export type ReplacementClass = "tanks" | "infantry" | "guns" | "cars";
@@ -382,6 +382,14 @@ const stationOf = (content: GameContent, lane: LaneSetup) => content.scenario.lo
 const lanesFor = (d: Draft, turn: number): LaneSetup[] =>
   openLanes(d.content, turn, d.s as GameState).filter((l) => (portOnMap(d.content, l) ? !enemyCombatHexes(d.content, d.s as GameState, "axis").has(l.port) : !!stationOf(d.content, l)));
 
+/** Do vehicles of the Axis stand where the road from the rear enters the map, with no fuel in reach? */
+function strandedAtRear(d: Draft): boolean {
+  const { content } = d;
+  const state = d.s as GameState;
+  const edge = content.scenario.logistics?.rear?.hex;
+  return Object.values(state.units).some((u) => u.side === "axis" && u.hex === edge && isCombatUnit(content, u) && fuelPerBlock(content, u) > 0 && fuelAvailable(content, state, u) < fuelPerBlock(content, u));
+}
+
 /** The Axis assigns what sails in a coming Game-Turn to its lanes (32.61, 32.62, 56.15). */
 function assignLanes(d: Draft, turn: number) {
   const { content } = d;
@@ -404,7 +412,12 @@ function assignLanes(d: Draft, turn: number) {
   let p = points;
   let k = depots;
   const load = new Map<number, { lane: number; units: number; points: number; depots?: number }>();
+  // Troops who came in by road and stand at the edge without fuel would wait there for ever while the ports nearer the front take everything.
+  const byRoad = order.find((l) => !portOnMap(content, l));
+  const kept = byRoad && strandedAtRear(d) ? Math.min(units, max.units, Math.max(1, Math.floor(units / 3))) : 0;
+  u -= kept;
   for (const l of order) {
+    if (l === byRoad) u += kept;
     const x = { lane: l.id, units: Math.min(u, max.units), points: Math.min(p, max.points), ...(depots > 0 ? { depots: Math.min(k, mostDepots) } : {}) };
     k -= x.depots ?? 0;
     u -= x.units;
