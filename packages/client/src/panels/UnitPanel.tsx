@@ -334,6 +334,13 @@ export function UnitPanel(props: {
                   {w.side !== w.origin ? ` (captured by the ${SIDE_NAMES[w.side]})` : w.side !== human ? " (enemy)" : ""}
                 </p>
               ))}
+            {(state.logistics?.landed ?? [])
+              .filter((x) => x.hex === infoHex && x.side === human)
+              .map((x, i) => (
+                <p key={`landed|${i}`} className="hint">
+                  <Term id="airTransport">Flown in</Term>, to be handed out next Stage: {x.ammo} ammunition, {x.fuel} fuel, {x.stores} stores, {x.water} water
+                </p>
+              ))}
             {state.replacements
               .filter((r) => r.hex === infoHex)
               .map((r) => (

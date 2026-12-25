@@ -40,7 +40,7 @@ export function needsOf(content: GameContent, state: GameState, human: Side): Ne
 
   const short = (kind: Shortage) => mine.filter((u) => shortages(content, state, u).includes(kind));
   const dry = short("ammo");
-  add("ammoFront", true, "No ammunition in reach, enemy within 3 hexes: surrender if assaulted", dry.filter((u) => near(u.hex, 3)).map(at));
+  add("ammoFront", true, "No ammunition in reach, enemy within 3 hexes: surrender if attacked or caught next to the enemy", dry.filter((u) => near(u.hex, 3)).map(at));
 
   add("headquarters", true, "Headquarters alone next to the enemy: it will be captured", Object.values(state.units).filter((u) => u.side === human && isMapHex(u.hex) && headquartersInDanger(content, state, u)).map(at));
 

@@ -13,6 +13,9 @@ import {
   giveUpError,
   assignError,
   attachError,
+  refitError,
+  refitLeft,
+  refitsFor,
   upgradeTargets,
   battleGroupError,
   blowCp,
@@ -185,6 +188,20 @@ export function unitOrders(content: GameContent, state: GameState, human: Side, 
       const who = t.memberId ? (unit.members.find((m) => m.id === t.memberId)?.name ?? t.memberId) : unit.name;
       add({ id: `upgrade:${r.id}:${t.memberId ?? ""}`, group: "replacements", term: "replacements", label: `Upgrade ${who} with up to ${Math.min(t.room, r.toe)} ${content.elementTypes[r.type]?.name ?? r.type} points from ${r.hex}`, command: { type: "SendUpgrade", side, replacementsId: r.id, unitId, ...(t.memberId ? { memberId: t.memberId } : {}) }, blocked: closed });
     }
+  }
+
+  // Refits with self-propelled guns
+  for (const { rule, regimentId, name } of refitsFor(content, state, unit)) {
+    const going = state.refits?.find((x) => x.regimentId === regimentId);
+    const guns = content.elementTypes[rule.to]?.name ?? rule.to;
+    add({
+      id: `refit:${rule.id}:${regimentId}`,
+      group: "replacements",
+      term: "refit",
+      label: going ? `${name} is being refitted: ${refitLeft(content, state, going)} Operations Stage(s) to go` : `Refit ${name} with ${guns} points`,
+      command: { type: "StartRefit", side, ruleId: rule.id, regimentId },
+      blocked: refitError(content, state, human, rule.id, regimentId) ?? closed,
+    });
   }
 
   // Captured tanks and guns, and one's own of another model, stand in for lost points of the same kind

@@ -48,6 +48,14 @@ export interface Element {
   readonly forward?: boolean;
 }
 
+/** A regiment waiting for its new guns: how many it gets, and the Stages it has waited. */
+export interface Refit {
+  readonly ruleId: string;
+  readonly regimentId: string;
+  readonly toe: number;
+  readonly done: number;
+}
+
 /** A battalion or company inside a formation's counter, which can be split off as its own counter. */
 export interface Member {
   readonly id: string;
@@ -379,6 +387,8 @@ export interface StrategicMission {
 export interface LogisticsState {
   readonly dumps: readonly Dump[];
   readonly convoys: readonly Convoy[];
+  /** Supplies landed by transport planes, handed out in the next Organization Phase (42.35). */
+  readonly landed?: readonly ({ readonly side: Side; readonly hex: HexId } & Supplies)[];
   /** Wells drawn dry, until the next rainstorm on their map section (52.15). */
   readonly depleted: readonly HexId[];
   /** Water pipelines (52.2). */
@@ -1152,6 +1162,10 @@ export interface GameState {
   readonly logistics?: LogisticsState;
   readonly brokenDown: readonly BrokenDown[];
   readonly replacements: readonly ReplacementPoints[];
+  /** Regiments being refitted with self-propelled guns; absent while there are none. */
+  readonly refits?: readonly Refit[];
+  /** Refits that can be had only once and are used up. */
+  readonly refitted?: readonly string[];
   /** Lost units that replacement points may rebuild; absent while there are none. */
   readonly lost?: readonly LostUnit[];
   readonly works?: Works;

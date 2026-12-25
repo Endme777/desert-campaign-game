@@ -65,6 +65,12 @@ export function ownWeapons(content: GameContent, u: Unit, e: Element): boolean {
   return e.max <= OWN_WEAPONS && ["tank", "gun", "antitank"].includes(elementType(content, e).kind);
 }
 
+/** The few tanks of a headquarters stay out of the fighting while it has troops with it (3.35). */
+export function idleHqTanks(content: GameContent, u: Unit, e: Element): boolean {
+  if (elementType(content, e).kind !== "tank" || !ownWeapons(content, u, e) || !u.elements.some((x) => elementType(content, x).kind === "hq")) return false;
+  return u.elements.some((x) => x.toe > 0 && elementType(content, x).kind !== "hq" && !ownWeapons(content, u, x));
+}
+
 /** A headquarters with no units attached, whatever weapons of its own it has: no stacking points and no zone of control (3.33, 9.12). */
 export function noTroops(content: GameContent, unit: Unit): boolean {
   if (unit.size === "battalion" || unit.size === "company" || unit.raider) return false;

@@ -182,7 +182,9 @@ function deliver(d: Draft, planes: Plane[]) {
     }
     if (!m.cargo) continue;
     const got = { ammo: Math.floor(m.cargo.ammo * share), fuel: Math.floor(m.cargo.fuel * share), stores: Math.floor(m.cargo.stores * share), water: Math.floor(m.cargo.water * share) };
-    putInDump(d, m.side, m.target, got);
+    // Landed supplies have to be handed out first, in the next Organization Phase (42.35).
+    if (m.kind === "transport") (d.s.logistics!.landed ??= []).push({ side: m.side, hex: m.target, ...got });
+    else putInDump(d, m.side, m.target, got);
     d.events.push({ type: "AirLift", side: m.side, target: m.target, supplies: got, share });
   }
 }

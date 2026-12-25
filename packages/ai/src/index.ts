@@ -34,6 +34,7 @@ import {
   chariotRaid,
   shoreGuns,
   cannotAssault,
+  vehiclesTooDry,
   tonsOf,
   combatToe,
   hexDistance,
@@ -1109,7 +1110,7 @@ function planCombat(
   const used = new Set<string>();
   const assaults: { target: HexId; units: string[]; probe?: boolean }[] = [];
   // Units without water may barrage and defend but not assault (52.52).
-  const canAssault = (u: Unit) => strengthInHex(content, state, u).assaultOffense > 0 && !cannotAssault(u);
+  const canAssault = (u: Unit) => strengthInHex(content, state, u).assaultOffense > 0 && !cannotAssault(u) && !vehiclesTooDry(content, state, u);
   const scored = targets
     .map((t) => {
       const attackers = own.filter((u) => hexDistance(u.hex, t) === 1 && canAssault(u));

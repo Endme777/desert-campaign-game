@@ -5,6 +5,8 @@
 - Clear mines only with engineer battalions, or a Commonwealth headquarters with engineers.
 - Allow two works in one hex; the planner still skips any hex with a work.
 - Replacement vehicles on the way need fuel along the route and can break down: plan for that.
+- Troops without ammunition surrender next to the enemy when a combat segment starts, or when guns fire at them. The computer loses many units this way: bring ammunition up in time, or pull such units back before the movement ends.
+- Refit gun regiments with self-propelled guns, and fly transports. It does neither.
 
 ## Computer player in general
 - Offensives send one unit to each weak point and attack one at a time; they should gather on fewer targets.

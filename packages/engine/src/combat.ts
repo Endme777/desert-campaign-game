@@ -33,7 +33,7 @@ import { enemyCombatHexes, fitsStack, forbiddenFor, friendlyCombatHexes, retreat
 import type { AssaultOrder, BarrageOrder, CombatOrders, Element, GameState, Obligation, Question, RetreatChoice, SiteKind, SiteTarget, Unit } from "./state.js";
 import { draw } from "./supply.js";
 import { carriesItsOwn, embark } from "./commandos.js";
-import { ammoFor, availableAt, cannotAssault, defenceFactor, shareAmmo, spendAmmo } from "./logistics.js";
+import { ammoFor, availableAt, cannotAssault, outOfAmmo, shareAmmo, spendAmmo, vehiclesTooDry, waterFactor, waterVehicles } from "./logistics.js";
 import { addWreck } from "./repair.js";
 import { abandonVehicles, strandedAt } from "./marsh.js";
 import { infantryToe, takePrisoners } from "./prisoners.js";
@@ -62,6 +62,7 @@ import {
   elementType,
   isFootElement,
   isCombatUnit,
+  idleHqTanks,
   isMotorized,
   sizeInCombat,
   sizeOf,
@@ -210,6 +211,7 @@ export function assaultError(content: GameContent, u: Unit, state?: GameState): 
   if (unitStrength(content, u).assaultOffense <= 0) return `${u.name} has no close-assault strength`;
   if (state && strengthInHex(content, state, u).assaultOffense <= 0) return `${u.name} can assault only when no other troops are in its hex (15.17)`;
   if (cannotAssault(u)) return `${u.name} has had no water and may not assault`;
+  if (state && vehiclesTooDry(content, state, u)) return `${u.name} has no water for its vehicles and may not assault (52.51)`;
   return null;
 }
 
@@ -351,6 +353,7 @@ function chargeCombat(d: Draft, side: Side, hexes: Iterable<HexId>, cp: number) 
     const due = cp - (u.combatCp ?? 0);
     if (due <= 0) continue;
     u.combatCp = cp;
+    if (u.log) waterVehicles(d, u);
     spendCp(d, u, due);
   }
 }
@@ -622,9 +625,37 @@ function defensiveFireLimits(content: GameContent, state: GameState, orders: Com
   return out;
 }
 
+/** Units with no ammunition on them, in their hex or with friends beside them there (50.12). */
+function dryUnits(content: GameContent, state: GameState): Set<string> {
+  const dry = Object.values(state.units).filter((u) => outOfAmmo(content, state, u));
+  return new Set(dry.filter((u) => !unitsAt(state, u.hex, u.side).some((o) => (o.log?.ammo ?? 0) > 0)).map((u) => u.id));
+}
+
+/** In the Logistics Game, units without any ammunition that find themselves in an enemy zone of control give up (50.12). */
+export function dryUnitsGiveUp(d: Draft) {
+  const { content } = d;
+  const state = d.s as GameState;
+  if (!state.logistics) return;
+  const dry = dryUnits(content, state);
+  if (dry.size === 0) return;
+  const lost: { hex: HexId; units: MUnit[]; captor: HexId; side: Side }[] = [];
+  for (const side of ["axis", "commonwealth"] as const) {
+    const to = otherSide(side);
+    const zoc = zocMap(content, state, to);
+    const hexes = new Set([...dry].map((id) => d.s.units[id]!).filter((u) => u.side === side && zoc.has(u.hex)).map((u) => u.hex));
+    for (const hex of hexes) {
+      const captor = Object.values(state.units).find((o) => o.side === to && !o.raider && hexDistance(o.hex, hex) === 1 && isCombatUnit(content, o) && !dry.has(o.id));
+      if (captor) lost.push({ hex, units: [...dry].map((id) => d.s.units[id]!).filter((u) => u.hex === hex && u.side === side), captor: captor.hex, side: to });
+    }
+  }
+  for (const x of lost) surrender(d, x.units, x.side, "surrendered: no ammunition, with the enemy next to it", x.captor);
+}
+
 function resolveBarrages(d: Draft, orders: CombatOrders) {
   const { content } = d;
   const state = d.s as GameState;
+  // Those with nothing to answer with give up when guns fire at them (50.12); whoever fires its last now does not yet.
+  const dry = state.logistics ? dryUnits(content, state) : new Set<string>();
   const defense = defensiveChoice(d, orders);
   const planned = [
     ...orders.barrages.map((order) => ({ side: orders.side, order })),
@@ -757,6 +788,9 @@ function resolveBarrages(d: Draft, orders: CombatOrders) {
       type: "Barrage", side: r.shot.side, target: r.shot.target, strength: r.strength, roll: r.roll, result: String(r.result), losses, dice: r.dice, aimedAt: r.aimed.cls,
       ...(pinned.length > 0 ? { pinned } : {}), ...(r.trucks > 0 ? { trucks: r.trucks } : {}), ...(r.shot.ship ? { ship: r.shot.ship } : {}),
     });
+    const left = d.s.units[r.aimed.unitId];
+    const by = r.shot.guns.map((g) => d.s.units[g.id]).find((x) => x);
+    if (left && by && r.strength > 0 && dry.has(left.id)) surrender(d, [left], r.shot.side, "surrendered: under fire without ammunition", by.hex);
   }
   for (const h of places) applySiteHit(d, h);
   removeDestroyed(d, "destroyed by barrage");
@@ -1071,6 +1105,7 @@ function assign(content: GameContent, uses: BracketUses, units: readonly Unit[],
       const t = elementType(content, e);
       // Ratings in parentheses count only for a headquarters without troops (3.33, 14.15).
       if (t.kind === "hq" && combatToe(content, u) > 0) return [];
+      if (idleHqTanks(content, u, e)) return [{ u, e, t, role: "held", rating: 0, n: e.toe }];
       const counts = !t.bracketedAssault || use[as];
       const rating = counts ? (as === "offense" ? t.assaultOffense : t.assaultDefense) : 0;
       const willing = antiArmor ? antiArmor.includes(u.id) && mayFireAtArmor(t, turn) : firesAtArmor(t);
@@ -1108,7 +1143,7 @@ function bracketUses(content: GameContent, state: GameState, units: readonly Uni
  * Tanks need as much infantry from the same hex beside them; every one to three points that lack it cost an actual
  * point, up to four, but no more than the tanks bring (15.4).
  */
-function unsupportedPenalty(content: GameContent, parts: readonly Part[], share: number, inRaw: boolean, factor: (u: Unit) => number): number {
+function unsupportedPenalty(content: GameContent, parts: readonly Part[], share: number, inRaw: boolean, factor: (p: Part) => number): number {
   const byHex = new Map<HexId, { tanks: number; infantry: number }>();
   let tankRaw = 0;
   for (const p of parts) {
@@ -1116,7 +1151,7 @@ function unsupportedPenalty(content: GameContent, parts: readonly Part[], share:
     const h = byHex.get(p.u.hex) ?? { tanks: 0, infantry: 0 };
     if (p.t.kind === "tank") {
       h.tanks += p.n * share;
-      tankRaw += p.n * p.rating * share * factor(p.u);
+      tankRaw += p.n * p.rating * share * factor(p);
     }
     if (p.t.kind === "infantry" || p.t.kind === "machinegun") h.infantry += p.n * share;
     byHex.set(p.u.hex, h);
@@ -1153,7 +1188,7 @@ export function assaultGround(content: GameContent, state: GameState, from: read
   };
 }
 
-function assaultDifferential(
+export function assaultDifferential(
   content: GameContent,
   state: GameState,
   attackers: readonly Unit[],
@@ -1172,13 +1207,21 @@ function assaultDifferential(
   // A probe goes with half of everything, unless somebody said with what (15.91).
   const half = probe && !forces.toe && (!forces.roles || forces.byRule === true);
   // Without water, units defend at half strength (52.51, 52.52); without ammunition for all, only a part fights (50.14).
-  const inDefence = (u: Unit) => defenceFactor(u) * armed(u);
-  const attRawFull = att.reduce((n, p) => n + (p.role === "assault" ? p.n * p.rating * armed(p.u) : 0), 0);
+  const water = new Map<string, number>();
+  const watered = (p: Part, attacking: boolean) => {
+    const key = `${p.u.id} ${p.e.type}`;
+    let n = water.get(key);
+    if (n === undefined) water.set(key, (n = waterFactor(content, state, p.u, p.e.type, attacking)));
+    return n;
+  };
+  const inDefence = (p: Part) => watered(p, false) * armed(p.u);
+  const inAttack = (p: Part) => watered(p, true) * armed(p.u);
+  const attRawFull = att.reduce((n, p) => n + (p.role === "assault" ? p.n * p.rating * inAttack(p) : 0), 0);
   const attRaw = half ? Math.floor(attRawFull / 2) : attRawFull;
-  const defRaw = def.reduce((n, p) => n + (p.role === "assault" ? p.n * p.rating * inDefence(p.u) : 0), 0);
+  const defRaw = def.reduce((n, p) => n + (p.role === "assault" ? p.n * p.rating * inDefence(p) : 0), 0);
   // With fewer than ten raw points on both sides the raw points are used as they are (11.33).
   const inRaw = attRaw < rules.rawPerActual && defRaw < rules.rawPerActual;
-  const a = (inRaw ? attRaw : actual(content, attRaw)) - unsupportedPenalty(content, att, half ? 0.5 : 1, inRaw, armed);
+  const a = (inRaw ? attRaw : actual(content, attRaw)) - unsupportedPenalty(content, att, half ? 0.5 : 1, inRaw, inAttack);
   const b = (inRaw ? defRaw : actual(content, defRaw)) - unsupportedPenalty(content, def, 1, inRaw, inDefence);
   let diff = Math.max(0, a) - Math.max(0, b);
   // Two hexes attacked at once defend as one; what helps them most counts for both.
@@ -1604,6 +1647,8 @@ function resolveAssault(d: Draft, order: AssaultOrder, side: Side, elsewhere: (i
   const giveUp = defenders.filter((u) => broken(u) || (u.outOfAmmo && (!!u.log || allOut)));
   const surrendered = giveUp.length > 0 ? surrender(d, giveUp, side, "surrendered when assaulted", attackers[0]!.hex) : [];
   defenders = defenders.filter((u) => !surrendered.includes(u.id));
+  // Vehicles and trucks that spend CP need their water for the Stage (52.42).
+  for (const u of [...attackers, ...defenders]) if (u.log) waterVehicles(d, u);
 
   // With less than half of their points sent in, here or elsewhere, it is a probe whatever it is called (15.25, 15.91).
   const all = attackers.reduce((n, u) => n + combatToe(content, u as Unit), 0);

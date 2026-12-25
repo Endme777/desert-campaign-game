@@ -30,6 +30,11 @@ export const glossary: Readonly<Record<string, GlossaryEntry>> = {
     definition:
       "Anti-tank replacement points sent to a unit as guns of its own. The Axis may give an infantry regiment or brigade HQ (or a battle group) a battery of up to 6 points, the first batch at least 3, once its anti-tank units are at 67% of their strength or more; the HQ then moves at the guns' CPA. From Game-Turn 75 the Commonwealth may give infantry battalions 1 point (2 if motorized), unless an anti-tank regiment of their formation is under strength; the guns move with the infantry and do not count for shells.",
   },
+  refit: {
+    term: "Refit with self-propelled guns",
+    definition:
+      "Some Commonwealth gun regiments may trade their towed guns for self-propelled ones in Cairo, once these have reached Egypt. The regiment has to stay there until it is done; leaving breaks the refit off. The unit says which guns, how many Stages it takes and whether the new guns have to wait there with it.",
+  },
   orgChart: {
     term: "Formation Organization Chart",
     definition:

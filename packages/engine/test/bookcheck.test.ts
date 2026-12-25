@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 import type { BrokenDown, ConvoySetup, GameContent, GameState, ReplacementPoints, UnitSetup } from "../src/index.js";
-import { apply, constructionError, createGame, formRaiderError, minefieldCost } from "../src/index.js";
+import { apply, assaultError, constructionError, createGame, formRaiderError, minefieldCost } from "../src/index.js";
 import { captureLoneConvoys, convoysReact } from "../src/convoys.js";
 import { enterMinefields } from "../src/construction.js";
+import { assaultDifferential, resolveBarragePhase } from "../src/combat.js";
 import { begin } from "../src/draft.js";
 import { distributeStores, storesNeed } from "../src/logistics.js";
 import { reactionCandidates } from "../src/movement.js";
@@ -157,5 +158,49 @@ describe("trucks and replacements in the Logistics Game", () => {
     moveReplacements(d, "axis");
     expect(d.s.replacements[0]!.toe).toBe(2);
     expect(d.s.brokenDown[0]).toMatchObject({ type: "medium-tank", toe: 2, hex: d.s.replacements[0]!.hex });
+  });
+
+  it("takes troops without ammunition that are fired at from a distance (50.12)", () => {
+    const gunner: UnitSetup = { id: "a1", name: "Guns", side: "axis", size: "battalion", hex: "C0505", morale: 0, elements: [{ type: "field-gun", toe: 12 }] };
+    const c = testContent([gunner, infantry("c1", "commonwealth", "C0506", 10)]);
+    const lc = { ...c, scenario: { ...c.scenario, logistics: { dumps: [{ side: "axis" as const, hex: "C0505", ammo: 500, fuel: 500, stores: 500, water: 500 }], convoys: [] } } } as unknown as GameContent;
+    const s = ok(apply(lc, createGame(lc, 4, { logistics: true }).state, { type: "ChooseOrder", side: "axis", goFirst: true }));
+    const shell = (ammo: number) => {
+      const d = begin(lc, { ...s, units: { ...s.units, c1: { ...s.units["c1"]!, log: { ...s.units["c1"]!.log!, ammo } } } });
+      resolveBarragePhase(d, { side: "axis", assaults: [], barrages: [{ target: "C0506", units: ["a1"] }] });
+      return d.s.units["c1"] !== undefined;
+    };
+    expect(shell(0)).toBe(false);
+    expect(shell(20)).toBe(true);
+  });
+
+  it("lets vehicles without water not assault, and defend at half (52.42, 52.51)", () => {
+    const base = testContent([{ ...tanks("a1", "axis", "C0505"), trucks: { light: 0, medium: 0, heavy: 0 } }, tanks("c1", "commonwealth", "C0506")]);
+    const c = { ...base, scenario: { ...base.scenario, logistics: { dumps: [{ side: "axis" as const, hex: "C0505", ammo: 500, fuel: 500, stores: 500, water: 500 }, { side: "commonwealth" as const, hex: "C0506", ammo: 500, fuel: 500, stores: 500, water: 500 }], convoys: [] } } } as unknown as GameContent;
+    const s = ok(apply(c, createGame(c, 4, { logistics: true }).state, { type: "ChooseOrder", side: "axis", goFirst: true }));
+    const dry = (id: string, hex: string): GameState => ({
+      ...s,
+      units: { ...s.units, [id]: { ...s.units[id]!, log: { ...s.units[id]!.log!, vehiclesWatered: false, cargo: { ...s.units[id]!.log!.cargo, water: 0 } } } },
+      logistics: { ...s.logistics!, dumps: s.logistics!.dumps.map((x) => (x.hex === hex ? { ...x, water: 0 } : x)) },
+    });
+    const raw = (x: GameState) => assaultDifferential(c, x, [x.units["a1"]!], [x.units["c1"]!], ["C0506"], false, 0, 0);
+    const [plain, dryAttack, dryDefence] = [raw(s), raw(dry("a1", "C0505")), raw(dry("c1", "C0506"))];
+    expect(dryDefence.defRaw).toBe(plain.defRaw / 2);
+    expect(dryAttack).toMatchObject({ attRaw: 0, defRaw: plain.defRaw });
+    expect(assaultError(c, dry("a1", "C0505").units["a1"]!, dry("a1", "C0505"))).toMatch(/52.51/);
+    expect(assaultError(c, s.units["a1"]!, s)).toBeNull();
+  });
+
+  it("keeps the tanks of a headquarters out of the fighting while it has troops (3.35)", () => {
+    const hq = (more: UnitSetup["elements"]): UnitSetup => ({ id: "a1", name: "Brigade", side: "axis", size: "brigade", hex: "C0505", morale: 0, elements: [{ type: "hq", toe: 1 }, { type: "light-tank", toe: 1, orgCategory: "formationHq" }, ...more] });
+    const raw = (more: UnitSetup["elements"]) => {
+      const base = testContent([hq(more), infantry("c1", "commonwealth", "C0506", 10)]);
+      const c: GameContent = { ...base, elementTypes: { ...base.elementTypes, hq: { ...base.elementTypes["rifles"]!, id: "hq", kind: "hq" as const, assaultOffense: 0, assaultDefense: 0 } } };
+      const s = start(c);
+      return { at: assaultDifferential(c, s, [s.units["a1"]!], [s.units["c1"]!], ["C0506"], false, 0, 0).attRaw, c };
+    };
+    const { at, c } = raw([]);
+    expect(at).toBe(c.elementTypes["light-tank"]!.assaultOffense);
+    expect(raw([{ type: "rifles", toe: 5 }]).at).toBe(5 * c.elementTypes["rifles"]!.assaultOffense);
   });
 });

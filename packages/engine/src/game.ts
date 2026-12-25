@@ -20,6 +20,7 @@ import { rebuild, rememberLost } from "./rebuild.js";
 import type { OptionalRules } from "./state.js";
 import { addAntiTank } from "./antitank.js";
 import { americanTanks, sendUpgrade } from "./upgrades.js";
+import { advanceRefits, checkRefits, startRefit } from "./refits.js";
 import type { Command, GameEvent } from "./commands.js";
 import type { GameContent, Reinforcement, Side, StartingWorks, TruckType, UnitSetup } from "./content.js";
 import { otherSide, SIDES } from "./content.js";
@@ -59,6 +60,7 @@ import {
   payMoveFuel,
   rainRefillsWells,
   removeStarved,
+  storeLanded,
   waterVehicles,
 } from "./logistics.js";
 import { seedRng } from "./rng.js";
@@ -74,6 +76,7 @@ import {
   removeDestroyed,
   resolveAssaults,
   assaulted,
+  dryUnitsGiveUp,
   readyGuns,
   readyShips,
   shoreAlert,
@@ -265,6 +268,7 @@ function logisticsOrganization(d: Draft) {
   // The scenario's first Stage counts as already watered: the set-up places troops, not their water.
   const opening = d.s.clock.turn === d.content.scenario.firstTurn && d.s.clock.stage === (d.content.scenario.firstStage ?? 1);
   if (opening) for (const u of Object.values(d.s.units)) if (u.log) u.log.vehiclesWatered = true;
+  storeLanded(d);
   if (!opening) distributeWater(d);
   removeStarved(d);
   distributeSupplies(d);
@@ -325,6 +329,7 @@ function execute(content: GameContent, state: GameState, cmd: Command, d: Draft)
       logisticsOrganization(d);
       // Organization Phase: replacement points join their units. Commonwealth formations whose make-up shrinks have
       // to give up units in the coming Reorganization Segment (19.25).
+      advanceRefits(d);
       absorbReplacements(d);
       announceChartPeriod(d);
       // Commonwealth Fleet Phase, when there are ships to send out.
@@ -683,6 +688,13 @@ function execute(content: GameContent, state: GameState, cmd: Command, d: Draft)
       d.s.pending = { kind: "movement", side: cmd.side, movableUnits: [] };
       break;
     }
+    case "StartRefit": {
+      if (p.kind !== "movement" || p.side !== cmd.side) return fail("A refit begins in your own movement");
+      const err = startRefit(d, cmd.side, cmd.ruleId, cmd.regimentId);
+      if (err) return fail(err);
+      d.s.pending = { kind: "movement", side: cmd.side, movableUnits: [] };
+      break;
+    }
     case "PlaceSetup": {
       const err = placeSetup(d, cmd.side, cmd.pieceId, cmd);
       if (err) return fail(err);
@@ -969,6 +981,7 @@ function execute(content: GameContent, state: GameState, cmd: Command, d: Draft)
 }
 
 function done(d: Draft): ApplyResult {
+  checkRefits(d);
   return { ok: true, state: settle(d), events: d.events };
 }
 
@@ -1547,6 +1560,7 @@ function endMovement(d: Draft, fight = false) {
   for (const id of frozen) d.s.units[id]!.frozen = true;
   if (frozen.length > 0) d.events.push({ type: "Frozen", side, units: frozen });
   standUp(d, side);
+  dryUnitsGiveUp(d);
   d.s.pending = { kind: "combat", side, targets: [], obligations: [], ...(fight ? { asked: true as const } : {}) };
 }
 

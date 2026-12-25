@@ -45,6 +45,7 @@ export * from "./startforts.js";
 export * from "./setup.js";
 export * from "./antitank.js";
 export * from "./upgrades.js";
+export { refitError, refitLeft, refitsFor } from "./refits.js";
 export * from "./squads.js";
 export * from "./works.js";
 export * from "./sites.js";

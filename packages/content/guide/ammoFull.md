@@ -2,7 +2,7 @@
 id: ammoFull
 term: Ammunition (full logistics)
 aliases: [ammunition consumption, Ammunition Points]
-short: Each strength point that fires or fights uses ammunition at a rate set by its weapon type. A unit carries enough for one action; more must be in its hex. A unit with none can't fight, has no zone of control, and surrenders if attacked.
+short: Each strength point that fires or fights uses ammunition at a rate set by its weapon type. A unit carries enough for one action; more must be in its hex. A unit with none can't fight, has no zone of control, and surrenders if attacked or caught next to the enemy.
 rules: []
 related: [logisticsGame, ammo, surrender, zoc]
 ---
@@ -13,7 +13,8 @@ related: [logisticsGame, ammo, surrender, zoc]
   ammunition in the hex, in attached trucks or a dump. Convoy loads must be
   unloaded first.
 - **Out of ammunition.** The unit has no combat value and no zone of
-  control. It can't enter enemy zones on its own, and if it is attacked or
-  shot at while in an enemy zone, it surrenders.
+  control. It can't enter enemy zones on its own. It surrenders when it is
+  assaulted or shelled, and also at the start of a combat segment when it is
+  in an enemy zone and nobody beside it has any ammunition.
 - **Captured stocks.** Only a third of captured ammunition fits the
   captor's weapons; the rest is useless.

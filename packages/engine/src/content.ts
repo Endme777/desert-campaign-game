@@ -238,8 +238,32 @@ export interface OrganizationRules {
   readonly americanTanks?: { readonly side: Side; readonly fromTurn: number; readonly types: readonly string[]; readonly max: number };
   /** Units that replacement points of another kind may improve (20.5, 20.77). */
   readonly upgrades?: readonly UpgradeRule[];
+  /** Regiments that may be refitted with self-propelled guns. */
+  readonly refits?: readonly RefitRule[];
   /** Names of the chart's kinds of formation and categories of unit, for the log sheet. */
   readonly chartNames?: Readonly<Record<string, string>>;
+}
+
+/** A refit of whole regiments with another kind of gun, in a place in the rear. */
+export interface RefitRule {
+  readonly id: string;
+  readonly side: Side;
+  /** The regiments, as counters or as parts of a formation's counter. */
+  readonly units: readonly string[];
+  readonly from: readonly string[];
+  readonly to: string;
+  /** The town, and its hexes. */
+  readonly place: string;
+  readonly hexes: readonly HexId[];
+  readonly fromTurn: number;
+  /** Operations Stages without a break. */
+  readonly stages: number;
+  /** The guns cost nothing, and only one regiment gets them; otherwise replacement points of that type are used. */
+  readonly free?: boolean;
+  /** The regiment has to belong to a formation of this kind. */
+  readonly assignedTo?: string;
+  /** Not finished before this Stage, by regiment; "*" for all others. */
+  readonly notBefore?: Readonly<Record<string, { readonly turn: number; readonly stage: number }>>;
 }
 
 /** Which entries may be upgraded, with what, and when. The upgraded type has the same id with a plus sign after it. */

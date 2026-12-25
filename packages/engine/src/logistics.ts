@@ -283,10 +283,20 @@ export function putInDump(d: Draft, side: Side, hex: HexId, supplies: Supplies, 
   return over;
 }
 
+/** What planes brought goes into the dumps and can be used from now on (42.35). */
+export function storeLanded(d: Draft, which: (x: { readonly side: Side; readonly hex: HexId }) => boolean = () => true) {
+  const logi = d.s.logistics!;
+  if (!logi.landed) return;
+  for (const { side, hex, ...supplies } of logi.landed.filter(which)) putInDump(d, side, hex, supplies);
+  logi.landed = logi.landed.filter((x) => !which(x));
+  if (logi.landed.length === 0) delete logi.landed;
+}
+
 /** Dumps entered by an enemy combat unit change hands; dummies vanish (54.12, 50.16, 51.16). */
 export function captureDumpsAt(d: Draft, hex: HexId, by: Side) {
   const logi = d.s.logistics;
   if (!logi) return;
+  storeLanded(d, (x) => x.hex === hex && x.side !== by);
   const share = rulesOf(d.content).captureShare;
   logi.dumps = logi.dumps.filter((x) => !(x.hex === hex && x.side !== by && x.dummy));
   for (const x of logi.dumps) {
@@ -388,9 +398,20 @@ export function cannotAssault(unit: Unit): boolean {
   return (unit.log?.dryStages ?? 0) > 0;
 }
 
-/** Share of its close assault strength a defending unit keeps (52.51, 52.52). */
-export function defenceFactor(unit: Unit): number {
-  return (unit.log?.dryStages ?? 0) > 0 ? 0.5 : 1;
+/**
+ * Share of its close assault strength a unit has with troops, or vehicles and guns, that are without water: half when
+ * it defends, and vehicles nothing when it attacks (52.51, 52.52).
+ */
+export function waterFactor(content: GameContent, state: GameState, unit: Unit, type: string, attacking: boolean): number {
+  if (!unit.log) return 1;
+  if (!VEHICLE_KINDS.has(content.elementTypes[type]?.kind ?? "")) return attacking || unit.log.dryStages === 0 ? 1 : 0.5;
+  return vehiclesCanDrink(content, state, unit) ? 1 : attacking ? 0 : 0.5;
+}
+
+/** Has the unit nothing to assault with but vehicles and guns that are without water (52.51)? */
+export function vehiclesTooDry(content: GameContent, state: GameState, unit: Unit): boolean {
+  if (!unit.log || vehiclesCanDrink(content, state, unit)) return false;
+  return !unit.elements.some((e) => e.toe > 0 && elementType(content, e).assaultOffense > 0 && !VEHICLE_KINDS.has(elementType(content, e).kind));
 }
 
 // ------------------------------------------------------------ ammunition

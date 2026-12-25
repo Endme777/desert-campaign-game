@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { AirSetup, GameContent, GameState, UnitSetup } from "../src/index.js";
 import { airDistance, apply, bombed, createGame, moveSquadronError, squadronsReady, viewFor } from "../src/index.js";
 import { maintainAircraft, offMapRebuild } from "../src/air.js";
+import { captureDumpsAt, storeLanded } from "../src/logistics.js";
 import { begin } from "../src/draft.js";
 import { infantry, testContent } from "./fixture.js";
 
@@ -279,7 +280,16 @@ describe("air transport and emergency flight (42.3, 42.4, 37.3)", () => {
     expect(apply(c, s, { type: "AssignAirMissions", side: "commonwealth", missions: [{ ...mission, kind: "drop", stay: true }] }).ok).toBe(false);
     s = ok(apply(c, s, { type: "AssignAirMissions", side: "commonwealth", missions: [{ ...mission, stay: true }] }));
     expect(s.air!.stranded).toEqual([{ side: "commonwealth", nation: "commonwealth", hex: "C0505", type: "demo-scout", planes: 4 }]);
-    expect(s.logistics!.dumps.find((x) => x.hex === "C0505" && x.side === "commonwealth")!.stores).toBe(30);
+    // What they bring is handed out in the next Organization Phase, or falls to an enemy who comes first (42.35).
+    expect(s.logistics!.landed).toMatchObject([{ side: "commonwealth", hex: "C0505", stores: 30 }]);
+    expect(viewFor(s, "axis", c).state.logistics!.landed).toEqual([]);
+    const d = begin(c, s);
+    storeLanded(d);
+    expect(d.s.logistics!.landed).toBeUndefined();
+    expect(d.s.logistics!.dumps.find((x) => x.hex === "C0505" && x.side === "commonwealth")!.stores).toBe(30);
+    const taken = begin(c, s);
+    captureDumpsAt(taken, "C0505", "axis");
+    expect(taken.s.logistics!.dumps.find((x) => x.hex === "C0505")).toMatchObject({ side: "axis", stores: 15 });
   });
 
   it("lets ready planes escape when the enemy comes next to their base", () => {

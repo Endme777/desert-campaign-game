@@ -119,6 +119,8 @@ export function isPrivateToEnemy(e: GameEvent, state: GameState, human: Side): b
     case "UpgradeSent":
     case "ReserveSent":
     case "UnitUpgraded":
+    case "RefitStarted":
+    case "RefitEnded":
       return e.side !== human;
     case "Attached":
       return state.units[e.to]?.side !== human;
@@ -535,6 +537,10 @@ export function describe(e: GameEvent, state: GameState, content: GameContent, h
       return `${e.toe} replacement points are on their way to upgrade ${part(e.unitId, e.memberId)}.`;
     case "UnitUpgraded":
       return `${part(e.unitId, e.memberId)}: ${e.toe} TOE point(s) upgraded.`;
+    case "RefitStarted":
+      return `${part(e.unitId, e.memberId)} begins to refit with ${e.toe} ${content.elementTypes[e.elementType]?.name ?? "gun"} points.`;
+    case "RefitEnded":
+      return e.toe > 0 ? `${part(e.unitId, e.memberId)} has its ${e.toe} new ${content.elementTypes[e.elementType]?.name ?? "gun"} points.` : `The refit of ${part(e.unitId, e.memberId)} is broken off.`;
     case "MakeUpShrank":
       return `The make-up of ${name(e.unitId)} has changed: it gives up ${e.excess} unit${e.excess === 1 ? "" : "s"} before the Commonwealth moves.`;
     case "Unassigned":

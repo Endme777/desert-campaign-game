@@ -89,6 +89,8 @@ export type Command =
   | { readonly type: "MotorizeUnit"; readonly side: Side; readonly unitId: string; readonly points: number }
   | { readonly type: "SendReserve"; readonly side: Side; readonly replacementsId: string; readonly unitId: string }
   | { readonly type: "SendUpgrade"; readonly side: Side; readonly replacementsId: string; readonly unitId: string; readonly memberId?: string }
+  /** Begin to refit a regiment, a counter or part of one, with self-propelled guns. */
+  | { readonly type: "StartRefit"; readonly side: Side; readonly ruleId: string; readonly regimentId: string }
   | { readonly type: "AddAntiTank"; readonly side: Side; readonly replacementsId: string; readonly unitId: string; readonly memberId?: string }
   /** Construction Segment: start a project in the units' hex (24.1). */
   | { readonly type: "StartConstruction"; readonly side: Side; readonly kind: ProjectKind; readonly units: readonly string[]; readonly squadronId?: string }
@@ -453,6 +455,9 @@ type EventBody =
   | { readonly type: "ReserveSent"; readonly side: Side; readonly unitId: string; readonly elementType: string; readonly toe: number }
   | { readonly type: "UpgradeSent"; readonly side: Side; readonly unitId: string; readonly memberId: string | null; readonly elementType: string; readonly toe: number }
   | { readonly type: "UnitUpgraded"; readonly side: Side; readonly unitId: string; readonly memberId: string | null; readonly elementType: string; readonly toe: number }
+  | { readonly type: "RefitStarted"; readonly side: Side; readonly unitId: string; readonly memberId: string | null; readonly elementType: string; readonly toe: number }
+  /** `toe` is 0 when it was broken off. */
+  | { readonly type: "RefitEnded"; readonly side: Side; readonly unitId: string; readonly memberId: string | null; readonly elementType: string; readonly toe: number }
   | { readonly type: "AntiTankAdded"; readonly side: Side; readonly unitId: string; readonly memberId: string | null; readonly elementType: string; readonly toe: number }
   | { readonly type: "ReplacementsMoved"; readonly id: string; readonly side: Side; readonly from: HexId; readonly to: HexId }
   | { readonly type: "ReplacementsAbsorbed"; readonly id: string; readonly unitId: string; readonly elementType: string; readonly toe: number }

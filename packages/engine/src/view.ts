@@ -137,6 +137,7 @@ export function viewFor(state: GameState, side: Side, content?: GameContent): Si
     ...state.logistics,
     dumps: state.logistics.dumps.map((x) => (x.side === side ? x : { ...x, ammo: 0, fuel: 0, stores: 0, water: 0, dummy: false, loose: false })),
     convoys: state.logistics.convoys.map((c) => (c.side === side ? c : { ...c, cargo: { ammo: 0, fuel: 0, stores: 0, water: 0 }, cpSpent: 0, forTroops: undefined })),
+    ...(state.logistics.landed ? { landed: state.logistics.landed.filter((x) => x.side === side) } : {}),
     // A poisoned well is the poisoner's secret until the enemy finds out (52.16).
     ...(state.logistics.coasters && side !== "axis" ? { coasters: undefined, rearFirst: undefined } : {}),
     ...(state.logistics.poisoned ? { poisoned: state.logistics.poisoned.filter((x) => x.side === side || x.revealed) } : {}),
@@ -215,6 +216,8 @@ export function viewFor(state: GameState, side: Side, content?: GameContent): Si
   const rolls = side === "axis" ? state.rolls : openRolls;
   // Which of its losses the enemy can make good is its own business.
   const lost = state.lost?.filter((x) => x.unit.side === side);
+  // So are its refits.
+  const refits = state.refits?.filter((x) => Object.values(state.units).some((u) => u.side === side && (u.id === x.regimentId || u.members.some((m) => m.id === x.regimentId))));
   const squadsLost = state.squadsLost?.filter((x) => x.side === side);
-  return { side, state: { ...open, ...landings, ...mine, ...(fleetRaids ? { fleetRaids } : {}), ...(lost ? { lost } : {}), ...(travel ? { travel } : {}), ...(offMap ? { offMap } : {}), ...(squadsLost ? { squadsLost } : {}), pending, units, supply, ...(state.rolls ? { rolls } : {}), ...(production ? { production } : {}), ...(zocSeen ? { zocSeen } : {}), ...(logistics ? { logistics } : {}), ...(air ? { air } : {}), intel, minefields, projects, prisoners, replacements, dummyTanks, rng: { s: 0 } } };
+  return { side, state: { ...open, ...landings, ...mine, ...(fleetRaids ? { fleetRaids } : {}), ...(lost ? { lost } : {}), ...(refits ? { refits } : {}), ...(travel ? { travel } : {}), ...(offMap ? { offMap } : {}), ...(squadsLost ? { squadsLost } : {}), pending, units, supply, ...(state.rolls ? { rolls } : {}), ...(production ? { production } : {}), ...(zocSeen ? { zocSeen } : {}), ...(logistics ? { logistics } : {}), ...(air ? { air } : {}), intel, minefields, projects, prisoners, replacements, dummyTanks, rng: { s: 0 } } };
 }
