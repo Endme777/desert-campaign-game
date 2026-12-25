@@ -8,6 +8,7 @@
 - Troops without ammunition surrender next to the enemy when a combat segment starts, or when guns fire at them. The computer loses many units this way: bring ammunition up in time, or pull such units back before the movement ends.
 - In the Logistics Game the Commonwealth attack at El Alamein still runs short of ammunition, so the computer loses the battle as the Commonwealth.
 - Refit gun regiments with self-propelled guns, and fly transports. It does neither.
+- In the Race to Tobruk with the Logistics Game, supplies still hardly move forward from the big Axis dump where the road from Tripoli ends: it stays full while the dumps nearer the front run empty, about six Axis units stand with dry vehicles every Stage, and the Commonwealth wins every game. Ruled out so far: spoiled dumps or loads that were not a number, ammunition planning, lorries stuck with fuel nobody wanted (fixed), water from Tripoli (now brought), the rule keeping vehicles from stopping without water, and topping up dry troops with a second lorry when the first brings too little.
 
 ## Computer player in general
 - Offensives send one unit to each weak point and attack one at a time; they should gather on fewer targets.
@@ -23,6 +24,7 @@
 - Escorts, diverting convoys, choosing where arrivals land, recovering abandoned vehicles, blowing up supplies when falling back, setting up its own forces.
 
 ## Game
+- Dry and poisoned wells are shown to both sides, and the computer plans with them: a side should learn that a well is dry only by trying it and paying its CP, after which both sides know (52.14); a well's poisoning can be kept secret the same way (52.16). Hide them in the side's view until then, and have the computer plan only with what its side knows.
 - More scenarios: the summer of 1942, and the whole war.
 - A tutorial, and play for two people.
 - Speed of convoy planning.
