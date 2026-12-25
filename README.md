@@ -1,0 +1,32 @@
+# Desert Campaign
+
+A free game of the desert war in North Africa, 1940 to 1943, in the browser.
+You command the Axis or the Commonwealth, and the computer plays the other side
+and does all the bookkeeping.
+
+**[Play it in the browser](https://endme777.github.io/desert-campaign-game/)**
+
+The first scenario is the Italian advance into Egypt in September 1940. More will
+follow.
+
+## Run it yourself
+
+Install [Node.js](https://nodejs.org) 22 or later, then run this in the project
+folder:
+
+```sh
+corepack enable
+pnpm install
+pnpm dev
+```
+
+Open the address it prints. `pnpm test` runs the tests.
+
+## Licence
+
+The code is under the [GNU GPL v3 or later](LICENSE). The rules guide, map,
+units and scenarios in `packages/content` are our own work under
+[CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). The way the game
+plays, with many of its numbers, follows an older tabletop wargame; we claim no
+rights in those numbers. Sources and credits are in
+[docs/sources.md](docs/sources.md).

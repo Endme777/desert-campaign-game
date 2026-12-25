@@ -1,0 +1,9 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    // The AI depends only on the engine and must run in a Web Worker or Node.
+    "lib": ["ES2022"],
+    "types": []
+  },
+  "include": ["src"]
+}

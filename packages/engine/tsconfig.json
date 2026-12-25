@@ -1,0 +1,11 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    // No "DOM" lib and no ambient types: the rules engine must not touch
+    // browser or Node APIs, so it runs unchanged in the client, a Web Worker
+    // and a future Node server.
+    "lib": ["ES2022"],
+    "types": []
+  },
+  "include": ["src", "test"]
+}

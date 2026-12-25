@@ -1,0 +1,344 @@
+import { describe, expect, it } from "vitest";
+import type { GameContent, GameState, Supplies, UnitSetup, VictoryPoints } from "@desert/engine";
+import { apply, createGame, hexDistance, viewFor } from "@desert/engine";
+import { campaignObjective, createAi, offensiveStock, planAntiTankAddOn, planConvoys, planFormRaider, planProduction, planReserves, planSquadOrders, releaseReserves, trainingPlan, planTravel, planRaid, planSites, planUpgrade, raiderMoves, stockedForOffensive, strongEnoughToAttack } from "@desert/ai";
+import { infantry, tanks, testContent } from "../../engine/test/fixture.js";
+import type { BrokenDown } from "@desert/engine";
+
+/** Invented places: a rich one held in strength and a poorer one held by a single battalion. */
+const VP: VictoryPoints = {
+  name: "Points victory",
+  locations: [
+    { name: "Fortress", hexes: ["C0305"], points: { axis: 50, commonwealth: 40 } },
+    { name: "Oasis", hexes: ["C0808"], points: { axis: 10, commonwealth: 10 } },
+  ],
+};
+
+const unit = (id: string, side: UnitSetup["side"], hex: string, toe = 6): UnitSetup => ({
+  id,
+  name: id,
+  side,
+  size: "battalion",
+  hex,
+  morale: 0,
+  elements: [{ type: "rifles", toe }],
+});
+
+function content(units: UnitSetup[]): GameContent {
+  const c = testContent(units);
+  return { ...c, scenario: { ...c.scenario, victoryPoints: VP } };
+}
+
+describe("the computer's campaign planning", () => {
+  it("makes for the place it can take, not the richer one the enemy holds in strength", () => {
+    const axisFortress = ["a1", "a2", "a3", "a4", "a5", "a6"].map((id, i) => unit(id, "axis", ["C0305", "C0204", "C0405", "C0306", "C0206", "C0404"][i]!));
+    const c = content([...axisFortress, unit("a7", "axis", "C0808"), unit("c1", "commonwealth", "C0606"), unit("c2", "commonwealth", "C0607")]);
+    const s = createGame(c, 1).state;
+    expect(campaignObjective(c, s, "commonwealth")).toBe("C0808");
+    expect(strongEnoughToAttack(c, s, "commonwealth")).toBe(false);
+  });
+
+  it("goes for the richer place when nothing much guards it, and attacks when clearly stronger", () => {
+    const c = content([unit("a1", "axis", "C0305", 1), unit("a7", "axis", "C0808", 1), unit("c1", "commonwealth", "C0606"), unit("c2", "commonwealth", "C0607")]);
+    const s = createGame(c, 1).state;
+    expect(campaignObjective(c, s, "commonwealth")).toBe("C0305");
+    expect(strongEnoughToAttack(c, s, "commonwealth")).toBe(true);
+  });
+
+  it("weighs the side's attack strength against the enemy's defence at the ratio asked", () => {
+    const c = content([unit("a1", "axis", "C0305"), unit("a2", "axis", "C0306"), unit("a3", "axis", "C0405"), unit("c1", "commonwealth", "C0606")]);
+    const s = createGame(c, 1).state;
+    expect(strongEnoughToAttack(c, s, "axis", 1)).toBe(true);
+    expect(strongEnoughToAttack(c, s, "axis", 100)).toBe(false);
+    expect(strongEnoughToAttack(c, s, "commonwealth", 1)).toBe(false);
+  });
+
+  it("has engineers and infantry standing in a scoring place it holds start a fortification there (24.4)", () => {
+    const sappers: UnitSetup = { id: "c-sap", name: "c-sap", side: "commonwealth", size: "company", hex: "C0808", morale: 0, elements: [{ type: "sappers", toe: 2 }] };
+    const c = content([unit("a1", "axis", "C0202"), unit("c1", "commonwealth", "C0808"), sappers]);
+    let s = createGame(c, 1).state;
+    const ai = createAi("commonwealth", undefined, c);
+    for (let i = 0; i < 50 && !(s.pending.kind === "movement" && s.pending.side === "commonwealth"); i++) {
+      const p = s.pending;
+      if (p.kind === "gameOver") break;
+      const cmd = p.side === "commonwealth" ? ai.decide(viewFor(s, "commonwealth", c))! : createAi("axis", undefined, c).decide(viewFor(s, "axis", c))!;
+      const r = apply(c, s, cmd);
+      if (!r.ok) throw new Error(r.error);
+      s = r.state;
+    }
+    const cmd = ai.decide(viewFor(s, "commonwealth", c));
+    expect(cmd).toEqual(expect.objectContaining({ type: "StartConstruction", kind: "fortification", units: expect.arrayContaining(["c-sap"]) }));
+  });
+
+  it("spends scarce Axis shipping on tanks before infantry", () => {
+    const base = testContent([infantry("a1", "axis", "C0505"), tanks("a2", "axis", "C0505"), infantry("c1", "commonwealth", "C1010")]);
+    const c: GameContent = {
+      ...base,
+      rules: {
+        ...base.rules,
+        production: {
+          items: [
+            { id: "inf", side: "axis", label: "Infantry", type: "rifles", total: 50, bands: [{ from: 1, max: 5 }], tons: 30 },
+            { id: "tank", side: "axis", label: "Tanks", type: "medium-tank", total: 50, bands: [{ from: 1, max: 2 }], tons: 70 },
+          ],
+          delay: { axis: 2, commonwealth: 4 },
+        } as unknown as NonNullable<GameContent["rules"]["production"]>,
+      },
+    };
+    const s0 = createGame(c, 1).state;
+    // Both units have lost half their strength, and the last convoy plan shipped 400 tons.
+    const units = Object.fromEntries(Object.entries(s0.units).map(([id, u]) => [id, { ...u, elements: u.elements.map((e) => ({ ...e, toe: Math.floor(e.max / 2) })) }]));
+    const s = { ...s0, units, logistics: { navalPlans: [{ tons: 400 }] } } as unknown as GameState;
+    const options = [
+      { item: "inf", label: "Infantry", max: 5, tons: 30 },
+      { item: "tank", label: "Tanks", max: 2, tons: 70 },
+    ];
+    expect(planProduction(c, s, "axis", options)).toEqual([
+      { item: "tank", points: 1 },
+      { item: "inf", points: 1 },
+    ]);
+  });
+
+  it("sends an empty convoy at a well with water for a unit whose vehicles have none (52.51)", () => {
+    const base = testContent([tanks("a1", "axis", "C0505", 4), infantry("c1", "commonwealth", "C1010")]);
+    const c: GameContent = {
+      ...base,
+      rules: { ...base.rules, weather: undefined },
+      scenario: {
+        ...base.scenario,
+        lastTurn: 3,
+        logistics: {
+          dumps: [{ side: "axis", hex: "C0505", fuel: 100, stores: 100 }],
+          convoys: [{ side: "axis", hex: "C0501", trucks: { light: 0, medium: 4, heavy: 0 } }],
+          unlimited: { axis: ["C0501"] },
+        },
+      },
+    };
+    const s0 = createGame(c, 3, { logistics: true }).state;
+    // Past the first Stage: the tanks have had no water since.
+    const s = { ...s0, units: { ...s0.units, a1: { ...s0.units["a1"]!, log: { ...s0.units["a1"]!.log!, vehiclesWatered: false } } } } as GameState;
+    const orders = planConvoys(c, s, "axis");
+    const amount = (x: Partial<Supplies> | "all" | undefined, k: keyof Supplies) => (x && x !== "all" ? (x[k] ?? 0) : 0);
+    const run = orders.find((o) => amount(o.load, "water") > 0);
+    expect(run).toBeDefined();
+    expect(run!.to).toBe("C0505");
+    expect(amount(run!.unload, "water")).toBeGreaterThan(0);
+  });
+
+  it("waits for a stocked forward depot before an offensive of its own, and has the trucks stock it", () => {
+    const base = testContent([tanks("c1", "commonwealth", "C0505", 8), tanks("c2", "commonwealth", "C0505", 8), infantry("a1", "axis", "C0510", 2)]);
+    const content = (dumpStores: number): GameContent => ({
+      ...base,
+      rules: { ...base.rules, weather: undefined },
+      scenario: {
+        ...base.scenario,
+        lastTurn: 3,
+        logistics: {
+          dumps: [
+            { side: "commonwealth", hex: "C0505", ammo: 10, fuel: 10, stores: dumpStores, water: 500 },
+          ],
+          convoys: [{ side: "commonwealth", hex: "C0101", trucks: { light: 0, medium: 10, heavy: 0 } }],
+          // The rear base, where everything can be had.
+          unlimited: { commonwealth: ["C0101"] },
+        },
+      },
+    });
+    const poor = content(0);
+    const s = createGame(poor, 3, { logistics: true }).state;
+    const stock = offensiveStock(poor, s, "commonwealth")!;
+    expect(stock.depot).toBe("C0505");
+    expect(stock.short.stores).toBeGreaterThan(0);
+    expect(stockedForOffensive(poor, s, "commonwealth")).toBe(false);
+    // Stocking: the empty convoy at the rear base loads for the depot.
+    const plain = planConvoys(poor, s, "commonwealth");
+    const stocking = planConvoys(poor, s, "commonwealth", true);
+    const part = (x: Partial<Supplies> | undefined, k: keyof Supplies) => x?.[k] ?? 0;
+    const loaded = (orders: typeof plain) => orders.reduce((n, o) => n + part(o.load, "stores") + part(o.load, "ammo") + part(o.load, "fuel"), 0);
+    expect(loaded(stocking)).toBeGreaterThan(loaded(plain));
+    // With the depot full, the offensive may go in.
+    const rich = content(1000);
+    const s2 = { ...createGame(rich, 3, { logistics: true }).state };
+    const full = { ...s2, logistics: { ...s2.logistics!, dumps: s2.logistics!.dumps.map((x) => (x.hex === "C0505" ? { ...x, ammo: 1000, fuel: 1000 } : x)) } } as GameState;
+    expect(stockedForOffensive(rich, full, "commonwealth")).toBe(true);
+  });
+
+  it("sends anti-tank points no unit has room for to an HQ as guns of its own, and leaves needed ones alone", () => {
+    const hq: UnitSetup = { id: "rgt", name: "Rgt", side: "axis", size: "brigade", hex: "C0505", morale: 0, orgType: "test.rgt", elements: [{ type: "hq", toe: 1 }] };
+    const base = content([hq, unit("ax", "axis", "C0505"), unit("cw", "commonwealth", "C0909")]);
+    const rich = { ...base, rules: { ...base.rules, organization: { ...base.rules.organization!, antiTank: { axisHq: { orgTypes: ["test.rgt"], maxToe: 6, firstToe: 3, onMapShare: 0.67 } } } } };
+    const s = createGame(rich, 3).state;
+    const spare = { ...s, replacements: [{ id: "rp1", side: "axis" as const, hex: "C0505", type: "at-gun", toe: 4, unitId: null, trainingLeft: 0 }] };
+    expect(planAntiTankAddOn(rich, spare, "axis")).toEqual({ type: "AddAntiTank", side: "axis", replacementsId: "rp1", unitId: "rgt" });
+    const needed = { ...spare, replacements: spare.replacements.map((r) => ({ ...r, unitId: "ax" })) };
+    expect(planAntiTankAddOn(rich, needed, "axis")).toBe(null);
+  });
+});
+
+describe("the computer's reactions (8.5)", () => {
+  it("pulls a unit about to be overrun back a few hexes within its CPA, not as far as it can run", () => {
+    const c = testContent([infantry("a1", "axis", "C0505", 90), tanks("c1", "commonwealth", "C0507", 2)], {
+      supply: [
+        { side: "axis", hex: "C0502", ammo: 40, fuel: 50 },
+        { side: "commonwealth", hex: "C0508", ammo: 40, fuel: 50 },
+      ],
+    });
+    let s = createGame(c, 3).state;
+    let r = apply(c, s, { type: "ChooseOrder", side: "axis", goFirst: true });
+    if (!r.ok) throw new Error(r.error);
+    r = apply(c, r.state, { type: "MoveUnit", side: "axis", unitId: "a1", to: "C0506" });
+    if (!r.ok) throw new Error(r.error);
+    s = r.state;
+    expect(s.pending.kind).toBe("reaction");
+    const cmd = createAi("commonwealth", undefined, c).decide(viewFor(s, "commonwealth", c));
+    expect(cmd?.type).toBe("React");
+    const moved = apply(c, s, cmd!);
+    if (!moved.ok) throw new Error(moved.error);
+    const u = moved.state.units["c1"]!;
+    expect(hexDistance(u.hex, "C0506")).toBeGreaterThanOrEqual(2);
+    expect(hexDistance(u.hex, "C0506")).toBeLessThanOrEqual(4);
+    expect(u.cohesion).toBeGreaterThanOrEqual(0);
+  });
+});
+
+describe("the computer's upgrades (20.5)", () => {
+  it("sends points no unit has room for to upgrade the nearest unit that takes them, and leaves points on their way alone", () => {
+    const scout = { kind: "recce" as const, cpa: 45, barrage: 0, antiArmor: 0, armor: 1, vulnerability: 0, assaultOffense: 2, assaultDefense: 3, fuel: 1 };
+    const cars = (id: string, hex: string): UnitSetup => ({ id, name: id, side: "axis", size: "battalion", hex, morale: 0, elements: [{ type: "cars", toe: 6, max: 6 }] });
+    const base = testContent([cars("near", "C0506"), cars("far", "C0510"), infantry("foot", "commonwealth", "C1010", 4)]);
+    const c: GameContent = {
+      ...base,
+      elementTypes: { ...base.elementTypes, cars: { id: "cars", name: "Cars", ...scout }, "cars+": { id: "cars+", name: "Cars, upgraded", ...scout, assaultOffense: 3 } },
+      rules: { ...base.rules, organization: { ...base.rules.organization!, upgrades: [{ side: "axis", fromTurn: 1, from: ["cars"], with: ["light-tank"] }] } },
+    };
+    const s0 = createGame(c, 1).state;
+    const loose: GameState = { ...s0, replacements: [{ id: "lt", side: "axis", hex: "C0505", type: "light-tank", toe: 2, unitId: null, trainingLeft: 0 }] };
+    expect(planUpgrade(c, loose, "axis")).toEqual({ type: "SendUpgrade", side: "axis", replacementsId: "lt", unitId: "near" });
+    const taken: GameState = { ...loose, replacements: loose.replacements.map((r) => ({ ...r, unitId: "near" })) };
+    expect(planUpgrade(c, taken, "axis")).toBe(null);
+  });
+});
+
+describe("the computer's roads and railroad (24.5, 24.6)", () => {
+  const sappers = (id: string, hex: string, side: "axis" | "commonwealth"): UnitSetup => ({ id, name: id, side, size: "company", hex, morale: 0, elements: [{ type: "sappers", toe: 2 }] });
+  /** Invented ground: a Commonwealth railroad along row 03, an unfinished road along row 05. */
+  function ground(units: UnitSetup[], far: string): GameContent {
+    const c = testContent([infantry("far", "axis", far), infantry("foe", "commonwealth", "C1010"), ...units], { supply: [] });
+    const line = (row: string, from: number, to: number) => Array.from({ length: to - from }, (_, i) => [`C${row}0${from + i}`, `C${row}0${from + i + 1}`] as [string, string]);
+    return { ...c, map: { ...c.map, unfinishedRoads: line("05", 4, 8), tracks: line("05", 4, 8), railroads: line("03", 1, 5) } };
+  }
+  it("cuts the enemy's track where it stands out of reach, and builds the road through quiet ground", () => {
+    const axis = ground([sappers("ax", "C0303", "axis")], "C0101");
+    expect(planSites(axis, createGame(axis, 1).state, "axis")).toEqual({ type: "StartConstruction", side: "axis", kind: "railCut", units: ["ax"] });
+    const cw = ground([sappers("cw", "C0506", "commonwealth")], "C1001");
+    expect(planSites(cw, createGame(cw, 1).state, "commonwealth")).toEqual({ type: "StartConstruction", side: "commonwealth", kind: "road", units: ["cw"] });
+  });
+  it("leaves its own track alone while the hex is safe", () => {
+    const cw = ground([sappers("cw", "C0303", "commonwealth")], "C1001");
+    const cmd = planSites(cw, createGame(cw, 1).state, "commonwealth");
+    expect(cmd && cmd.type === "StartConstruction" ? cmd.kind : null).not.toBe("railCut");
+  });
+});
+
+describe("the computer's desert raiders (27)", () => {
+  const recce = (id: string, hex: string): UnitSetup => ({ id, name: id, side: "axis", size: "battalion", hex, morale: 1, elements: [{ type: "armoured-car", toe: 4 }] });
+  function setup(): { c: GameContent; s: GameState } {
+    const c = testContent([recce("a1", "C0202"), infantry("c1", "commonwealth", "C0707")], {
+      supply: [
+        { side: "axis", hex: "C0202", ammo: 40, fuel: 50 },
+        { side: "commonwealth", hex: "C1010", ammo: 40, fuel: 50 },
+      ],
+    });
+    const { state } = createGame(c, 2);
+    const r = apply(c, state, { type: "ChooseOrder", side: "axis", goFirst: true });
+    if (!r.ok) throw new Error(r.error);
+    return { c, s: r.state };
+  }
+  it("forms a raider from recce well back from the enemy, sends it at enemy supply and raids it", () => {
+    const { c, s } = setup();
+    const form = planFormRaider(c, s, "axis");
+    expect(form).toEqual({ type: "FormRaider", side: "axis", unitId: "a1" });
+    const r = apply(c, s, form!);
+    if (!r.ok) throw new Error(r.error);
+    const raider = Object.values(r.state.units).find((u) => u.raider)!;
+    expect(planFormRaider(c, r.state, "axis")).toBeNull();
+    const [move] = raiderMoves(c, r.state, "axis");
+    expect(move?.unitId).toBe(raider.id);
+    expect(hexDistance(move!.to, "C1010")).toBeLessThan(hexDistance(raider.hex, "C1010"));
+    const there = { ...r.state, units: { ...r.state.units, [raider.id]: { ...raider, hex: "C1009" } } };
+    expect(planRaid(c, there, "axis")).toEqual({ type: "Raid", side: "axis", unitId: raider.id, target: "C1010", what: "dump" });
+  });
+});
+
+describe("the computer's reserves (18)", () => {
+  it("keeps a tank unit back in reserve when holding, and brings it in only where the enemy has come close", () => {
+    const c = testContent([tanks("t1", "axis", "C0505"), infantry("i1", "axis", "C0505"), infantry("i2", "axis", "C0303"), infantry("i3", "axis", "C0302"), infantry("i4", "axis", "C0301"), infantry("e1", "commonwealth", "C0909")]);
+    const s = createGame(c, 1).state;
+    expect(planReserves(c, s, "axis", true)).toEqual({ type: "SetReserve", side: "axis", unitId: "t1", reserve: true });
+    expect(planReserves(c, s, "axis", false)).toBeNull();
+    expect(releaseReserves(c, s, "axis", ["t1"], true)).toEqual([]);
+    const near = { ...s, units: { ...s.units, e1: { ...s.units["e1"]!, hex: "C0707" } } };
+    expect(releaseReserves(c, near, "axis", ["t1"], true)).toEqual(["t1"]);
+    expect(releaseReserves(c, s, "axis", ["t1"], false)).toEqual(["t1"]);
+  });
+});
+
+describe("the computer's tank squadrons tow under threat (22.65)", () => {
+  const squad = (id: string, hex: string): UnitSetup => ({ ...infantry(id, "commonwealth", hex), name: "Squadron", size: "company", elements: [{ type: "tank-squad", toe: 1 }] });
+  const wreck: BrokenDown = { id: "w", side: "commonwealth", origin: "commonwealth", hex: "C0505", unitId: "c1", type: "medium-tank", toe: 4, destroyed: false, towed: false };
+  it("tows its wrecks away when the enemy is close, and repairs them otherwise", () => {
+    const content = (foe: string) => testContent([squad("sq", "C0505"), tanks("c1", "commonwealth", "C0509", 6), infantry("a1", "axis", foe)]);
+    const far = content("C1010");
+    const s = { ...createGame(far, 1).state, brokenDown: [wreck] };
+    expect(planSquadOrders(far, { ...s, pending: { kind: "movement", side: "commonwealth", movableUnits: [] } }, "commonwealth")).toBeNull();
+    const close = content("C0707");
+    const t = { ...createGame(close, 1).state, brokenDown: [wreck] };
+    expect(planSquadOrders(close, t, "commonwealth")).toEqual({ type: "SetSquadTowing", side: "commonwealth", unitId: "sq", tow: true });
+  });
+});
+
+describe("the computer trains its untrained units (17.3)", () => {
+  const recruits: UnitSetup = { ...infantry("new", "commonwealth", "C0505"), morale: -1, trainedMorale: 1 };
+  const veterans: UnitSetup = { ...infantry("old", "commonwealth", "C0808"), morale: 1 };
+  function ground(units: UnitSetup[]): GameContent {
+    const c = testContent(units);
+    return { ...c, scenario: { ...c.scenario, trainingHexes: { axis: [], commonwealth: ["C0909"] } } };
+  }
+  it("sends recruits to the training area, brings a trained battalion to them and keeps both there", () => {
+    const c = ground([recruits, veterans]);
+    const s = createGame(c, 1).state;
+    expect(trainingPlan(c, s, "commonwealth").goals.get("new")).toBe("C0909");
+    const there: GameState = { ...s, units: { ...s.units, new: { ...s.units["new"]!, hex: "C0909" } } };
+    const p = trainingPlan(c, there, "commonwealth");
+    expect(p.stay.has("new")).toBe(true);
+    expect(p.goals.get("old")).toBe("C0909");
+    const both = { ...there, units: { ...there.units, old: { ...there.units["old"]!, hex: "C0909" } } };
+    const q = trainingPlan(c, both, "commonwealth");
+    expect([...q.stay].sort()).toEqual(["new", "old"]);
+  });
+});
+
+describe("the computer's journeys by rail (8.7)", () => {
+  /** Invented ground: a Commonwealth railroad along row 03 from C0301 to C0308, the enemy at the C01 end. */
+  function ground(units: UnitSetup[]): GameContent {
+    const c = testContent([infantry("foe", "axis", "C0101"), ...units], { supply: [] });
+    return {
+      ...c,
+      map: { ...c.map, railroads: Array.from({ length: 7 }, (_, i) => [`C030${i + 1}`, `C030${i + 2}`] as [string, string]) },
+      rules: { ...c.rules, weather: undefined, logistics: { ...c.rules.logistics!, monthStarts: [1, 3] } },
+      scenario: { ...c.scenario, railhead: { commonwealth: "C0301" } },
+    };
+  }
+  it("sends a unit far from the enemy by train to the stop nearest him that is still safe", () => {
+    const c = ground([infantry("rear", "commonwealth", "C0308")]);
+    const s0 = createGame(c, 1).state;
+    const r = apply(c, { ...s0, pending: { kind: "initiative", side: "commonwealth" } }, { type: "ChooseOrder", side: "commonwealth", goFirst: true });
+    if (!r.ok) throw new Error(r.error);
+    const cmd = planTravel(c, r.state, "commonwealth", 5, 2);
+    expect(cmd?.type).toBe("OrderTravel");
+    if (cmd?.type !== "OrderTravel") return;
+    expect(cmd.order.units).toEqual(["rear"]);
+    expect(hexDistance(cmd.order.to, "C0101")).toBeLessThan(hexDistance("C0308", "C0101"));
+    expect(hexDistance(cmd.order.to, "C0101")).toBeGreaterThanOrEqual(4);
+    expect(apply(c, r.state, cmd).ok).toBe(true);
+  });
+});

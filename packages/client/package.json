@@ -1,0 +1,31 @@
+{
+  "name": "@desert/client",
+  "version": "0.1.0",
+  "private": true,
+  "license": "GPL-3.0-or-later",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "build:playtest": "vite build --mode playtest",
+    "build:single": "vite build --mode single",
+    "build:playtest-single": "vite build --mode playtest-single",
+    "build:launcher": "vite build --mode playtest && powershell -NoProfile -ExecutionPolicy Bypass -File launcher/build-launcher.ps1",
+    "preview": "vite preview",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@desert/ai": "workspace:*",
+    "@desert/content": "workspace:*",
+    "@desert/engine": "workspace:*",
+    "pixi.js": "^8.24.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "vite": "^8.4.4"
+  }
+}
