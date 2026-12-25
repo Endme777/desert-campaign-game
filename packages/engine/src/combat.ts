@@ -918,12 +918,14 @@ function retreatStep(content: GameContent, state: GameState, u: Unit, from: HexI
   const zoc = zocMap(content, state, enemy);
   const friends = friendlyCombatHexes(content, state, u.side);
   const enemies = new Set(Object.values(state.units).filter((o) => o.side === enemy).map((o) => o.hex));
+  // Replacement points hold their hex as well (20.42).
+  const held = pointHexes(content, state, enemy);
   const cls = moverOf(content, u);
   const forbidden = forbiddenFor(content, u.side);
   let best: HexId | null = null;
   let bestScore = -Infinity;
   for (const n of neighbourIds(from)) {
-    if (forbidden(n) || enemies.has(n) || avoid.includes(n)) continue;
+    if (forbidden(n) || enemies.has(n) || held.has(n) || avoid.includes(n)) continue;
     if (stepCost(content, cls, from, n, state) === null) continue;
     if (zoc.has(n) && !friends.has(n)) continue;
     if (!fitsStack(content, state, u, n)) continue;
@@ -1478,6 +1480,8 @@ function retreatWays(content: GameContent, state: GameState, u: Unit, hexes: num
   const zoc = zocMap(content, state, otherSide(u.side));
   const friends = friendlyCombatHexes(content, state, u.side);
   const enemies = new Set(Object.values(state.units).filter((o) => o.side !== u.side && !o.raider).map((o) => o.hex));
+  // Replacement points hold their hex as well (20.42).
+  for (const h of pointHexes(content, state, otherSide(u.side))) enemies.add(h);
   const own = moverOf(content, u);
   const cls: Mover = acrossMarsh ? { ...(typeof own === "string" ? { cls: "vehicle" as const } : own), marsh: true } : own;
   const away = (h: HexId) => attackers.reduce((n, a) => Math.min(n, hexDistance(a, h)), Infinity);

@@ -100,6 +100,7 @@ export function selfPlay(
 /**
  * Asks the AI for the pending decision and applies it. A command the game refuses (the AI sees only its side's view, so
  * a move can run into what the enemy hides) is reported back to the AI, which is asked again, a few times at most.
+ * An AI that still has nothing better then ends its movement, so that the game never stands still.
  */
 export function decideLegal(content: GameContent, state: GameState, ai: Ai, tries = 10): { cmd: Command | null; result: ReturnType<typeof apply> | null } {
   if (state.pending.kind === "gameOver") return { cmd: null, result: null };
@@ -108,7 +109,12 @@ export function decideLegal(content: GameContent, state: GameState, ai: Ai, trie
     const cmd = ai.decide(viewFor(state, side, content));
     if (!cmd) return { cmd: null, result: null };
     const result = apply(content, state, cmd);
-    if (result.ok || i + 1 >= tries || !ai.rejected) return { cmd, result };
+    if (result.ok) return { cmd, result };
+    if (i + 1 >= tries || !ai.rejected) {
+      const end: Command = { type: "EndMovement", side };
+      const ended = state.pending.kind === "movement" ? apply(content, state, end) : null;
+      return ended?.ok ? { cmd: end, result: ended } : { cmd, result };
+    }
     ai.rejected(cmd, result.error);
   }
 }
