@@ -18,7 +18,11 @@ import type { Draft, Mut } from "./draft.js";
 import { tens } from "./dice.js";
 import { twoDice } from "./draft.js";
 import type { HexId } from "./hex.js";
-import { pathBreakdown } from "./breakdown.js";
+import { hexDistance } from "./hex.js";
+import { pathBreakdown, sandstormCost } from "./breakdown.js";
+import { ask } from "./questions.js";
+import { sandstormShift } from "./weather.js";
+import { combatToe, isCombatUnit } from "./units.js";
 import { enemyCombatHexes, forbiddenFor, friendlyCombatHexes, pathTo, search, zocMap } from "./movement.js";
 import type { Reach } from "./movement.js";
 import type { Convoy, GameState } from "./state.js";
@@ -246,7 +250,8 @@ function convoyBreakdown(d: Draft, c: Mut<Convoy>, path: readonly HexId[]) {
   if (points <= table.checkAbove) return;
   let col = 0;
   for (let i = 0; i < table.columns.length; i++) if (points >= table.columns[i]!) col = i;
-  const shift = (d.content.rules.logistics!.truckBreakdownShift ?? 0) + (state.weather?.kind === "hot" ? 1 : 0);
+  const sand = sandstormCost(d.content, state, "vehicle", path);
+  const shift = (d.content.rules.logistics!.truckBreakdownShift ?? 0) + (state.weather?.kind === "hot" ? 1 : 0) + sandstormShift(state, { groundCp: sand.all, sandstormCp: sand.storm });
   const cc = Math.max(0, Math.min(col + shift, table.columns.length - 1));
   if (cc < 1) return;
   const thrown = twoDice(d);
@@ -296,6 +301,50 @@ export function captureConvoysAt(d: Draft, hex: HexId, by: Side) {
     c.cargo.stores = Math.floor(c.cargo.stores * share.stores + 1e-9);
     d.events.push({ type: "ConvoyCaptured", convoyId: c.id, by, hex });
   }
+}
+
+/** The furthest a convoy is offered to get out of the enemy's way, and how many places. */
+const REACT_PLACES = 8;
+
+/**
+ * An enemy combat unit has come next to convoys that stand with friendly combat
+ * units: they may drive off, with the CP and fuel they have left (8.53a, 8.98).
+ * By themselves they do so when the enemy next to them is twice as strong as
+ * the troops they stand with.
+ */
+export function convoysReact(d: Draft, hex: HexId, by: Side) {
+  const { content } = d;
+  const state = d.s as GameState;
+  for (const c of [...(d.s.logistics?.convoys ?? [])]) {
+    if (c.side === by || hexDistance(c.hex, hex) !== 1) continue;
+    const units = Object.values(state.units);
+    const friends = units.filter((u) => u.side === c.side && u.hex === c.hex && isCombatUnit(content, u));
+    if (friends.length === 0) continue;
+    const foes = units.filter((u) => u.side === by && !u.raider && isCombatUnit(content, u));
+    const toe = (list: typeof units) => list.reduce((n, u) => n + combatToe(content, u), 0);
+    const near = (h: HexId) => foes.reduce((n, f) => Math.min(n, hexDistance(f.hex, h)), 99);
+    // Only when the enemy comes up, not again for every unit that follows.
+    if (foes.filter((f) => hexDistance(f.hex, c.hex) === 1).length > 1) continue;
+    const budget = convoyCpa(content, c as Convoy) - c.cpSpent;
+    if (budget <= 0) continue;
+    const zoc = zocMap(content, state, by);
+    const ways = [...convoyReach(content, state, c as Convoy, budget).cost]
+      .filter(([h]) => h !== c.hex && !zoc.has(h))
+      .sort((a, b) => Number(near(b[0]) > 4) - Number(near(a[0]) > 4) || a[1] - b[1] || a[0].localeCompare(b[0]))
+      .slice(0, REACT_PLACES);
+    if (ways.length === 0) continue;
+    const weak = toe(foes.filter((f) => hexDistance(f.hex, c.hex) <= 1)) > 2 * toe(friends);
+    const { pick } = ask(d, c.side, { ask: "pick", about: "convoyReacts", hex: c.hex, options: [{ hex: c.hex }, ...ways.map(([h]) => ({ hex: h }))], suggested: { ask: "pick", pick: weak ? 1 : 0 } });
+    if (pick > 0) driveConvoy(d, c, ways[pick - 1]![0], false);
+  }
+}
+
+/** Convoys with no friendly combat unit beside them, caught in a zone of control of the side whose movement and combat it is, are taken (10.29). */
+export function captureLoneConvoys(d: Draft, by: Side) {
+  const convoys = (d.s.logistics?.convoys ?? []).filter((c) => c.side !== by);
+  if (convoys.length === 0) return;
+  const zoc = zocMap(d.content, d.s as GameState, by);
+  for (const hex of new Set(convoys.map((c) => c.hex))) if (zoc.has(hex)) captureConvoysAt(d, hex, by);
 }
 
 /** New Stage: convoys have their full CPA again. */

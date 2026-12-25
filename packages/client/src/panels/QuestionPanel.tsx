@@ -307,6 +307,31 @@ function Pick(p: Of<"pick">) {
           option: (o) => ["ammunition", "fuel", "stores", "water", "replacements on their way to the front"][o.n!]!,
           done: "Burn it",
         }
+      : q.about === "raidedPlanes"
+      ? {
+          title: `Your raiders are among the planes at ${where}`,
+          body: <>A tenth of the planes there go up in flames. You say of which type first.</>,
+          option: (o) => `${o.n} ${content.rules.air?.aircraft[o.type!]?.name ?? o.type}`,
+          done: "Burn them",
+        }
+      : q.about === "searchRaider"
+      ? {
+          title: `Enemy raiders at ${where}`,
+          body: (
+            <>
+              Your unit has come across <Term id="desertRaiders">desert raiders</Term>. It may look for them for 1 CP, once a Stage, and finds them on a 6.
+            </>
+          ),
+          option: (o) => (o.n === 0 ? "Leave them alone" : "Look for them"),
+          done: "Do this",
+        }
+      : q.about === "convoyReacts"
+      ? {
+          title: `The enemy has come up to your convoy at ${where}`,
+          body: <>Trucks that stand with your troops may drive off now. If the troops are beaten and leave, the enemy takes the trucks that stay.</>,
+          option: (o) => (o.hex === q.hex ? "It stays" : `It drives to ${hexName(content, o.hex!)}`),
+          done: "Do this",
+        }
       : q.about === "harborAttack"
       ? {
           title: "Attack the fleet at Alexandria?",

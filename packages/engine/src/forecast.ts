@@ -9,6 +9,7 @@ import type { HexId } from "./hex.js";
 import type { GameState, Unit } from "./state.js";
 import { breakdownColumnOf, breakdownGroups, breakdownLoss, mayBreakDown, ownTrucks, pathBreakdown, sandstormCost } from "./breakdown.js";
 import { sandstormShift } from "./weather.js";
+import { moverOf } from "./units.js";
 import { closeAssaultColumn } from "./combat.js";
 
 /** The 36 ways two dice can fall, as read by the tables. */
@@ -42,7 +43,8 @@ export function breakdownForecast(content: GameContent, state: GameState, unit: 
   const points = Math.round(unit.breakdownPoints + pathBreakdown(content, table, path, state));
   const col = breakdownColumnOf(table, points);
   if (points <= table.checkAbove || col <= unit.breakdownColumn) return { points, checks: false, risk: 0, expected: 0, worst: 0 };
-  const after = { cpSpent: unit.cpSpent + cpCost, sandstormCp: unit.sandstormCp + sandstormCost(content, state, unit, path) };
+  const sand = sandstormCost(content, state, moverOf(content, unit), path);
+  const after = { groundCp: (unit.groundCp ?? 0) + sand.all, sandstormCp: unit.sandstormCp + sand.storm };
   const weatherShift = (state.weather?.kind === "hot" ? 1 : 0) + sandstormShift(state, after);
   let safe = 1;
   let expected = 0;

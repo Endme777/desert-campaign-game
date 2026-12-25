@@ -77,13 +77,14 @@ describe("harm to warships (30.3)", () => {
   it("repairs a point after so many Stages in the home port, and keeps badly damaged ships there", () => {
     const c = content([BIG]);
     const s0 = createGame(c, 1).state;
-    const s1: GameState = { ...s0, ships: s0.ships.map((x) => ({ ...x, gun: 2, aa: 4, faceAa: 12 })) };
+    const s1: GameState = { ...s0, ships: s0.ships.map((x) => ({ ...x, gun: 2, aa: 4, faceAa: 12, crippled: true as const })) };
     const { s, events } = run(c, s1, later(1, 3));
     expect(ship(s, "big")!.gun).toBe(3);
     expect(events.filter((e) => e.type === "ShipRepaired")).toHaveLength(1);
-    // Below half it was not even offered; at half it may sail.
+    // Having fallen below half its guns it has to get past the half before it is offered again (30.36).
     const next = run(c, s, (x) => x.pending.kind === "fleet");
     expect(next.s.pending).toMatchObject({ kind: "fleet", ships: ["big"] });
+    expect(ship(next.s, "big")!.gun).toBe(4);
   });
 
   it("limits the ships at Malta, a Stage's journey away (30.18)", () => {

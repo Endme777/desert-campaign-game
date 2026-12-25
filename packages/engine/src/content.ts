@@ -1496,7 +1496,7 @@ export interface LaneSetup {
 }
 
 /**
- * Supply stations off the map (the Axis rear of Graziani's Offensive), with
+ * Supply stations off the map (the Axis rear where the map ends west of Tobruk), with
  * their stocks, and the trucks and coastal ships that carry it to `hex` on
  * the map: Operations Stages each way by truck and by ship (8.89, 56.26, 37.42).
  */

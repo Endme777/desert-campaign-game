@@ -422,6 +422,8 @@ type EventBody =
   | { readonly type: "BattalionsLost"; readonly unitId: string; readonly side: Side; readonly hex: HexId; readonly names: readonly string[]; readonly reason: string }
   | { readonly type: "UnitRebuilt"; readonly unitId: string; readonly name: string; readonly side: Side; readonly hex: HexId; readonly toe: number }
   | { readonly type: "HeadquartersLeft"; readonly unitId: string; readonly name: string; readonly side: Side; readonly hex: HexId; readonly reason: string }
+  /** Vehicles on their way to a unit as replacement points. */
+  | { readonly type: "ReplacementsBrokeDown"; readonly id: string; readonly side: Side; readonly hex: HexId; readonly elementType: string; readonly toe: number }
   | { readonly type: "BreakdownCheck"; readonly unitId: string; readonly points: number; readonly shift: number; readonly roll: number; readonly percent: number; readonly toeLost: number; /** The unit's own Truck Points. */ readonly trucks?: true }
   | { readonly type: "OnFoot"; readonly unitId: string; readonly side: Side; readonly hex: HexId }
   | { readonly type: "VehiclesAbandoned"; readonly side: Side; readonly unitId: string; readonly hex: HexId; readonly toe: number; readonly trucks: number }

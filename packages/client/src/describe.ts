@@ -61,6 +61,7 @@ export function isPrivateToEnemy(e: GameEvent, state: GameState, human: Side): b
     case "FuelEvaporated":
     case "ConvoyMoved":
     case "ConvoyUnloaded":
+    case "ReplacementsBrokeDown":
     case "ConvoyBrokeDown":
     case "TrucksLost":
     case "NavalTonnage":
@@ -590,6 +591,8 @@ export function describe(e: GameEvent, state: GameState, content: GameContent, h
     }
     case "ReplacementsMoved":
       return null;
+    case "ReplacementsBrokeDown":
+      return e.toe > 0 ? `${e.toe} ${content.elementTypes[e.elementType]?.name ?? e.elementType} replacement point(s) broke down at ${at(e.hex)}.` : null;
     case "ReplacementsAbsorbed":
       return `${name(e.unitId)} took back ${e.toe} repaired ${content.elementTypes[e.elementType]?.name ?? e.elementType} point(s).`;
     case "ReplacementsLost":

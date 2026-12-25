@@ -20,8 +20,9 @@ const TOPIC_OF: Readonly<Record<Question["ask"], Topic>> = { losses: "losses", f
 export function topicOf(q: Question): Topic {
   if (q.ask === "pick" && q.about === "harborAttack") return "fleet";
   if (q.ask === "pick" && (q.about === "maltaFlak" || q.about === "maltaDefence")) return "air";
-  if (q.ask === "pick" && q.about === "raiderSlips") return "retreat";
-  if (q.ask === "pick" && (q.about === "raidedTruck" || q.about === "raidedCargo")) return "losses";
+  if (q.ask === "pick" && (q.about === "raiderSlips" || q.about === "convoyReacts")) return "retreat";
+  if (q.ask === "pick" && q.about === "searchRaider") return "patrol";
+  if (q.ask === "pick" && (q.about === "raidedTruck" || q.about === "raidedCargo" || q.about === "raidedPlanes")) return "losses";
   return q.ask === "losses" && q.cause === "patrol" ? "patrol" : TOPIC_OF[q.ask];
 }
 

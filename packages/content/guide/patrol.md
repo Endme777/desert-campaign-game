@@ -18,7 +18,7 @@ out.
   units, light tanks or motorised infantry. A few per hex at most, and only
   a few may scout any one target. Badly disorganised units can't spare men.
 - Each patrol point uses some ammunition and fuel, whatever the result.
-- No patrols into or out of a sandstorm or rainstorm.
+- No patrols while a storm, of sand or rain, lies on either of the two hexes.
 - The target must be within five hexes, along a route the patrol could
   drive, without crossing other enemy-held or controlled ground.
 

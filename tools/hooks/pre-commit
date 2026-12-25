@@ -1,0 +1,3 @@
+#!/bin/sh
+# Switched on in a clone with: git config core.hooksPath tools/hooks
+exec node tools/guard.mjs --staged

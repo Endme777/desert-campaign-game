@@ -8,9 +8,9 @@ related: [zoc, closeAssault, movement, reaction]
 ---
 Pulling away from an enemy you are already fighting takes time and effort.
 
-- **Contact:** your unit begins a Movement Segment (or a Retreat Before
-  Assault) in an enemy [zone of control](zoc). Before it moves it must spend
-  2 CP to break off.
+- **Contact:** your unit is in an enemy [zone of control](zoc) when it is about
+  to move, or to fall back before an assault. First it must spend 2 CP to break
+  off.
 - **Engaged:** a result of [Close Assault](closeAssault) meaning the two
   sides are locked together. Breaking off costs 4 CP, whether or not an
   enemy zone of control is involved.

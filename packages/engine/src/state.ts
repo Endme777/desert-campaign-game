@@ -115,6 +115,8 @@ export interface Unit {
   readonly breakdownColumn: number;
   /** CP spent moving into sandstorm hexes this Stage (21.37d). */
   readonly sandstormCp: number;
+  /** CP spent this Stage on the ground it moved over, which that is measured against. */
+  readonly groundCp?: number;
   /** Reserve status this Stage (18): 0 none, 1 Reserve I, 2 Reserve II. */
   readonly reserve: 0 | 1 | 2;
   /** The reserve status the unit was released from this Stage, which limits it. */
@@ -275,6 +277,8 @@ export interface AirMission {
   readonly unitId?: string;
   /** The supply unit carried, with the transports of the other missions that name it (47.35). */
   readonly supplyId?: string;
+  /** The transports stay where they land, which may be twice as far away (42.32). */
+  readonly stay?: boolean;
 }
 
 /** Optional rules the players chose at the start. */
@@ -471,6 +475,8 @@ export interface ReplacementPoints {
   readonly drill?: number;
   /** Mended vehicles: they fill a place like their own at one for one, whatever new points would cost. */
   readonly mended?: true;
+  /** Vehicles: fuel left in their tanks, full when it does not say (49.14). */
+  readonly tank?: number;
   /** CP spent falling back this Stage, and whether they ever went beyond their CPA (20.42d). */
   readonly cpSpent?: number;
   readonly spent?: true;
@@ -658,6 +664,8 @@ export interface Ship {
   readonly aa: number;
   /** The printed AA rating, if damage has lowered it (30.13). */
   readonly faceAa?: number;
+  /** Has fallen below half its guns: it stays in port until it is repaired to more than half (30.36). */
+  readonly crippled?: true;
   /** On its way to or from Malta this Stage: in neither port (30.18). */
   readonly sailing?: boolean;
   /** Stages in a row spent under repair in the home port (30.37). */
@@ -822,9 +830,9 @@ export type Question =
   /** One of a few ways to go; `about` says what it is. */
   | {
       readonly ask: "pick";
-      readonly about: "supplyFlees" | "secondPort" | "harborAttack" | "raiderSlips" | "maltaFlak" | "maltaDefence" | "raidedTruck" | "raidedCargo";
+      readonly about: "supplyFlees" | "secondPort" | "harborAttack" | "raiderSlips" | "maltaFlak" | "maltaDefence" | "raidedTruck" | "raidedCargo" | "raidedPlanes" | "searchRaider" | "convoyReacts";
       readonly hex: HexId;
-      readonly options: readonly { readonly hex?: HexId; readonly n?: number }[];
+      readonly options: readonly { readonly hex?: HexId; readonly n?: number; /** A type of plane. */ readonly type?: string }[];
       readonly suggested: Extract<Answer, { ask: "pick" }>;
     }
   /** Who raids Malta, and what (44.24-44.29): planes by type from the bases ("base"), from the strategic forces ("outside") or from a squadron in Africa. */
@@ -1182,7 +1190,7 @@ export interface GameState {
   /** Raids on Rommel made so far, and an Axis Initiative Rating they forced (27.6). */
   readonly rommelRaid?: { readonly made: number; readonly axisRating?: { readonly rating: number; readonly untilTurn: number | null } };
   /** Raiders lost, so a new one waits a while (27.16). */
-  readonly raidersLost: readonly { readonly side: Side; readonly turn: number }[];
+  readonly raidersLost: readonly { readonly side: Side; readonly turn: number; readonly stage?: number }[];
   /** Escapees who got home, back as replacement points later (28.24). */
   readonly returning: readonly { readonly side: Side; readonly points: number; readonly turn: number; readonly stage: number }[];
   /** What each side has learned about enemy units. */

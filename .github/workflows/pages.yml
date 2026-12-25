@@ -25,6 +25,7 @@ jobs:
         with:
           node-version: 22
       - run: pnpm install --frozen-lockfile
+      - run: node tools/guard.mjs
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm build

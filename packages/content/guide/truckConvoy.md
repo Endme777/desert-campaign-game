@@ -7,8 +7,8 @@ rules: []
 related: [trucks, supplyUnit, reaction]
 ---
 Trucks not attached to a combat unit are the army's supply columns. They
-move only in the **Truck Convoy Movement Phase**, after the fighting in your
-turn, so they cannot be used to rush troops into an attack.
+have a **Truck Convoy Movement Phase** of their own, after the fighting in your
+turn, and drive at no other time, so they cannot be used to rush troops into an attack.
 
 - In their phase they may never spend more than their allowance. If enemy
   action would force them to, they are captured instead.

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { AircraftType, AirSetup, Answer, GameContent, GameEvent, GameState, UnitSetup } from "../src/index.js";
-import { airDistance, airMissionError, apply, assaultError, bombed, createGame, moveSquadronError, portCapacity, raiseSquadronError, TOPICS, viewFor } from "../src/index.js";
+import type { AircraftType, AirSetup, Answer, GameContent, GameEvent, GameState, Question, UnitSetup } from "../src/index.js";
+import { airDistance, airMissionError, answerError, apply, assaultError, bombed, createGame, moveSquadronError, portCapacity, raiseSquadronError, TOPICS, viewFor } from "../src/index.js";
 import { airReinforcements, maintainAircraft } from "../src/air.js";
 import { maltaRebuild } from "../src/malta.js";
 import { takeOverPlanes } from "../src/squadrons.js";
@@ -240,6 +240,29 @@ describe("the boxes off the map (41.8, 36.5)", () => {
     const crowded = { ...moving, air: { ...moving.air!, squadrons: [...moving.air!.squadrons, { id: "ax-e", side: "axis", nation: "italian", hex: "C0101", planes: [], pilots: [], returning: [] }] } } as GameState;
     expect(moveSquadronError(c, crowded, "axis", "ax-f", "C0101")).toMatch(/34.82/);
     expect(raiseSquadronError(c, moving, "axis", "italian", "C0101")).toMatch(/rear/);
+  });
+
+  it("take no more new Commonwealth planes than they have room for (34.81)", () => {
+    const full = content(men, [squad("cw-n", "commonwealth", "CANAL", "demo-interceptor")], {
+      ...boxes,
+      facilities: boxes.facilities!.map((f) => (f.hex === "CANAL" ? { ...f, level: 1 } : f)),
+      reinforcements: [{ turn: 2, side: "commonwealth", nation: "commonwealth", type: "demo-interceptor", count: 12 }],
+    });
+    const asked = (c2: GameContent) => {
+      const s = start(c2, 1, true);
+      const d = { ...begin(c2, { ...s, clock: { ...s.clock, turn: 2 } }), asking: { answers: [], next: 0 } };
+      try {
+        airReinforcements(d);
+      } catch (e) {
+        return (e as { question?: Question }).question;
+      }
+      return undefined;
+    };
+    // One squadron of thirteen fits there, and eight planes are there already.
+    const q = asked(full);
+    expect(q).toMatchObject({ ask: "newPlanes", limit: { CANAL: 5 } });
+    expect(answerError(q!, { ask: "newPlanes", to: ["CANAL"] })).toMatch(/5/);
+    expect(asked({ ...full, scenario: { ...full.scenario, air: { ...full.scenario.air!, facilities: boxes.facilities! } } })).toMatchObject({ limit: {} });
   });
 });
 

@@ -31,7 +31,7 @@ import type { GameState, Minefield, ProjectKind, Unit } from "./state.js";
 import { armorOf, elementType, isMotorized, unitCpa } from "./units.js";
 import { weatherAt } from "./weather.js";
 import { AIR_WORKS, airWorkError, finishWork, payForSite, payForWork, siteSupplyError, siteWatered, WORK_KINDS, workError, workStages } from "./fieldworks.js";
-import { beginSite, finishSite, railroadOnly, roadOnly, SITE_KINDS, siteError } from "./sites.js";
+import { beginSite, engineerBattalion, finishSite, railroadOnly, roadOnly, SITE_KINDS, siteError } from "./sites.js";
 
 type MUnit = Mut<Unit>;
 
@@ -54,9 +54,20 @@ export function clearsMines(content: GameContent, u: Unit): boolean {
 /** Will the unit spend a Stage on taking up mines: not the companies that only build railroads or roads (23.13)? */
 const sapper = (content: GameContent, u: Unit) => clearsMines(content, u) && !railroadOnly(content, u) && !roadOnly(content, u);
 
-/** Engineers in the unit, or already with it where it stands or in the hex it enters (26.24). */
+/** Can the unit see others through a minefield: an engineer battalion, a Commonwealth headquarters with engineers, or enough mine-clearing tanks (23.15, 26.24, 26.25)? */
+function opensMines(content: GameContent, u: Unit): boolean {
+  return clearsMines(content, u) && (!hasEngineers(content, u) || engineerBattalion(content, u, "commonwealth"));
+}
+
+/** Such engineers in the unit, or gone ahead into the hex it enters (26.24). */
 function minesHandled(content: GameContent, state: Pick<GameState, "units">, unit: Unit, hex: HexId): boolean {
-  return clearsMines(content, unit) || Object.values(state.units).some((u) => u.side === unit.side && u.hex === hex && u.id !== unit.id && clearsMines(content, u));
+  return opensMines(content, unit) || engineersIn(content, state, unit.side, hex);
+}
+
+/** Nothing but engineers, of whatever size: they know their way (26.24). */
+function onlyEngineers(content: GameContent, u: Unit): boolean {
+  const els = u.elements.filter((e) => e.toe > 0);
+  return els.length > 0 && els.every((e) => elementType(content, e).kind === "engineer");
 }
 
 /** The current fortification level of a hex. */
@@ -81,8 +92,8 @@ export function minefieldCost(content: GameContent, state: GameState, unit: Unit
   const m = minefieldAt(state, hex);
   // The enemy pays for a dummy too, until it is revealed and lifted (26.23).
   if (!rules || !m) return 0;
-  // Engineers must be with the unit: part of it, or gone ahead into the minefield (26.24).
-  const eng = minesHandled(content, state, unit, hex);
+  // Unless it is engineers itself, a battalion of them must be with the unit: part of it, or gone ahead into the minefield (26.24).
+  const eng = onlyEngineers(content, unit) || minesHandled(content, state, unit, hex);
   const vehicle = isMotorized(content, unit) || unit.elements.some((e) => e.toe > 0 && ["tank", "recce", "gun", "antitank", "antiaircraft"].includes(elementType(content, e).kind));
   const c = rules.minefieldCost;
   if (m.side === unit.side) return eng ? c.friendly.withEngineer : vehicle ? c.friendly.vehicle : c.friendly.foot;
@@ -102,7 +113,7 @@ export function truckMineCost(content: GameContent, state: GameState, side: Side
 }
 
 function engineersIn(content: GameContent, state: Pick<GameState, "units">, side: Side, hex: HexId): boolean {
-  return Object.values(state.units).some((u) => u.side === side && u.hex === hex && clearsMines(content, u));
+  return Object.values(state.units).some((u) => u.side === side && u.hex === hex && opensMines(content, u));
 }
 
 /** Trucks have driven along `path`: reveal the enemy's minefields on it and roll once in each for the lot. `lose` takes a point away (26.25). */
@@ -186,6 +197,23 @@ export function minefieldDefenceShift(content: GameContent, state: GameState, at
   return inOwn || attackersInEnemy ? rules.minefieldShift : 0;
 }
 
+/** Projects that change the same thing in a hex, so that only one of them can be under way. */
+const SAME_SITE: readonly (readonly ProjectKind[])[] = [
+  ["minefield", "dummyMinefield", "liftMines"],
+  ["railroad", "railRepair", "railCut"],
+  ["repairFacility", "dismantleFacility", "rebuildFacility"],
+  ["blockHarbor", "clearHarbor", "sweepMines"],
+];
+
+/** Next to work on a fortification there is room for no other; two different works may go on side by side (24.46). */
+function otherWorkHere(state: GameState, hex: HexId, kind: ProjectKind): string | null {
+  const here = state.projects.filter((p) => p.hex === hex);
+  if (here.length === 0) return null;
+  if (kind === "fortification" || here.some((p) => p.kind === "fortification")) return "Nothing else is built in a hex while its fortification is worked on (24.46)";
+  const site = AIR_WORKS.includes(kind) ? AIR_WORKS : (SAME_SITE.find((s) => s.includes(kind)) ?? [kind]);
+  return here.some((p) => site.includes(p.kind)) ? "Such work is already going on in that hex" : null;
+}
+
 /** Why the units cannot start this project, or null. */
 export function constructionError(content: GameContent, state: GameState, side: Side, kind: ProjectKind, unitIds: readonly string[], squadronId?: string): string | null {
   const rules = content.rules.construction;
@@ -199,7 +227,8 @@ export function constructionError(content: GameContent, state: GameState, side: 
     if (units.some((u) => u!.hex !== hex)) return "All the builders must be in one hex";
     if (units.some((u) => u!.pinned)) return "Pinned units cannot build (24.23)";
     if (units.some((u) => state.projects.some((p) => p.units.includes(u!.id))) || (squadronId && state.projects.some((p) => p.squadronId === squadronId))) return "A unit can work on one project at a time (24.15)";
-    if (state.projects.some((p) => p.hex === hex)) return "There is already construction in that hex (24.46)";
+    const busy = otherWorkHere(state, hex, kind);
+    if (busy) return busy;
     return airWorkError(content, state, side, kind, hex, units as Unit[], squadronId, zocMap(content, state, otherSide(side)));
   }
   const units = unitIds.map((id) => state.units[id]);
@@ -216,7 +245,8 @@ export function constructionError(content: GameContent, state: GameState, side: 
     return siteSupplyError(content, state, side, kind, hex);
   }
   if (units.some((u) => state.projects.some((p) => p.units.includes(u!.id)))) return "A unit can work on one project at a time (24.15)";
-  if (state.projects.some((p) => p.hex === hex)) return "There is already construction in that hex (24.46)";
+  const busy = otherWorkHere(state, hex, kind);
+  if (busy) return busy;
   if (SITE_KINDS.includes(kind)) return siteError(content, state, side, kind, units as Unit[]);
   if (kind === "liftMines") {
     if (!units.some((u) => sapper(content, u!))) return "Mines are lifted by engineers (26.13)";
@@ -241,7 +271,8 @@ export function constructionError(content: GameContent, state: GameState, side: 
   if (now >= base) return "The fortification is already at its highest level";
   const rebuilding = info.place?.majorCity === true;
   if (!rebuilding && rules.noFortTerrain.includes(info.terrain.id)) return "No fortifications in that terrain (24.44)";
-  if (!rebuilding && now === 0 && enemyZoc.has(hex)) return "New fortifications cannot be started in an enemy zone of control (24.44)";
+  // One that was shelled or bombed down may be rebuilt there (24.45).
+  if (!rebuilding && now === 0 && state.fortLevels[hex] === undefined && enemyZoc.has(hex)) return "New fortifications cannot be started in an enemy zone of control (24.44)";
   return siteSupplyError(content, state, side, kind, hex);
 }
 

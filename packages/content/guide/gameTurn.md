@@ -18,4 +18,4 @@ column could cover a hundred miles in two days. Splitting it lets the
 logistics run on a weekly clock while the fighting runs on a clock of a few
 days.
 
-Graziani's Offensive lasts six Game-Turns.
+The Italian Advance lasts six Game-Turns, the Italian Campaign twenty.

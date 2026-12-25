@@ -591,6 +591,7 @@ interface AirDraft {
   readonly night?: boolean;
   readonly cargo?: Supplies;
   readonly supplyId?: string | undefined;
+  readonly stay?: boolean;
   readonly unitId?: string;
   readonly kind: AirMissionKind | "";
   readonly planes: number;
@@ -643,7 +644,7 @@ function AirPanel(p: Props & { head: React.ReactNode; squadrons: readonly string
     rows.flatMap(({ sq, type, key }) => {
       const o = plan[key];
       if (!o || !o.kind || o.planes <= 0) return [];
-      return [{ squadronId: sq.id, type, planes: o.planes, kind: o.kind, target: o.kind === "scramble" ? sq.hex : o.target, ...(o.targetKind ? { targetKind: o.targetKind } : {}), ...(o.targetId && ONE_UNIT.has(o.targetKind) ? { targetId: o.targetId } : {}), ...(o.night ? { night: true } : {}), ...(o.torpedoes && (o.targetKind === "ships" || o.targetKind === "port") ? { torpedoes: true } : {}), ...(o.unitId ? { unitId: o.unitId } : {}), ...(o.supplyId && o.kind === "transport" && !o.unitId ? { supplyId: o.supplyId } : o.cargo && !o.unitId ? { cargo: o.cargo } : {}) }];
+      return [{ squadronId: sq.id, type, planes: o.planes, kind: o.kind, target: o.kind === "scramble" ? sq.hex : o.target, ...(o.targetKind ? { targetKind: o.targetKind } : {}), ...(o.targetId && ONE_UNIT.has(o.targetKind) ? { targetId: o.targetId } : {}), ...(o.night ? { night: true } : {}), ...(o.torpedoes && (o.targetKind === "ships" || o.targetKind === "port") ? { torpedoes: true } : {}), ...(o.unitId ? { unitId: o.unitId } : {}), ...(o.stay && o.kind === "transport" ? { stay: true } : {}), ...(o.supplyId && o.kind === "transport" && !o.unitId ? { supplyId: o.supplyId } : o.cargo && !o.unitId ? { cargo: o.cargo } : {}) }];
     });
   return (
     <section className="panel">
@@ -657,6 +658,13 @@ function AirPanel(p: Props & { head: React.ReactNode; squadrons: readonly string
           Keep the planes on the ground
         </button>
       </div>
+      {(state.air!.stranded ?? [])
+        .filter((x) => x.side === human)
+        .map((x) => (
+          <p key={`${x.hex}:${x.type}:${x.nation}`} className="muted">
+            {x.planes} {aircraft(content, x.type).name} at {hexName(content, x.hex)} wait for a ground unit.
+          </p>
+        ))}
       {rows.map(({ sq, type, n, key }) => {
         const t = aircraft(content, type);
         const o = plan[key] ?? { kind: "", planes: n, target: p.target ?? "", targetKind: "" };
@@ -746,6 +754,12 @@ function AirPanel(p: Props & { head: React.ReactNode; squadrons: readonly string
                       </label>
                     ))}
                 </>
+              )}
+              {o.kind === "transport" && (
+                <label className="check">
+                  <input type="checkbox" checked={o.stay ?? false} onChange={(e) => set({ stay: e.target.checked })} />
+                  stay there (range {t.range * 2}; a ground unit of yours has to come for them)
+                </label>
               )}
               {(o.kind === "bomb" || o.kind === "strafe") && (
                 <select value={o.targetKind} onChange={(e) => set({ targetKind: e.target.value as AirTargetKind })}>

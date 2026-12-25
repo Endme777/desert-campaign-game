@@ -17,7 +17,7 @@
  */
 import type { HexId } from "./hex.js";
 import { edgeKey, hexDistance, neighbourIds } from "./hex.js";
-import type { BreakdownTable, GameContent, Supplies } from "./content.js";
+import type { BreakdownTable, GameContent, Mover, Supplies } from "./content.js";
 import type { Draft, Mut } from "./draft.js";
 import { tens } from "./dice.js";
 import { twoDice } from "./draft.js";
@@ -84,16 +84,17 @@ function startedUnderThreat(d: Draft, unit: Unit, start: HexId): boolean {
   });
 }
 
-/** CP of a path spent entering sandstorm hexes. */
-export function sandstormCost(content: GameContent, ground: Ground, unit: Unit, path: readonly HexId[]): number {
+/** CP the ground along a path costs, and how much of it in sandstorm hexes. */
+export function sandstormCost(content: GameContent, ground: Ground, cls: Mover, path: readonly HexId[]): { readonly all: number; readonly storm: number } {
   const { weather } = ground;
-  if (weather?.kind !== "sandstorm") return 0;
-  const cls = moverOf(content, unit);
-  let n = 0;
+  let [all, storm] = [0, 0];
+  if (weather?.kind !== "sandstorm") return { all, storm };
   for (let i = 1; i < path.length; i++) {
-    if (weatherAt(content, weather, path[i]!) === "sandstorm") n += stepCost(content, cls, path[i - 1]!, path[i]!, ground) ?? 0;
+    const cp = stepCost(content, cls, path[i - 1]!, path[i]!, ground) ?? 0;
+    all += cp;
+    if (weatherAt(content, weather, path[i]!) === "sandstorm") storm += cp;
   }
-  return n;
+  return { all, storm };
 }
 
 /** The unit's vehicles that can break down, grouped by their adjustment: each group makes its own roll. */
@@ -138,7 +139,9 @@ export function breakdownColumnOf(table: BreakdownTable, points: number): number
 export function moveBreakdown(d: Draft, unit: Mut<Unit>, path: readonly HexId[]) {
   const table = d.content.rules.breakdown;
   if (path.length < 2) return;
-  unit.sandstormCp += sandstormCost(d.content, d.s as GameState, unit as Unit, path);
+  const sand = sandstormCost(d.content, d.s as GameState, moverOf(d.content, unit as Unit), path);
+  unit.sandstormCp += sand.storm;
+  if (sand.all > 0) unit.groundCp = (unit.groundCp ?? 0) + sand.all;
   if (!table) return;
   const groups = breakdownGroups(d.content, mayBreakDown(d.content, unit as Unit, unit.elements), d.s.clock.turn);
   const trucks = ownTrucks(d.content, d.s as GameState, unit as Unit);

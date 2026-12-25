@@ -26,14 +26,15 @@ import type { GameContent, Nation, RepairFacility, RepairPercent, Side, Trucks, 
 import { otherSide } from "./content.js";
 import type { Draft, Mut } from "./draft.js";
 import type { DiceThrow, ThrowMod } from "./dice.js";
-import { one } from "./dice.js";
-import { die } from "./draft.js";
+import { one, tens } from "./dice.js";
+import { die, twoDice } from "./draft.js";
+import { breakdownColumnOf, breakdownGroups, breakdownLoss, pathBreakdown, sandstormCost } from "./breakdown.js";
 import { mapIndex } from "./map-index.js";
 import { truckMineCost, trucksInMines } from "./construction.js";
 import { enemyCombatHexes, friendlyCombatHexes, pathTo, search, stepCost, zocMap } from "./movement.js";
-import type { BrokenDown, GameState, Question, ReplacementPoints, Unit } from "./state.js";
-import { combatToe, elementType, SIZE_ORDER, unitCpa } from "./units.js";
-import { weatherAt } from "./weather.js";
+import type { BrokenDown, Element, GameState, Question, ReplacementPoints, Unit } from "./state.js";
+import { combatToe, elementType, isFootElement, SIZE_ORDER, unitCpa } from "./units.js";
+import { sandstormShift, weatherAt } from "./weather.js";
 import { absorbUpgrades, plainType } from "./upgrades.js";
 import { facilityClosed, facilityLevel, repairFacilities } from "./sites.js";
 import { inHomePort } from "./commandos.js";
@@ -41,7 +42,7 @@ import { takeWeapons, absorbCaptured, isCaptured, isForeign, otherModelRoom, reo
 import { ask } from "./questions.js";
 import { drive, rideError } from "./ride.js";
 import { inReserve, repairSquadAt, squadServes } from "./squads.js";
-import { availableAt, NO_SUPPLIES, takeAt } from "./logistics.js";
+import { availableAt, fuelFor, fuelRateOf, NO_SUPPLIES, takeAt } from "./logistics.js";
 
 type Wreck = Mut<BrokenDown>;
 
@@ -199,11 +200,17 @@ function facilityAt(content: GameContent, state: GameState, side: Side, hex: Hex
   return usableFacilities(content, state, side).find((f) => f.hex === hex);
 }
 
+/** Tanks, and guns on tracks: they share the first column of the field repairs (22.8). */
+function onTracks(content: GameContent, type: string): boolean {
+  const t = content.elementTypes[type];
+  return t?.kind === "tank" || ((t?.kind === "gun" || t?.kind === "antitank") && t.breakdownShift !== undefined);
+}
+
 /** Can this wreck be repaired in the field where it is: broken down, with a friendly unit, field-repairable type. */
 function fieldRepairable(content: GameContent, state: GameState, w: BrokenDown): boolean {
   if (w.destroyed) return false;
   const kind = content.elementTypes[w.type]?.kind;
-  if (kind !== "tank" && kind !== "recce" && !truckOfWreck(w.type)) return false;
+  if (!onTracks(content, w.type) && kind !== "recce" && !truckOfWreck(w.type)) return false;
   return Object.values(state.units).some((u) => u.side === w.side && u.hex === w.hex);
 }
 
@@ -372,7 +379,7 @@ export function maintenance(d: Draft, side: Side) {
     let toe = list.reduce((n, w) => n + w.toe, 0);
     const kind = content.elementTypes[w0.type]?.kind;
     const squad = !facility && !!rules.squads && repairSquadAt(content, state, side, hex, w0);
-    toe = payForRepairs(d, side, hex, w0.destroyed ? "destroyed" : facility ? "facility" : kind === "tank" ? "fieldTank" : null, toe);
+    toe = payForRepairs(d, side, hex, w0.destroyed ? "destroyed" : facility ? "facility" : onTracks(content, w0.type) ? "fieldTank" : null, toe);
     if (toe <= 0) continue;
     let repaired = 0;
     let junked = 0;
@@ -545,6 +552,55 @@ export function shareOut(d: Draft, side: Side, hex: HexId, pts: Points, toe: num
 /** Replacement points stop alone only this far from any enemy combat unit. */
 const LONE_POINTS_DISTANCE = 6;
 
+interface PointsFuel {
+  /** Fuel for each 5 CP; 0 on foot and in the Land Game. */
+  readonly rate: number;
+  readonly full: number;
+  /** In the tanks and in the hex. */
+  readonly have: number;
+  /** CP that takes them. */
+  readonly budget: number;
+}
+
+/** Fuel at hand for vehicles on their way to a unit (20.45); their tanks hold enough for one CPA (49.14). */
+function pointsFuel(content: GameContent, state: GameState, r: ReplacementPoints): PointsFuel {
+  const rate = state.logistics && content.rules.logistics && !isFootElement(content, r as unknown as Element) ? r.toe * fuelRateOf(content, r.type) : 0;
+  if (rate <= 0) return { rate: 0, full: 0, have: 0, budget: Infinity };
+  const block = content.rules.logistics!.fuelBlockCp;
+  const full = (rate * (content.elementTypes[r.type]?.cpa ?? 0)) / block;
+  const have = Math.min(full, r.tank ?? full) + availableAt(content, state, r.side, r.hex, "fuel");
+  return { rate, full, have, budget: Math.floor(have / rate + 1e-9) * block };
+}
+
+/** The hex gives what it can, for the way and to fill up; the tanks the rest. */
+function payPointsFuel(d: Draft, r: Mut<ReplacementPoints>, fuel: PointsFuel, cost: number) {
+  if (fuel.rate <= 0) return;
+  const tank = Math.min(fuel.full, r.tank ?? fuel.full);
+  const need = fuelFor(d.content, fuel.rate, 0, cost);
+  const got = takeAt(d, r.side, r.hex, "fuel", need + fuel.full - tank);
+  r.tank = Math.max(0, Math.round((tank + got - need) * 100) / 100);
+}
+
+/** Vehicles on their way to a unit break down like any others (21.11). */
+function pointsBreakDown(d: Draft, r: Mut<ReplacementPoints>, path: readonly HexId[]) {
+  const { content } = d;
+  const state = d.s as GameState;
+  const table = content.rules.breakdown;
+  const own = [...breakdownGroups(content, [{ type: r.type, toe: r.toe, max: r.toe }], state.clock.turn).keys()][0];
+  if (!table || own === undefined || path.length < 2) return;
+  const points = Math.round(pathBreakdown(content, table, path, state));
+  if (points <= table.checkAbove) return;
+  const sand = sandstormCost(content, state, "vehicle", path);
+  const shift = own + (state.weather?.kind === "hot" ? 1 : 0) + sandstormShift(state, { groundCp: sand.all, sandstormCp: sand.storm });
+  const thrown = twoDice(d);
+  const { percent, lost } = breakdownLoss(table, Math.min(breakdownColumnOf(table, points) + shift, table.columns.length - 1), thrown.twoDigit, r.toe);
+  d.events.push({ type: "ReplacementsBrokeDown", id: r.id, side: r.side, hex: r.hex, elementType: r.type, toe: lost, dice: [tens("breakdown", thrown, { side: r.side, got: percent })] });
+  if (lost <= 0) return;
+  if (r.tank !== undefined) r.tank = Math.round(((r.tank * (r.toe - lost)) / r.toe) * 100) / 100;
+  r.toe -= lost;
+  addWreck(d, { side: r.side, origin: r.side, hex: r.hex, unitId: r.unitId ?? "", type: r.type, toe: lost, destroyed: false });
+}
+
 /** Truck Convoy Movement Phase: replacement points travel towards their unit (20.46). */
 export function moveReplacements(d: Draft, side: Side) {
   const { content } = d;
@@ -567,10 +623,14 @@ export function moveReplacements(d: Draft, side: Side) {
     if (r.ride && drive(d, r, goal, safe)) continue;
     const cpa = ((unit && unitCpa(content, unit)) || (content.elementTypes[r.type]?.cpa ?? 0)) - (r.cpSpent ?? 0);
     if (cpa <= 0) continue;
+    // Men on foot walk (8.17); vehicles burn fuel, from the hex or from their tanks (20.45).
+    const type = content.elementTypes[r.type];
+    const cls = type && isFootElement(content, r as unknown as Element) && cpa + (r.cpSpent ?? 0) <= content.rules.motorized.infantryCpa / 2 ? "foot" : "vehicle";
+    const fuel = pointsFuel(content, state, r as ReplacementPoints);
     // Never into an enemy zone of control unless a friendly unit holds the hex (20.42a).
     const reach = search(content, r.hex, {
-      cls: "vehicle",
-      budget: cpa,
+      cls,
+      budget: Math.min(cpa, fuel.budget),
       blocked: (h) => enemies.has(h) || (zoc.has(h) && !friends.has(h)),
       stopsIn: () => false,
       ground: state,
@@ -578,15 +638,27 @@ export function moveReplacements(d: Draft, side: Side) {
     });
     let best = r.hex;
     for (const h of reach.cost.keys()) if (safe(h) && hexDistance(h, goal) < hexDistance(best, goal)) best = h;
+    // Vehicles that would end their move with tanks too empty for another Stage stop where there is fuel, if that is on the way.
+    if (fuel.rate > 0 && best !== r.hex && best !== goal) {
+      const wet = (h: HexId) => h !== r.hex && safe(h) && hexDistance(h, goal) < hexDistance(r.hex, goal) && availableAt(content, state, side, h, "fuel") >= fuel.rate;
+      const left = fuel.have - fuelFor(content, fuel.rate, 0, reach.cost.get(best)!);
+      if (left < fuel.full && !wet(best)) {
+        const stop = [...reach.cost.keys()].filter(wet).sort((a, b) => hexDistance(a, goal) - hexDistance(b, goal))[0];
+        if (stop) best = stop;
+      }
+    }
     // Caught out where they stand: fall back to the nearest safe hex to their unit, even if farther from it.
     if (best === r.hex && !safe(r.hex)) {
       let bd = Infinity;
       for (const h of reach.cost.keys()) if (safe(h) && hexDistance(h, goal) < bd) [best, bd] = [h, hexDistance(h, goal)];
     }
     if (best === r.hex) continue;
+    const path = pathTo(reach, best) ?? [];
+    payPointsFuel(d, r, fuel, reach.cost.get(best)!);
     d.events.push({ type: "ReplacementsMoved", id: r.id, side, from: r.hex, to: best });
     r.hex = best;
-    trucksInMines(d, side, pathTo(reach, best) ?? [], "replacements", () => {
+    pointsBreakDown(d, r, path);
+    trucksInMines(d, side, path, "replacements", () => {
       r.toe -= 1;
     });
   }
@@ -628,6 +700,8 @@ function joinPoints(d: Draft) {
     const first = seen.get(key);
     if (!first) seen.set(key, r);
     else {
+      if (first.tank !== undefined && r.tank !== undefined) first.tank += r.tank;
+      else delete first.tank;
       first.toe += r.toe;
       r.toe = 0;
     }

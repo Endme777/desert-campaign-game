@@ -6,7 +6,8 @@ and does all the bookkeeping.
 
 **[Play it in the browser](https://endme777.github.io/desert-campaign-game/)**
 
-The first scenario is the Italian advance into Egypt in September 1940. More will
+There are two scenarios: the Italian advance into Egypt in September 1940, and the
+whole campaign up to February 1941. More will
 follow.
 
 ## Run it yourself

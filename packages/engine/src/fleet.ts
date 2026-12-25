@@ -61,8 +61,9 @@ export function createShips(content: GameContent, now: { readonly turn: number; 
 function canSail(content: GameContent, s: Ship): boolean {
   const rules = content.rules.fleet!;
   if (s.gun <= 0) return false;
-  if (s.at === "malta") return s.gun * 2 >= s.faceGun;
-  if (s.at === "port") return s.portStages === 0 && s.gun * 2 >= s.faceGun;
+  const fit = !s.crippled && s.gun * 2 >= s.faceGun;
+  if (s.at === "malta") return fit;
+  if (s.at === "port") return s.portStages === 0 && fit;
   return s.seaStages < rules.maxSeaStages && !s.fired;
 }
 
@@ -197,6 +198,8 @@ const engineers = (content: GameContent, e: Unit["elements"][number]) => element
 function setGun(s: Draft["s"]["ships"][number], gun: number) {
   s.faceAa ??= s.aa;
   s.gun = gun;
+  if (gun * 2 < s.faceGun) s.crippled = true;
+  else if (gun * 2 > s.faceGun) delete s.crippled;
   s.aa = gun <= 0 ? 0 : Math.max(1, Math.round((s.faceAa * gun) / s.faceGun));
 }
 

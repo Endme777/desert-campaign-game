@@ -12,7 +12,7 @@
  * - Under abstract air rules the Commonwealth bombs every convoy as it sails
  *   (32.63-32.66, 58.1), and the Axis loses three quarters of the fuel it
  *   unloads at a port (58.3).
- * - The Axis rear off the map (Graziani's Offensive is played on map sections
+ * - The Axis rear off the map (a scenario may be played on map sections
  *   C to E): stations with stocks, from which the rear's trucks and the Axis
  *   coastal ships carry supplies to the map, at the pace of their round trips.
  *   This stands in for driving and sailing off the map, until the western

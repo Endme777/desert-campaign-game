@@ -36,7 +36,7 @@ import { neighbourIds, canonicalHexId, hexDistance, isMapHex } from "./hex.js";
 import { mapIndex } from "./map-index.js";
 import { canMove, cpBudget, endsOnRoad, enemyCombatHexes, fitsStack, legalDestinations, reachableHexes, pathTo, reactionCandidates, reactionHexes, retreatHexes, sharingMoveMaps, zocMap } from "./movement.js";
 import { giveUp, sendCaptured } from "./captured.js";
-import { captureConvoysAt, convoyOrderError, hasConvoys, moveConvoys, resetConvoys } from "./convoys.js";
+import { captureConvoysAt, captureLoneConvoys, convoyOrderError, convoysReact, hasConvoys, moveConvoys, resetConvoys } from "./convoys.js";
 import { blowDump, blowError, destroyPipelinesAt, poisonError, poisonWell, siphon, siphonError } from "./fieldworks.js";
 import { groundUnitsReact, loadError, movePilot, movePilotError, raiseSquadron, raiseSquadronError, setLoad, takeOverPlanes } from "./squadrons.js";
 import { emergencyFlight, moveSquadron, moveSquadronError, transferError, transferPlanes } from "./air.js";
@@ -1211,6 +1211,7 @@ function startStage(d: Draft) {
     u.breakdownPoints = 0;
     u.breakdownColumn = -1;
     u.sandstormCp = 0;
+    delete u.groundCp;
     // Reserve status lasts until the end of the Operations Stage (18.14).
     u.reserve = 0;
     u.releasedFrom = 0;
@@ -1429,6 +1430,7 @@ function takeGround(d: Draft, unit: Unit, path: readonly HexId[], side: Side) {
     for (const h of path.slice(1)) {
       emergencyFlight(d, h, side);
       groundUnitsReact(d, h, side);
+      convoysReact(d, h, side);
       overrunSquadrons(d, h, side);
       // Dummy tanks are found out by whoever drives up to them (16.45).
       if (d.s.dummyTanks.some((t) => t.hex === h && t.side !== side)) d.s.dummyTanks = d.s.dummyTanks.filter((t) => t.hex !== h || t.side === side);
@@ -1700,6 +1702,7 @@ function settle(d: Draft): GameState {
     const side = p.side;
     if (p.kind === "movement") {
       captureHeadquarters(d, side);
+      captureLoneConvoys(d, side);
       const movable = sharingMoveMaps(() => Object.values(state.units)
         .filter((u) => u.side === side && !u.frozen && canMove(d.content, state, u.id))
         .map((u) => u.id));

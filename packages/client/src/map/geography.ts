@@ -242,7 +242,7 @@ const NAMES: readonly { readonly text: string; readonly at: LonLat; readonly kin
   { text: "Rhodes (Italian)", at: [28.0, 35.8], kind: "island" },
   { text: "Pantelleria", at: [12.0, 36.65], kind: "island" },
   { text: "MEDITERRANEAN SEA", at: [19.2, 34.6], kind: "sea" },
-  { text: "Gulf of Sirte", at: [17.3, 31.75], kind: "sea" },
+  { text: "Gulf of Sirte", at: [16.6, 32.0], kind: "sea" },
   { text: "Tyrrhenian Sea", at: [12.3, 39.6], kind: "sea" },
   { text: "Ionian Sea", at: [18.4, 37.9], kind: "sea" },
   { text: "Aegean Sea", at: [25.1, 38.7], kind: "sea" },
@@ -316,6 +316,7 @@ export class Geography {
   private readonly coasts: P[][];
   private readonly borders: P[][];
   private readonly dots: P[] = [];
+  private readonly onBoard: (p: P) => boolean;
 
   static make(content: GameContent): Geography | null {
     const project = fitWorld(content);
@@ -364,13 +365,13 @@ export class Geography {
 
     // Names that would lie on the board are left to the board.
     const { hexes } = mapIndex(content);
-    const onBoard = (p: P) => {
+    this.onBoard = (p: P) => {
       const h = hexAt(p.x, p.y);
       return h !== null && hexes.has(h);
     };
     for (const n of NAMES) {
       const at = project(n.at);
-      if (onBoard(at)) continue;
+      if (this.onBoard(at)) continue;
       const t = new Text({
         text: n.text,
         style: {
@@ -534,6 +535,9 @@ export class Geography {
       // Kept inside the frame.
       const half = t.width / 2 + 6 * px;
       t.x = Math.min(Math.max(at.x, x + half), x + width - half);
+      // The board would cut off a name that reaches under it.
+      const mid = t.y - (t.anchor.y - 0.5) * t.height;
+      if ([-1, 0, 1].some((k) => this.onBoard({ x: t.x + k * (half - 6 * px), y: mid }))) t.visible = false;
     }
   }
 }

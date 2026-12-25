@@ -1,29 +1,39 @@
 ---
 id: victory
 term: Victory conditions
-aliases: [victory, winning, Strategic Victory, Decisive Victory, Tactical Victory]
-short: In Graziani's Offensive each side has three levels of victory, each requiring it to take and hold certain towns at the end while keeping them connected to supply.
+aliases: [victory, winning, triumph, Narrow victory]
+short: Decided when the scenario ends, by which towns each side holds with a combat unit in supply. The Italian Advance goes by the best goal reached; the Italian Campaign counts points for ten places.
 rules: []
-related: [grazianiOffensive, supplyUnit, garrison]
+related: [italianAdvance, supplyUnit, garrison]
 ---
-Victory is decided at the end of the scenario. Every objective must be
-*held* by a combat unit and that unit must be able to trace supply back
-along the required route. Ground taken but cut off doesn't count.
+Every objective must be *held* by a combat unit, and that unit must be able
+to trace supply back to its side's bases. Ground taken but cut off does not
+count.
 
-**Italian levels**
-- *Tactical:* capture Sidi Barrani and still hold the frontier positions
-  (Sollum, Fort Maddalena and Giarabub), supplied from Tobruk. This is
-  roughly what was achieved historically.
-- *Decisive:* hold both Mersa Matruh and the oasis of Siwa, supplied from
-  Tobruk.
-- *Strategic:* reach the Nile, holding any part of Alexandria or Cairo with
-  a unit that can be supplied from the map section west of the Delta.
+**The Italian Advance into Egypt.** The first line that is true decides:
+- *Italian triumph:* the Axis holds Alexandria.
+- *Commonwealth triumph:* the Commonwealth holds Bardia.
+- *Italian victory:* the Axis holds Mersa Matruh.
+- *Commonwealth victory:* the Commonwealth holds Sidi Barrani.
+- *Narrow Italian victory:* the Axis holds Sidi Barrani, which is as far as
+  the army came in 1940.
+- Otherwise it is a draw.
 
-**Commonwealth levels** (supply must trace by road back to Alexandria or
-Cairo)
-- *Tactical:* hold Sollum, Halfaya Pass and Siwa.
-- *Decisive:* also take Bardia, Fort Maddalena and Sidi Omar.
-- *Strategic:* take Tobruk.
+**The Italian Campaign.** An Axis unit in supply in Alexandria is a triumph.
+An Axis with no unit left in supply has lost outright. Otherwise each side
+adds up its points:
 
-The rules do not say what happens if neither side reaches any level,
-or if both do.
+- Mersa Matruh: 60 for the Axis, 0 for the Commonwealth
+- Siwa: 10 for the Axis, 0 for the Commonwealth
+- Sidi Barrani: 20 for the Axis, 5 for the Commonwealth
+- Bardia: 10 for the Axis, 20 for the Commonwealth
+- Giarabub: 5 for the Axis, 5 for the Commonwealth
+- Tobruk: 20 for the Axis, 40 for the Commonwealth
+- Derna: 10 for the Axis, 20 for the Commonwealth
+- Benghazi: 10 for the Axis, 40 for the Commonwealth
+- Agedabia: 5 for the Axis, 10 for the Commonwealth
+- El Agheila: 0 for the Axis, 25 for the Commonwealth
+
+A lead of 30 points is a victory, a lead of 100 a decisive one, and less
+than 30 a narrow one. Equal
+points are a draw.

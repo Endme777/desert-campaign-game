@@ -284,7 +284,7 @@ function NewPlanes(p: Of<"newPlanes">) {
       <h3>New planes arrive</h3>
       <p>
         Planes left to the game go to <Term id="aircraft">squadrons</Term> that are short of them, the rest to a base in the rear.
-        {Object.entries(q.limit).map(([h, n]) => ` ${hexName(content, h)} takes ${n === 0 ? "no more" : `${n} more`} this month.`)}
+        {Object.entries(q.limit).map(([h, n]) => ` ${hexName(content, h)} takes ${n === 0 ? "no more" : `${n} more`} now.`)}
       </p>
       <table>
         <tbody>

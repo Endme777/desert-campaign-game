@@ -76,7 +76,8 @@ export function vehicleToe(content: GameContent, unit: Unit): number {
   return n;
 }
 
-function fuelRateOf(content: GameContent, type: string): number {
+/** Fuel a TOE point of this type burns for each 5 CP (49.13). */
+export function fuelRateOf(content: GameContent, type: string): number {
   const t = content.elementTypes[type]!;
   if (t.fuelRate !== undefined) return t.fuelRate;
   // Headquarters and every vehicle burn fuel (49.12); the charts give no rate for some, so 1.
@@ -611,7 +612,8 @@ export function storesNeed(content: GameContent, unit: Unit): number {
   for (const e of unit.elements) {
     if (e.toe <= 0) continue;
     const t = elementType(content, e);
-    n += e.toe * (e.type === guard ? s.guard : LIGHT_EATERS.has(t.kind) ? s.hqOrEngineer : s.perToe);
+    // A headquarters or an engineer unit takes its one point as a whole (51.13).
+    n += LIGHT_EATERS.has(t.kind) ? s.hqOrEngineer : e.toe * (e.type === guard ? s.guard : s.perToe);
   }
   return n;
 }
@@ -644,6 +646,9 @@ export function distributeStores(d: Draft) {
       }
     }
   }
+  // Replacement points on their way eat like the units they are for (20.45), as far as there is anything.
+  const meals = d.s.replacements.filter((p) => p.trainingLeft === 0 && p.order !== null && !isOasis(content, p.hex));
+  for (const p of meals) takeAt(d, p.side, p.hex, "stores", LIGHT_EATERS.has(content.elementTypes[p.type]?.kind ?? "") ? r.stores.hqOrEngineer : p.toe * r.stores.perToe);
   for (const u of Object.values(d.s.units)) {
     const log = u.log;
     if (!log) continue;
@@ -676,27 +681,43 @@ export function distributeStores(d: Draft) {
     }
     pasta(d, u);
   }
+  starve(d);
 }
 
-/** A unit that went without stores: a Disorganization Point, and infantry losses every second Game-Turn (51.21, 51.22). */
+/** A unit that went without stores takes a Disorganization Point (51.21); its infantry's losses come in `starve`. */
 function hungry(d: Draft, u: MUnit) {
   const log = u.log!;
-  const r = rulesOf(d.content);
   log.hungryTurns += 1;
   u.cohesion -= 1;
   d.events.push({ type: "NoStores", unitId: u.id, turns: log.hungryTurns });
-  if (log.hungryTurns % 2 !== 0) return;
-  const percent = (log.hungryTurns / 2) * r.stores.lossPercentPerTwoTurns;
-  let lost = 0;
-  for (const e of u.elements) {
-    if (e.toe <= 0 || !isFootElement(d.content, e)) continue;
-    const n = Math.min(e.toe, Math.round((e.toe * percent) / 100));
-    e.toe -= n;
-    lost += n;
+}
+
+/** Every second Game-Turn in a row without stores costs the infantry a share of its points, counted over all the units in a hex (51.22). */
+function starve(d: Draft) {
+  const r = rulesOf(d.content);
+  const hexes = new Map<string, MUnit[]>();
+  for (const u of Object.values(d.s.units)) {
+    const turns = u.log?.hungryTurns ?? 0;
+    if (turns > 0 && turns % 2 === 0) hexes.set(`${u.side}|${u.hex}`, [...(hexes.get(`${u.side}|${u.hex}`) ?? []), u]);
   }
-  if (lost > 0) {
-    d.s.totals[u.side].toeLost += lost;
-    d.events.push({ type: "SupplyAttrition", unitId: u.id, toe: lost, cause: "stores" });
+  for (const units of hexes.values()) {
+    const share = (u: MUnit) => ((u.log!.hungryTurns / 2) * r.stores.lossPercentPerTwoTurns) / 100;
+    const men = units.flatMap((u) => u.elements.filter((e) => e.toe > 0 && isFootElement(d.content, e)).map((e) => ({ u, e, due: e.toe * share(u), lost: 0 })));
+    let left = Math.round(men.reduce((n, m) => n + m.due, 0) + 1e-9);
+    // Each loses its part; what is left over goes by the biggest remainder.
+    while (left > 0) {
+      const next = men.filter((m) => m.e.toe > 0).sort((a, b) => b.due - b.lost - (a.due - a.lost) || a.u.id.localeCompare(b.u.id))[0];
+      if (!next) break;
+      next.e.toe -= 1;
+      next.lost += 1;
+      left--;
+    }
+    for (const u of units) {
+      const lost = men.reduce((n, m) => n + (m.u === u ? m.lost : 0), 0);
+      if (lost === 0) continue;
+      d.s.totals[u.side].toeLost += lost;
+      d.events.push({ type: "SupplyAttrition", unitId: u.id, toe: lost, cause: "stores" });
+    }
   }
 }
 

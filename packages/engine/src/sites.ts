@@ -53,6 +53,13 @@ function engineersIn(content: GameContent, units: readonly Unit[]): "battalion" 
   return best;
 }
 
+/** A battalion of engineers in the unit, or a headquarters with engineers; of the Commonwealth's only, where `hq` says so (23.24, 26.24, 26.25). */
+export function engineerBattalion(content: GameContent, unit: Unit, hq: "any" | "commonwealth"): boolean {
+  if (engineersIn(content, [unit]) === "battalion") return true;
+  if (hq === "commonwealth" && unit.side !== "commonwealth") return false;
+  return unit.elements.some((e) => e.toe > 0 && elementType(content, e).kind === "hq" && elementType(content, e).engineering === true);
+}
+
 /** An infantry battalion with this many points in it (24.53, 24.66). */
 function infantryIn(content: GameContent, units: readonly Unit[], toe: number): boolean {
   return units.some((u) => u.elements.some((e) => elementType(content, e).kind === "infantry" && !elementType(content, e).engineering && e.toe >= toe));

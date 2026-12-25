@@ -15,4 +15,4 @@ Only one commander is in the game personally. The Rommel counter:
 - on a rare roll each week is away in Germany, and the Axis initiative
   drops for that week.
 
-Rommel does not appear in Graziani's Offensive.
+He came to Africa in February 1941, after both scenarios.

@@ -263,6 +263,25 @@ describe("air transport and emergency flight (42.3, 42.4, 37.3)", () => {
     expect(after.logistics!.dumps.find((x) => x.hex === "C0808" && x.side === "commonwealth")!.stores).toBe(30);
   });
 
+  it("lets transports stay where they land, twice as far away (42.32)", () => {
+    const base = content([infantry("a1", "axis", "C0303"), infantry("c1", "commonwealth", "C0808")], [transports]);
+    const scout = base.rules.air!.aircraft["demo-scout"]!;
+    const far = airDistance(base, "C1010", "C0505")!;
+    const c: GameContent = {
+      ...base,
+      rules: { ...base.rules, air: { ...base.rules.air!, aircraft: { ...base.rules.air!.aircraft, "demo-scout": { ...scout, range: far - 1 } } } },
+      scenario: { ...base.scenario, air: { ...base.scenario.air!, facilities: [...base.scenario.air!.facilities, { hex: "C0505", kind: "airfield" }] } },
+    };
+    let s = createGame(c, 1, { logistics: true, air: true }).state;
+    s = ok(apply(c, s, { type: "ChooseOrder", side: "axis", goFirst: false }));
+    const mission = { squadronId: "cw-t", type: "demo-scout", planes: 4, kind: "transport" as const, target: "C0505", cargo: { ammo: 0, fuel: 0, stores: 30, water: 0 } };
+    expect(apply(c, s, { type: "AssignAirMissions", side: "commonwealth", missions: [mission] }).ok).toBe(false);
+    expect(apply(c, s, { type: "AssignAirMissions", side: "commonwealth", missions: [{ ...mission, kind: "drop", stay: true }] }).ok).toBe(false);
+    s = ok(apply(c, s, { type: "AssignAirMissions", side: "commonwealth", missions: [{ ...mission, stay: true }] }));
+    expect(s.air!.stranded).toEqual([{ side: "commonwealth", nation: "commonwealth", hex: "C0505", type: "demo-scout", planes: 4 }]);
+    expect(s.logistics!.dumps.find((x) => x.hex === "C0505" && x.side === "commonwealth")!.stores).toBe(30);
+  });
+
   it("lets ready planes escape when the enemy comes next to their base", () => {
     const refuge: AirSetup["squadrons"][number] = { id: "ax-r", side: "axis", nation: "italian", hex: "C0105", planes: [{ type: "demo-bomber", count: 1, ready: 0 }] };
     const base = content([infantry("a1", "axis", "C0303"), { ...infantry("c1", "commonwealth", "C0104"), elements: [{ type: "light-tank", toe: 6 }] }], [bombers, refuge]);

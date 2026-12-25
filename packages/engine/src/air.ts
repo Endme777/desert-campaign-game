@@ -394,8 +394,10 @@ export function airMissionError(content: GameContent, state: GameState, side: Si
     }
     const dist = airDistance(content, sq.hex, target);
     if (dist === null) return `${t.name} cannot fly from ${sq.hex} to ${target} (37.4)`;
-    if (dist > t.range) return `${t.name} cannot reach ${target} (range ${t.range})`;
-    // No flight into or out of a sandstorm or rainstorm (37.22).
+    if (m.stay && m.kind !== "transport") return "Only transports stay where they land (42.32)";
+    const range = t.range * (m.stay ? 2 : 1);
+    if (dist > range) return `${t.name} cannot reach ${target} (range ${range})`;
+    // A storm, of sand or rain, at either end grounds the planes (37.22).
     if (stormy(content, state, sq.hex) || stormy(content, state, target)) return "No flying into or out of a storm (37.22)";
     if (m.night) {
       // Only missions the plane may fly at night, and no reconnaissance, strafing or flak suppression then (39.42, 41.41).
@@ -1419,6 +1421,15 @@ function comeHome(d: Draft, planes: readonly Plane[]) {
       continue;
     }
     if (p.dead) continue;
+    // Transports that stay where they landed wait there for a ground unit to look after them (42.32).
+    if (p.mission.stay && !p.aborted) {
+      const left = (air.stranded ??= []);
+      const type = baseType(content, p.typeId);
+      const same = left.find((x) => x.side === p.side && x.nation === sq.nation && x.hex === p.hex && x.type === type);
+      if (same) same.planes++;
+      else left.push({ side: p.side, nation: sq.nation, hex: p.hex, type, planes: 1 });
+      continue;
+    }
     const reach = (h: HexId) => {
       const dist = airDistance(content, p.hex, h);
       return dist === null ? !p.shortRange : dist <= p.type.range;
@@ -1728,7 +1739,7 @@ export function airReinforcements(d: Draft) {
   }
 }
 
-/** The bases the owners name for this Game-Turn's planes (34.81): any in the rear, but Malta takes only a tenth of a month's. */
+/** The bases the owners name for this Game-Turn's planes (34.81): any in the rear, but Malta takes only a tenth of a month's, and the Commonwealth's bases off the map no more than they have room for. */
 function chooseBases(d: Draft): Map<unknown, HexId> {
   const { content } = d;
   const air = d.s.air!;
@@ -1750,6 +1761,17 @@ function chooseBases(d: Draft): Map<unknown, HexId> {
       const total = all.filter((r) => r.side === side && month(r.turn) === month(turn)).reduce((n, r) => n + r.count, 0);
       const sent = air.maltaSent?.month === month(turn) ? air.maltaSent.planes : 0;
       limit[malta] = Math.max(0, Math.floor(total / 10) - sent);
+    }
+    if (side === "commonwealth") {
+      const size = squadronSize(content, mine[0]!.nation, turn);
+      const coming = rows.reduce((n, r) => n + r.planes, 0);
+      for (const b of bases) {
+        const f = isMapHex(b) ? undefined : air.facilities.find((x) => x.hex === b);
+        if (!f) continue;
+        const there = air.squadrons.filter((s) => s.hex === b);
+        const room = Math.max(0, (f.level - there.length) * size) + there.reduce((n, s) => n + Math.max(0, size - s.planes.reduce((m, p) => m + p.ready + p.unready, 0)), 0);
+        if (room < Math.min(limit[b] ?? Infinity, coming)) limit[b] = room;
+      }
     }
     const { to } = ask(d, side, { ask: "newPlanes", rows, limit, suggested: { ask: "newPlanes", to: rows.map(() => null) } });
     to.forEach((h, i) => {

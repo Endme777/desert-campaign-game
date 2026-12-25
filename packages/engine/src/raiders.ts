@@ -157,7 +157,7 @@ function spotRoll(d: Draft, u: MUnit, hex: HexId): boolean {
 function loseRaider(d: Draft, u: MUnit, reason = "raider lost") {
   // Commandos who travel with it share its fate (27.88).
   const with_ = escorted(d.s as GameState, u.id);
-  d.s.raidersLost.push({ side: u.side, turn: d.s.clock.turn });
+  d.s.raidersLost.push({ side: u.side, turn: d.s.clock.turn, stage: d.s.clock.stage });
   for (const x of [u, ...(with_ ? [with_] : [])]) {
     d.s.totals[x.side].unitsLost += 1;
     d.events.push({ type: "UnitEliminated", unitId: x.id, name: x.name, side: x.side, reason });
@@ -195,6 +195,9 @@ export function searchForRaiders(d: Draft, mover: MUnit, path: readonly HexId[])
   for (const h of path.slice(1)) {
     const found = (Object.values(d.s.units) as MUnit[]).filter((r) => r.raider && !r.escort && r.side !== mover.side && r.hex === h && !slips(d, r, mover));
     if (found.length === 0) continue;
+    // Its owner may leave them alone (27.44).
+    const { pick } = ask(d, mover.side, { ask: "pick", about: "searchRaider", hex: h, options: [{ n: 0 }, { n: 1 }], suggested: { ask: "pick", pick: 1 } });
+    if (pick === 0) continue;
     mover.raidedThisStage = true;
     mover.cpSpent += rules.spotCp;
     for (const r of found) spotRoll(d, r, h);
@@ -212,7 +215,9 @@ export function formRaiderError(content: GameContent, state: GameState, side: Si
   if (u.morale < u.trainedMorale) return "Only fully trained units may form raiders (27.12)";
   if (!u.elements.some((e) => e.toe > 0 && elementType(content, e).kind === "recce")) return "Raiders are formed from recce or armoured car points (27.13)";
   const active = Object.values(state.units).filter((o) => o.side === side && o.raider && !o.escort).length;
-  const waiting = state.raidersLost.filter((l) => l.side === side && state.clock.turn - l.turn < rules.reformTurns).length;
+  // Its place is free again in the Stage after the one it was lost in, so many Game-Turns later (27.16).
+  const stages = (turn: number, stage: number) => turn * content.rules.stagesPerTurn + stage;
+  const waiting = state.raidersLost.filter((l) => l.side === side && stages(state.clock.turn, state.clock.stage) <= stages(l.turn + rules.reformTurns, l.stage ?? 0)).length;
   if (active + waiting >= rules.maxPerSide[side]) return "No more raiders can be formed now (27.11, 27.16)";
   return null;
 }
@@ -382,15 +387,23 @@ function lightRaid(d: Draft, side: Side, u: MUnit, target: HexId, what: Exclude<
         destroyed = 1;
         break;
       case "planes": {
-        // At least a tenth (27.54); the most numerous types first.
+        // At least a tenth (27.54), of the types the raiders pick; by themselves the most numerous.
         let left = Math.ceil((grounded(d.s as GameState, enemy, target) * (rules.planeLossPercent ?? 0)) / 100);
         destroyed = left;
         const parked = d.s.air!.squadrons.filter((s) => s.side === enemy && s.hex === target).flatMap((s) => s.planes);
+        const count = (type: string) => parked.reduce((n, p) => n + (p.type === type ? p.ready + p.unready : 0), 0);
         while (left > 0) {
-          const p = [...parked].sort((a, b) => b.ready + b.unready - a.ready - a.unready)[0]!;
-          if (p.ready > 0) p.ready--;
-          else p.unready--;
-          left--;
+          const types = [...new Set(parked.map((p) => p.type))].filter((t) => count(t) > 0).sort((a, b) => count(b) - count(a) || a.localeCompare(b));
+          if (types.length === 0) break;
+          const { pick } = types.length < 2 ? { pick: 0 } : ask(d, side, { ask: "pick", about: "raidedPlanes", hex: target, options: types.map((type) => ({ type, n: Math.min(left, count(type)) })), suggested: { ask: "pick", pick: 0 } });
+          for (const p of parked) {
+            if (p.type !== types[pick]) continue;
+            const ready = Math.min(left, p.ready);
+            p.ready -= ready;
+            const unready = Math.min(left - ready, p.unready);
+            p.unready -= unready;
+            left -= ready + unready;
+          }
         }
         break;
       }

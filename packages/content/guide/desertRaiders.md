@@ -32,4 +32,5 @@ them for their colour, and they can be a real nuisance.
 
 The commandos of the Commonwealth have a page of their own.
 
-These units do not appear in Graziani's Offensive.
+Long-range patrols take part in the Italian Campaign, not in the shorter
+Italian Advance. The German group is in neither.

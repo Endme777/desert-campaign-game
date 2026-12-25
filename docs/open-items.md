@@ -1,0 +1,24 @@
+# Open items
+
+## Computer player and the newest rules
+- Do not leave convoys alone next to the enemy, who can capture them: park them with troops.
+- Clear mines only with engineer battalions, or a Commonwealth headquarters with engineers.
+- Allow two works in one hex; the planner still skips any hex with a work.
+- Replacement vehicles on the way need fuel along the route and can break down: plan for that.
+
+## Computer player in general
+- Offensives send one unit to each weak point and attack one at a time; they should gather on fewer targets.
+- Infantry out of ammunition walk back to a dump and return. Waiting for lorries made it worse.
+- Own losses, retreats, splitting guns and aiming at a reported unit take the game's suggestion; so does what its flak fires at.
+- Not done: sending captured vehicles, giving up hopeless units, leaving units out of patrol reports, battalions leaving a formation to react, planning again after a reaction, falling back with rear units, stepping into vacated hexes, going for very disorganized units.
+- Moving its replacement points, prisoners and guards out of the way.
+- Supply on long advances: a chain of dumps ahead of an advance; coastal ships carry one kind of supply a voyage.
+- Fleet: attacking ships at sea and in port, keeping damaged ships home and heavy ships out of threatened harbours.
+- Air war: bombing ports, mines, flak, strafing, parachute drops, new ground units, when to turn back; bombing roads and railways on purpose.
+- Air Game with simple supply: bombing supply units, flying supply forward, where to keep depots.
+- Escorts, diverting convoys, choosing where arrivals land, recovering abandoned vehicles, blowing up supplies when falling back, setting up its own forces.
+
+## Game
+- More scenarios: from March 1941, the winter of 1941, the summer and autumn of 1942.
+- A tutorial, and play for two people.
+- Speed of convoy planning.

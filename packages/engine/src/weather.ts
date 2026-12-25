@@ -78,8 +78,9 @@ function hotWeatherFuelLoss(d: Draft, percent: number) {
   }
 }
 
-/** Is the column shift for sandstorm due: at least half the CP spent this Stage went into sandstorm hexes? */
-export function sandstormShift(state: Pick<GameState, "weather">, unit: { cpSpent: number; sandstormCp: number }): number {
-  if (state.weather?.kind !== "sandstorm" || unit.cpSpent <= 0) return 0;
-  return unit.sandstormCp * 2 >= unit.cpSpent ? 1 : 0;
+/** Is the column shift for sandstorm due: at least half of what the unit has spent on moving went into sandstorm hexes (21.37)? */
+export function sandstormShift(state: Pick<GameState, "weather">, unit: { groundCp?: number; sandstormCp: number }): number {
+  const moved = unit.groundCp ?? 0;
+  if (state.weather?.kind !== "sandstorm" || moved <= 0) return 0;
+  return unit.sandstormCp * 2 >= moved ? 1 : 0;
 }

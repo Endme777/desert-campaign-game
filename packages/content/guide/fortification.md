@@ -26,5 +26,4 @@ battalion of some strength must sit in the hex for three full Stages, with a
 large amount of stores. Not in mountains, salt marsh, sand desert, cities or
 the Delta, and new works not inside an enemy zone of control.
 
-In Graziani's Offensive no constructed fortifications exist at the start;
-only the cities' built-in defences.
+Both scenarios start with only the cities' built-in defences.

@@ -31,4 +31,4 @@ terrain outside cities and enemy zones. An engineer unit resting a full
 Stage in a minefield clears it. They can take up your own side's fields too, if
 you order it.
 
-In Graziani's Offensive there are no minefields at the start.
+Both scenarios start without minefields.

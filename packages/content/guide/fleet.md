@@ -18,8 +18,8 @@ two Stages in port, and no ship may stay at sea for long without resting.
 
 **Damage.** Ships can be hit by bombs and torpedoes, by emplaced coastal guns
 and heavy artillery in the same hex, and in the harbour of Alexandria by raids.
-Each point of damage takes one off the guns. A ship below half its rating stays
-in port. Six Stages in a row in Alexandria repair one point.
+Each point of damage takes one off the guns. A ship that falls
+below half its rating stays in port until it is back above the half. Six Stages in a row in Alexandria repair one point.
 
 **Malta.** Up to five ships can lie at Malta. The way there and back takes a
 Stage each, and from Malta a ship can only sail home.
@@ -30,5 +30,3 @@ Commonwealth engineers who end a Stage in Tobruk destroy it.
 
 **Troop transport.** The Commonwealth can carry troops between its ports
 once per Stage per port, limited by the ports' capacity. The Axis cannot.
-
-In Graziani's Offensive the fleet cannot leave port during the first week.

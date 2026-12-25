@@ -21,5 +21,5 @@ fighting. Units surrender when:
 You may also surrender any units voluntarily rather than let them be
 destroyed. Surrendered troops become [prisoners](prisoners).
 
-**Why this matters in Graziani's Offensive.** Supply runs thin across the
+**Why this matters.** Supply runs thin across the
 desert. A garrison without ammunition is not a speed bump but a gift.

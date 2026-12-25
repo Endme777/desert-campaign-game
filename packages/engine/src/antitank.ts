@@ -84,7 +84,7 @@ function underStrengthAntiTank(content: GameContent, state: GameState, parent: U
 
 /** Whether every Axis anti-tank unit is up to the share of its strength 19.82 asks for. */
 function antiTankUnitsReady(content: GameContent, state: GameState, side: Side, share: number): boolean {
-  for (const u of Object.values(state.units)) {
+  for (const u of [...Object.values(state.units), ...(state.offMap ?? []).map((o) => o.unit)]) {
     if (u.side !== side) continue;
     const groups = new Map<string, Element[]>();
     for (const e of u.elements) {

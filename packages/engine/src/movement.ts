@@ -531,7 +531,8 @@ export function reactionCandidates(content: GameContent, before: GameState, afte
   const where = at ?? mover.hex;
   const side = otherSide(mover.side);
   const zocBefore = zocMap(content, before, mover.side);
-  const friendsBefore = friendlyCombatHexes(content, before, side);
+  // Troops beside it in its hex, not the unit itself, free it from the enemy's zone of control (8.53c, 10.26).
+  const others = Object.values(before.units).filter((x) => x.side === side && isCombatUnit(content, x));
   const moverCpa = unitCpa(content, mover);
   const SIZES = ["hq", "company", "battalion", "brigade", "superBrigade", "division"];
   const parts = new Set(also.map((u) => u.id));
@@ -540,7 +541,7 @@ export function reactionCandidates(content: GameContent, before: GameState, afte
     if (u.side !== side || (!isCombatUnit(content, u) && !rommel) || u.engaged || u.raider || u.garrison || u.holdUntilAssaulted || bombed(u)) continue;
     if (hexDistance(u.hex, where) !== 1) continue;
     if (moveClass(content, u) !== "vehicle") continue; // 8.53a
-    if (zocBefore.has(u.hex) && !friendsBefore.has(u.hex) && (before.units[u.id] || parts.has(u.id)) && !rommel) continue; // 8.53c
+    if (zocBefore.has(u.hex) && (before.units[u.id] || parts.has(u.id)) && !rommel && !others.some((x) => x.hex === u.hex && x.id !== u.id)) continue; // 8.53c
     const cpa = unitCpa(content, u);
     if (cpa <= 0) continue;
     // 8.53b with 8.54: a much faster mover pins it, unless too small to pin it.

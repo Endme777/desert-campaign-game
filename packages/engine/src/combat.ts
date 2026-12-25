@@ -39,9 +39,11 @@ import { abandonVehicles, strandedAt } from "./marsh.js";
 import { infantryToe, takePrisoners } from "./prisoners.js";
 import { reportOf, seemsArmored } from "./view.js";
 import { isWeapon, takeEquipment, takeWeapons } from "./captured.js";
-import { builtFort, dummyTanksExposed, fortLevel, hasEngineers, minefieldDefenceShift } from "./construction.js";
+import { builtFort, dummyTanksExposed, fortLevel, minefieldDefenceShift } from "./construction.js";
+import { engineerBattalion } from "./sites.js";
 import { bombardStrength, hitShips, hulkTarget, landGuns, seaPoints, shipsAt, shoreGuns } from "./fleet.js";
 import { rememberLost } from "./rebuild.js";
+import { captureLoneConvoys } from "./convoys.js";
 import { captureHeadquarters, reduceToHeadquarters, strikeLostBattalions } from "./headquarters.js";
 import { isRommel, rommelMorale } from "./rommel.js";
 import type { BracketUse } from "./units.js";
@@ -1191,7 +1193,7 @@ function assaultDifferential(
     // Minefields favour the side that laid them (26.26).
     diff -= Math.max(...targets.map((h) => minefieldDefenceShift(content, state, attackers[0]!.side, from, h)));
     // Engineers help against a built fortification, not a city (23.24).
-    if (targets.some((h) => builtFort(content, state, h)) && attackers.some((u) => !u.pinned && hasEngineers(content, u))) diff += content.rules.construction?.engineerFortShift ?? 0;
+    if (targets.some((h) => builtFort(content, state, h)) && attackers.some((u) => !u.pinned && engineerBattalion(content, u, "any"))) diff += content.rules.construction?.engineerFortShift ?? 0;
   }
   // Weapons without any rating for defence, alone in a hex, are easy prey (15.54).
   const helpless = defenders.length > 0 && def.length > 0 && def.every((p) => (p.t.bracketedAssault ? p.rating : p.t.assaultDefense) <= 0);
@@ -1820,6 +1822,7 @@ function resolveAssault(d: Draft, order: AssaultOrder, side: Side, elsewhere: (i
     removeDestroyed(d, "destroyed in the retreat");
   }
   captureHeadquarters(d, side);
+  captureLoneConvoys(d, side);
   const stillThere = targets.some((h) => defendersAt(content, d.s as GameState, h, defenderSide).length > 0);
   if (!stillThere) for (const u of attackers) if (d.s.units[u.id]) u.cohesion = Math.min(rules.cohesion.max, u.cohesion + rules.cohesion.vacateGain);
   return basic;

@@ -23,4 +23,5 @@ sections; the rest has normal weather.
   vehicles in the Delta are stuck off the roads; no construction, flying or
   patrols; dry wells refill.
 
-Graziani's Offensive takes place at the turn from summer to autumn.
+The Italian Advance takes place in autumn; the Italian Campaign goes on
+through the winter.
