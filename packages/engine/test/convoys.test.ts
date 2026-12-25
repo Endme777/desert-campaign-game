@@ -31,6 +31,34 @@ const base: DumpSetup = { side: "axis", hex: "C0101", ammo: 300, fuel: 2000, sto
 const enemy = infantry("c1", "commonwealth", "C1010");
 
 describe("truck convoys", () => {
+  it("fill up with water at a bir: 1 CP and a roll, no more than the trucks carry, and none from a dry or poisoned well (52.13-52.16, 52.45)", () => {
+    const plain = logisticsContent([enemy], [], [{ side: "axis", hex: "C0303", trucks: { light: 0, medium: 5, heavy: 0 } }]);
+    const c: GameContent = { ...plain, map: { ...plain.map, wells: { C0303: "bir" } } };
+    const s = toConvoys(c);
+    const id = s.logistics!.convoys[0]!.id;
+    const r = apply(c, s, { type: "MoveConvoys", side: "axis", orders: [{ convoyId: id, drawWell: true }] });
+    const after = ok(r);
+    const cv = after.logistics!.convoys[0]!;
+    const drawn = r.ok ? r.events.filter((x) => x.type === "WellDrawn") : [];
+    expect(drawn).toHaveLength(1);
+    const e = drawn[0]! as unknown as { water: number; dice: { dice: number[] }[] };
+    const roll = e.dice[0]!.dice[0]!;
+    expect(e.water).toBe(c.rules.logistics!.water.bir[roll - 1]);
+    expect(cv.cargo.water).toBe(Math.min(e.water, room(c, cv.trucks, { ammo: 0, fuel: 0, stores: 0, water: 0 }, "water")));
+    expect(cv.cpSpent).toBe(c.rules.logistics!.water.drawCp);
+    // Without the order, or at a dry or poisoned well, it gets nothing.
+    expect(ok(apply(c, s, { type: "MoveConvoys", side: "axis", orders: [{ convoyId: id }] })).logistics!.convoys[0]!.cargo.water).toBe(0);
+    const dry: GameState = { ...s, logistics: { ...s.logistics!, depleted: ["C0303"] } };
+    expect(ok(apply(c, dry, { type: "MoveConvoys", side: "axis", orders: [{ convoyId: id, drawWell: true }] })).logistics!.convoys[0]!.cargo.water).toBe(0);
+    const poisoned: GameState = { ...s, logistics: { ...s.logistics!, poisoned: [{ side: "commonwealth", hex: "C0303", revealed: false }] } };
+    const t = apply(c, poisoned, { type: "MoveConvoys", side: "axis", orders: [{ convoyId: id, drawWell: true }] });
+    expect(ok(t).logistics!.convoys[0]!.cargo.water).toBe(0);
+    expect(t.ok && t.events.some((x) => x.type === "WellPoisoned")).toBe(true);
+    // A hex with no well gives nothing either.
+    const none = ok(apply(plain, toConvoys(plain), { type: "MoveConvoys", side: "axis", orders: [{ convoyId: id, drawWell: true }] }));
+    expect(none.logistics!.convoys[0]!.cargo.water).toBe(0);
+  });
+
   it("load at a dump, drive, and unload into a new dump where they stop (53, 54.11)", () => {
     const c = logisticsContent([infantry("a1", "axis", "C0105"), enemy], [base], [{ side: "axis", hex: "C0101", trucks: { light: 0, medium: 5, heavy: 0 } }]);
     let s = toConvoys(c);

@@ -14,6 +14,9 @@ constant chore.
 - Village wells and birs (desert wells): a roll each time gives how much is
   drawn and whether the well runs dry. Dry wells refill in a rainstorm.
   The enemy only learns a well is dry by trying it.
+- Truck convoys can fill up at a village well or bir as well: 1 CP and the
+  same roll, keeping what the trucks hold. (Our reading: the rules don't say
+  so outright.)
 - Wells can be salted ("poisoned") with a low chance per try, and later
   cleared with more effort.
 - *Pipelines* can be built out from city wells, one hex per Stage. Every
