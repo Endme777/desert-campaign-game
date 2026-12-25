@@ -120,7 +120,7 @@ const REACTION_DISTANCE = 3;
 /** Cohesion below which the computer weighs overspending CP heavily; units rest at -10, so this keeps them going. */
 const COHESION_FLOOR = -5;
 /** What a stop where the vehicles would have no water for their next move weighs against a hex. */
-const DRY_STOP = 6;
+const DRY_STOP = 2;
 
 /** Logistics Game: hexes a unit may stray from a real dump before it starts to weigh getting back. */
 const LOGISTICS_LEASH = 6;
@@ -985,7 +985,7 @@ function planMoves(content: GameContent, state: GameState, side: Side, prof: Pro
     const dry =
       supplyHexes.length > 0 &&
       (u.log
-        ? u.log.hungryTurns > 0 || u.log.dryStages > 0 || u.log.ammo + availableAt(content, state, side, u.hex, "ammo") <= 0 || (vehicleWater(u) > 0 && !waterAt(u, u.hex))
+        ? u.log.hungryTurns > 0 || u.log.dryStages > 0 || u.log.ammo + availableAt(content, state, side, u.hex, "ammo") <= 0
         : !prof.advance && ammoAvailable(content, state, u) === 0);
     const task = taskGoal.get(u.id);
     const unfed = feedLimited && !fed.has(u.id) && !task;
@@ -1002,8 +1002,6 @@ function planMoves(content: GameContent, state: GameState, side: Side, prof: Pro
       const lacking = [
         ...(u.log.hungryTurns > 0 ? storesFor(u) : []),
         ...(u.log.dryStages > 0 ? waterHexes : []),
-        // Vehicles with no water for their next move make for a well while they still can.
-        ...(vehicleWater(u) > 0 && !waterAt(u, u.hex) ? [...waterHexes, ...wellHexes] : []),
         ...(u.log.ammo + availableAt(content, state, side, u.hex, "ammo") <= 0 ? ammoHexes : []),
       ];
       goalList = lacking.length > 0 ? lacking : supplyHexes;
