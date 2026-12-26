@@ -349,10 +349,11 @@ function convoyPlan(content: GameContent, state: GameState, side: Side, stockpil
   }
   const stock = sources(content, state, side, wants);
   // A hex still short of something gives none of it away: else trucks would load at an airfield what it lacks itself.
+  // A well without limit has enough for all, whatever the troops there still want in their cans.
   for (const [h, st] of stock) {
     const d = demand.get(h);
     if (!d) continue;
-    for (const k of KINDS) if (d[k] > 0) st[k] = 0;
+    for (const k of KINDS) if (d[k] > 0 && Number.isFinite(st[k])) st[k] = 0;
     if (tons(content, { ammo: Math.min(st.ammo, 1e6), fuel: Math.min(st.fuel, 1e6), stores: Math.min(st.stores, 1e6), water: Math.min(st.water, 1e6) }) < MIN_SOURCE_TONS) stock.delete(h);
   }
   const orders: ConvoyOrder[] = [];

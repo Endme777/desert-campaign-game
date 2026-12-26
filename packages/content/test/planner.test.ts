@@ -677,6 +677,13 @@ describe("the computer's airfields in the Logistics Game (38.3)", () => {
     const orders = planConvoys(content, state, "axis");
     expect(orders.some((o) => (o.load?.fuel ?? 0) > 0)).toBe(false);
   });
+
+  it("still loads water at a well without limit where troops want water too", () => {
+    const g = game([{ hex: "C0101", stores: 500, ammo: 100, fuel: 2000 }], [{ hex: "C0101", medium: 4 }]);
+    const content = { ...g.content, map: { ...g.content.map, wells: { C0101: "oasis" } } } as GameContent;
+    const orders = planConvoys(content, g.state, "axis");
+    expect(orders.some((o) => (o.load?.water ?? 0) > 0)).toBe(true);
+  });
 });
 
 describe("the computer's attacks on weak points", () => {
