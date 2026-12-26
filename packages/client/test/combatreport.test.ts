@@ -41,6 +41,18 @@ describe("after-combat report", () => {
     expect(r!.results[0]!.dice).toEqual(dice);
   });
 
+  it("does not take fire at the attacker's troops for an attack on them", () => {
+    const at: GameState = { ...before, clock: { ...before.clock, activeSide: "axis" } };
+    const shot = { type: "Barrage", side: "commonwealth", target: mine.hex, strength: 5, roll: 51, result: "P", losses: [], trucksLost: 0 } as unknown as GameEvent;
+    const back: GameEvent = { type: "ZocFallback", unitId: mine.id, from: mine.hex, to: away } as GameEvent;
+    const read = (events: GameEvent[]) => reportsOf(demoContent, { before: viewFor(at, "commonwealth", demoContent).state, orders: [], events }, null, "commonwealth", [], 1)[0]!;
+    expect(read([shot]).verdict).toMatch(/^Commonwealth guns answered/);
+    const own = Object.values(at.units).filter((u) => u.hex === mine.hex && u.side === "axis");
+    const r = read([shot, ...own.map((u) => ({ ...back, unitId: u.id }) as GameEvent)]);
+    expect(r.verdict).toMatch(/had to fall back/);
+    expect(r.reasons.join()).toMatch(/not attacked in earnest/);
+  });
+
   it("reads the other way round for the other side", () => {
     const [r] = make([assault(), retreat], "commonwealth");
     expect(r!.tone).toBe("bad");

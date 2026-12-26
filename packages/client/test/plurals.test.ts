@@ -12,6 +12,7 @@ describe("plurals", () => {
     ["lost 2 47/32 anti-tank gun point(s), 0 truck point(s) lost", "lost 2 47/32 anti-tank gun points, 0 truck points lost"],
     ["the patrol of 2 took 1 point(s)", "the patrol of 2 took 1 point"],
     ["1.5 point(s)", "1.5 points"],
+    ["flak at Ismailia (1 point(s)): 0 plane(s) shot down", "flak at Ismailia (1 point): 0 planes shot down"],
     ["At C4611 nothing(s) changed", "At C4611 nothing(s) changed"],
   ])("%s", (from, to) => expect(plurals(from)).toBe(to));
 });
