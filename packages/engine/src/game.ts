@@ -44,7 +44,7 @@ import { emergencyFlight, moveSquadron, moveSquadronError, transferError, transf
 import { assignStrategic, maltaLevels, maltaRaid, maltaRaidError, maltaRaidPossible, offMapRebuild, rebaseBombers, recoverStrategic, strategicCandidates, strategicError } from "./air.js";
 import { airAvailable, airMissionError, airReinforcements, airWithdrawals, pilotArrivals, assignAirMissions, createAir, flyMissions, maintainAircraft, overrunSquadrons, portsRecover, sandstormOnBases, squadronsReady } from "./air.js";
 import { airlift, airliftError, bringRollingStock, cancelTravel, carryOut, orderTravel, passRail, rollingStockError, travelError } from "./travel.js";
-import { coasterError, orderCoaster, sailCoasters, coastalShipping, openBizerta, openLanes, initShipping, navalPlanError, navalStage, planNaval, railHaul, rearDeliveries, resetPorts, unloadShips } from "./shipping.js";
+import { coasterError, orderCoaster, sailCoasters, coastalShipping, openBizerta, sailableLanes, initShipping, navalPlanError, navalStage, planNaval, railHaul, rearDeliveries, resetPorts, unloadShips } from "./shipping.js";
 import {
   abstractTruckLosses,
   captureDumpsAt,
@@ -1038,7 +1038,7 @@ function startTurn(d: Draft, arrivals: boolean) {
     offMapRebuild(d);
     rebaseBombers(d);
     maltaAaDiversion(d);
-    const lanes = openLanes(d.content, turn, d.s as GameState).map((l) => l.id);
+    const lanes = sailableLanes(d.content, turn, d.s as GameState).map((l) => l.id);
     const squadrons = strategicCandidates(d.content, d.s as GameState, lanes);
     if (squadrons.length > 0 && lanes.length > 0) {
       d.s.pending = { kind: "strategicAir", side: "commonwealth", squadrons, lanes };
@@ -1051,7 +1051,7 @@ function startTurn(d: Draft, arrivals: boolean) {
 /** The Axis may send fighters from Italy, Sicily and Crete to cover its convoys (40.24). */
 function axisStrategic(d: Draft) {
   if (d.s.air) {
-    const lanes = openLanes(d.content, d.s.clock.turn, d.s as GameState).map((l) => l.id);
+    const lanes = sailableLanes(d.content, d.s.clock.turn, d.s as GameState).map((l) => l.id);
     const squadrons = strategicCandidates(d.content, d.s as GameState, lanes, "axis");
     if (squadrons.length > 0 && lanes.length > 0) {
       d.s.pending = { kind: "strategicAir", side: "axis", squadrons, lanes };

@@ -137,6 +137,13 @@ export function openLanes(content: GameContent, turn: number, state?: GameState)
   return (content.scenario.logistics?.lanes ?? []).filter((l) => (l.fromTurn ?? -Infinity) <= turn && (!l.byDice || state?.bizerta === true));
 }
 
+/** Open lanes on which a convoy can sail: none does while the enemy has the lane's port. */
+export function sailableLanes(content: GameContent, turn: number, state: GameState): LaneSetup[] {
+  return openLanes(content, turn, state).filter((l) => hasPort(content, state, l));
+}
+
+const hasPort = (content: GameContent, state: GameState, lane: LaneSetup): boolean => isStation(content, lane.port) || holds(content, state, "axis", lane.port);
+
 /** Start of a Game-Turn: the Axis may be let into Bizerta (55.17). */
 export function openBizerta(d: Draft) {
   if (d.s.bizerta) return;
@@ -248,7 +255,7 @@ function sail(d: Draft, plan: Mut<NavalPlan>) {
   const people = plan.people ?? [...(plan.lanes ?? [])].sort((a, b) => tonsOf(content, b.cargo) - tonsOf(content, a.cargo))[0]?.lane;
   for (const l of plan.lanes ?? []) {
     const lane = content.scenario.logistics!.lanes!.find((x) => x.id === l.lane)!;
-    if (!isStation(content, lane.port) && !holds(content, state, "axis", lane.port)) {
+    if (!hasPort(content, state, lane)) {
       d.events.push({ type: "NavalConvoyCancelled", side: "axis", lane: lane.id });
       continue;
     }

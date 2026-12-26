@@ -186,6 +186,14 @@ describe("Axis fighter cover over the convoys (40.24)", () => {
         air: { ...base.scenario.air!, facilities: [...base.scenario.air!.facilities, { hex: "ITALY", kind: "airfield", level: 30, supplied: true, side: "axis" }] },
       },
     };
+    // A lane to a port in enemy hands has no convoy to find or to cover, and is not offered.
+    const both = (held: "axis" | "commonwealth") => {
+      const logistics = { ...c.scenario.logistics!, lanes: [...c.scenario.logistics!.lanes!, { ...c.scenario.logistics!.lanes![0]!, id: 2, port: "C0909" }] };
+      const { pending } = createGame({ ...c, scenario: { ...c.scenario, logistics, control: { ...c.scenario.control, C0909: held } } } as GameContent, 1, { logistics: true, air: true }).state;
+      return pending.kind === "strategicAir" ? pending.lanes : [];
+    };
+    expect(both("axis")).toEqual([1, 2]);
+    expect(both("commonwealth")).toEqual([1]);
     let met = 0;
     for (const seed of [1, 2, 3, 4, 5, 6]) {
       let s = createGame(c, seed, { logistics: true, air: true }).state;
