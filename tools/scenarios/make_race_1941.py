@@ -26,6 +26,8 @@ G = dict(nation="german")
 rules = copy(full.rules)
 rules["rommel"] = copy(NUMBERS["rules"]["rommel"])
 rules["commandos"] = {**NUMBERS["rules"]["commandos"], "units": {"bri-layforce": {"wait": 3, "reembark": True}}}
+# The Special Air Service of the later scenarios: raids on parked planes and trips with the Long Range Desert Group.
+SAS = {"bri-sas": {"freeGround": True, "raid": {"cp": 3, "percent": [0, 10, 25, 25, 33, 50], "restStages": 6}, "escortCpa": 30}}
 production = copy(NUMBERS["rules"]["production"])
 running = lambda bands: [b for b in bands if b["from"] <= LAST and b.get("to", LAST) >= FIRST]
 FITS = {**full.FITS, "matilda": []}
@@ -43,6 +45,23 @@ def later(turn, stage=1, others=()):
     r["turn"], r["stage"] = turn, stage
     if others:
         r["alternatives"] = [r["unit"]["hex"], *IN(*others)]
+
+
+# While no enemy combat unit stands at Mersa Matruh or west of it, a battalion on its way to Tripoli may land at Benghazi instead.
+BENGHAZI = {"side": A, "hex": at["Benghazi"], "eastOf": at["Mersa Matruh"], "level": 3, "trucks": 10}
+
+
+def landings(coming):
+    """When each battalion or company from Tripoli landed there: two legs of a Stage each before it reaches the map, three Stages each on foot."""
+    stages = rules["stagesPerTurn"]
+    for r in coming:
+        u = r["unit"]
+        if u["side"] != A or u["hex"] != EDGE or u["size"] not in ("battalion", "company"):
+            continue
+        slow = min(NUMBERS["elementTypes"][e["type"]]["cpa"] for e in u["elements"]) < 15
+        then = r["turn"] * stages + r["stage"] - 1 - (6 if slow else 2)
+        r["lands"] = {"turn": then // stages, "stage": then % stages + 1}
+    return coming
 
 
 # --- The Axis ---------------------------------------------------------------------------------------------------------------
@@ -121,7 +140,7 @@ east("bri-107-rha", "107th Royal Horse Artillery", "107 RHA", "battalion", [("qf
 east("bri-4-aa", "4th Anti-Aircraft Brigade", "4 AA", "battalion", [("bofors", 7)], 28, 2, morale=1, **SEA)  # est.
 east("bri-7-rtr-d", "D Squadron, 7th Royal Tank Regiment", "D/7 RTR", "battalion", [("matilda", 3)], 29, 1, morale=1, **SEA)  # 4, then 12 more by the end of April [OH ch. II and VIII]
 # "Layforce", the commandos from home. One of its battalions landed at Bardia in the night of 19 April [OH ch. II]; strength and date of arrival est.
-east("bri-layforce", "Commandos of Layforce", "Layforce", "battalion", [("uk-inf", 5)], 28, 1, morale=3)
+east("bri-layforce", "Commandos of Layforce", "Layforce", "battalion", [("uk-commando", 5)], 28, 1, morale=3)
 # The Mobile Force on the frontier [OH ch. II].
 east("bri-22-guards", "22nd Guards Brigade", "22 Gds", "brigade", sep.brigade("uk-inf", "qf-25", 6), 27, 3, morale=2, trucks=(0, 20, 0), **sep.GROUP)
 east("bri-11-hussars", "11th Hussars", "11 H", "battalion", [("uk-cars", 6)], 27, 3, morale=3)
@@ -255,7 +274,7 @@ s.update({
     "description": "The end of March to the end of June 1941: Rommel drives the thin British screen out of Cyrenaica and lays siege to Tobruk; Brevity and Battleaxe try to relieve it. In 1941 the frontier fell and Tobruk held. Thirteen Game-Turns, from El Agheila to the Nile.",
     "startNotes": [{"side": A, "abstractSupply": True, "text": "The detachment at Marada begins out of reach of any dump and has no ammunition: it would surrender if attacked. Bring it a supply unit or call it back to El Agheila."}],
     "firstTurn": FIRST, "firstStage": 3, "lastTurn": LAST, "fixedInitiative": {str(FIRST): A, str(FIRST + 1): A},
-    "units": sep.units, "reinforcements": sorted(sep.late, key=lambda r: (r["turn"], r["stage"])), "withdrawals": withdrawals, "ships": ships, "fleetFromTurn": FIRST,
+    "units": sep.units, "reinforcements": landings(sorted(sep.late, key=lambda r: (r["turn"], r["stage"]))), "diversion": BENGHAZI, "withdrawals": withdrawals, "ships": ships, "fleetFromTurn": FIRST,
     "supply": [dump(A, "El Agheila", 3), dump(A, "Arco dei Fileni", 3), dump(C, "Msus"), dump(C, "Agedabia"), dump(C, "Barce", 2), dump(C, "Derna"), dump(C, "Mechili"), dump(C, "Tobruk", 5), dump(C, "Mersa Matruh", 3), dump(C, "Alexandria", 2)],
     "setup": {"border": border, "groups": groups},
     "supplySources": {A: [EDGE], C: IN("Alexandria", "Cairo")}, "supplyBases": {A: [EDGE, at["Benghazi"]], C: IN("Alexandria", "Cairo", "Tobruk")},

@@ -125,7 +125,7 @@ logistics = copy(sep.logistics)
 logistics["dumps"] += [store(A, "Benghazi", 400, 3000, 1200), store(A, "Derna", 100, 800, 300), store(A, "Barce", 0, 200, 100), store(A, "Jalo", 40, 40, 80),
                        store(A, "Benghazi", 100, 1000, 0, air=True), store(A, "Derna", 50, 500, 0, air=True)]  # est.
 logistics["convoys"] += [sep.lorries(A, "Benghazi", 10, 60, 20)]  # est.
-logistics["ports"] += [port("Benghazi", 3, 2500, 2, 5), port("Derna", 1, 300, "one", 1)]
+logistics["ports"] += [{**port("Benghazi", 3, 2500, 2, 5), "clearCost": {"ammo": 100, "stores": 50}, "clearEngineers": 2, "troopShare": 0.25}, port("Derna", 1, 300, "one", 1)]
 WESTERN = {"Benghazi": (20.07, 32.12), "Derna": (22.64, 32.77), "Tobruk": sep.TOBRUK}
 
 

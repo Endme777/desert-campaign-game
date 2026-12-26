@@ -998,10 +998,8 @@ function planMoves(content: GameContent, state: GameState, side: Side, prof: Pro
     // A unit due to go home leaves whatever else it lacks: it is lost if it is not there in time.
     const going = leaving.get(u.id);
     if (!going && !advance && !mobile && !dry && ownObjectives.includes(u.hex)) continue;
-    // A hex the enemy needs for victory is never left empty with the enemy close, even without ammunition. In an
-    // advance its guard, and those the strongpoint needs, hold it (both chosen above): the rest go forward.
-    if (!going && prof.guard && guards.has(u.hex) && nearest(u.hex, enemyHexes) <= HOLD_DISTANCE && !(advance && units.some((o) => o.hex === u.hex && guarded.has(o.id))))
-      continue;
+    // A hex the enemy needs for victory is never left empty with the enemy close, even without ammunition.
+    if (!going && prof.guard && guards.has(u.hex) && nearest(u.hex, enemyHexes) <= HOLD_DISTANCE) continue;
     let goalList: HexId[];
     if (going) goalList = [going];
     else if (dry && u.log) {

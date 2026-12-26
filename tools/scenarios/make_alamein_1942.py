@@ -146,6 +146,8 @@ unit("bri-1-tank", "1st Army Tank Brigade", "1 Tank", C, "brigade", "Burg el Ara
 unit("nz-rail", "New Zealand Railway Companies", "NZ Rail", C, "battalion", "Burg el Arab", [("uk-eng", 3)], morale=0)
 unit("bri-2-aa", "2nd and 12th Anti-Aircraft Brigades", "AA Bdes", C, "battalion", "Burg el Arab", [("qf-37", 10), ("bofors", 10)], morale=0, trucks=(0, 10, 0))
 unit("bri-cairo", "Cairo Garrison", "Cairo", C, "brigade", "Cairo", [("uk-hq", 1)] + [("uk-inf", 6)] * 3, garrison=True)
+# Since September four British squadrons, a French and a Greek one [Wikipedia, History of the Special Air Service]; strength est.
+unit("bri-sas", "1st Special Air Service Regiment", "1 SAS", C, "battalion", "Cairo", [("uk-commando", 4)], morale=3, airborne=True)
 unit("bri-alexandria", "Alexandria Garrison", "Alex", C, "brigade", "Alexandria", [("uk-hq", 1)] + [("uk-inf", 6)] * 2 + [("bofors", 9), ("qf-37", 12)], garrison=True)
 
 everyone = sep.units + [r["unit"] for r in sep.late]
@@ -252,6 +254,7 @@ def write(uid, name, description, last, points, margins):
     here["basing"] = [b for b in here["basing"] if b.get("toTurn", last) >= FIRST]
     here["pilotArrivals"] = pilots.arrivals(FIRST, last)
     s = copy(crusader.s)
+    s.pop("diversion")  # no battalions are on their way
     s.pop("chariotsFromTurn", None)
     s.update({
         "id": uid, "name": name, "description": description, "firstTurn": FIRST, "lastTurn": last, "fixedInitiative": {str(FIRST): C},
