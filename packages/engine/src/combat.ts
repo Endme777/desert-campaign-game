@@ -29,7 +29,7 @@ import { applySiteHit, shootAtSite, sitesAt, sitesFor, sitesForShip, worthAsking
 import type { SiteHit } from "./shelling.js";
 import { mapIndex } from "./map-index.js";
 import { linkAt } from "./works.js";
-import { enemyCombatHexes, fitsStack, forbiddenFor, friendlyCombatHexes, retreatHexes, stepCost, zocMap, zocSources } from "./movement.js";
+import { crowdedRoads, enemyCombatHexes, fitsStack, forbiddenFor, friendlyCombatHexes, noteRoad, retreatHexes, stepCost, zocMap, zocSources } from "./movement.js";
 import type { AssaultOrder, BarrageOrder, CombatOrders, Element, GameState, Obligation, Question, RetreatChoice, SiteKind, SiteTarget, Unit } from "./state.js";
 import { draw } from "./supply.js";
 import { carriesItsOwn, embark } from "./commandos.js";
@@ -921,17 +921,19 @@ function retreatStep(content: GameContent, state: GameState, u: Unit, from: HexI
   // Replacement points hold their hex as well (20.42).
   const held = pointHexes(content, state, enemy);
   const cls = moverOf(content, u);
+  const crowded = crowdedRoads(content, state, u);
   const forbidden = forbiddenFor(content, u.side);
   let best: HexId | null = null;
   let bestScore = -Infinity;
   for (const n of neighbourIds(from)) {
     if (forbidden(n) || enemies.has(n) || held.has(n) || avoid.includes(n)) continue;
-    if (stepCost(content, cls, from, n, state) === null) continue;
+    const step = stepCost(content, cls, from, n, state, crowded(n));
+    if (step === null) continue;
     if (zoc.has(n) && !friends.has(n)) continue;
     if (!fitsStack(content, state, u, n)) continue;
     let nearest = Infinity;
     for (const e of enemies) nearest = Math.min(nearest, hexDistance(n, e));
-    const score = nearest * 10 + (friends.has(n) ? 3 : 0) - (stepCost(content, cls, from, n, state) ?? 0) * 0.1;
+    const score = nearest * 10 + (friends.has(n) ? 3 : 0) - step * 0.1;
     if (score > bestScore) {
       bestScore = score;
       best = n;
@@ -1484,6 +1486,7 @@ function retreatWays(content: GameContent, state: GameState, u: Unit, hexes: num
   for (const h of pointHexes(content, state, otherSide(u.side))) enemies.add(h);
   const own = moverOf(content, u);
   const cls: Mover = acrossMarsh ? { ...(typeof own === "string" ? { cls: "vehicle" as const } : own), marsh: true } : own;
+  const crowded = crowdedRoads(content, state, u);
   const away = (h: HexId) => attackers.reduce((n, a) => Math.min(n, hexDistance(a, h)), Infinity);
   const start = away(u.hex);
   const out = new Map([[u.hex, { path: [u.hex], gained: 0, cost: 0 }]]);
@@ -1494,7 +1497,7 @@ function retreatWays(content: GameContent, state: GameState, u: Unit, hexes: num
       const from = out.get(at)!;
       for (const n of neighbourIds(at)) {
         if (enemies.has(n) || (zoc.has(n) && !friends.has(n)) || away(n) < away(at)) continue;
-        const step = stepCost(content, cls, at, n, state);
+        const step = stepCost(content, cls, at, n, state, crowded(n));
         if (step === null || !fitsStack(content, state, u, n)) continue;
         const known = out.get(n);
         if (known && (known.path.length <= from.path.length || known.cost <= from.cost + step)) continue;
@@ -1545,12 +1548,14 @@ function forcedRetreat(d: Draft, u: MUnit, hexes: number, attackers: readonly He
   });
   const { path } = ways.get(to)!;
   const swamp = swamped.get(to);
+  const crowded = crowdedRoads(content, state, u as Unit);
   for (let i = 1; i < path.length; i++) {
     // Going back costs CP like any other way (8.12, 15.82).
-    spendCp(d, u, stepCost(content, moverOf(content, u as Unit), path[i - 1]!, path[i]!, d.s as GameState) ?? (swamp && path[i] === swamp ? mapIndex(content).hexes.get(swamp)?.terrain.cost.vehicle : 0) ?? 0);
+    spendCp(d, u, stepCost(content, moverOf(content, u as Unit), path[i - 1]!, path[i]!, d.s as GameState, crowded(path[i]!)) ?? (swamp && path[i] === swamp ? mapIndex(content).hexes.get(swamp)?.terrain.cost.vehicle : 0) ?? 0);
     u.hex = path[i]!;
     if (u.hex === swamp) abandonVehicles(d, u, swamp);
   }
+  if (path.length > 1) noteRoad(content, d.s as GameState, u, u as Unit, path[path.length - 2]!, to);
   return extra(to) / cost;
 }
 
@@ -1961,6 +1966,8 @@ export function wayBack(content: GameContent, state: GameState, u: Unit, from: H
   // Enemy replacement points that defend themselves hold their hex too (20.42).
   for (const h of pointHexes(content, state, otherSide(u.side))) enemies.add(h);
   const cls = moverOf(content, u);
+  // A road full of friends does not carry vehicles past them: they go around, where the ground lets them (9.33).
+  const crowded = crowdedRoads(content, state, u);
   const forbidden = forbiddenFor(content, u.side);
   let paths: { path: HexId[]; cost: number }[] = [{ path: [u.hex], cost: 0 }];
   for (let i = 0; i < steps; i++) {
@@ -1971,7 +1978,7 @@ export function wayBack(content: GameContent, state: GameState, u: Unit, from: H
         // No doubling back: every step leads away from him or at least not nearer.
         if (p.path.includes(n) || forbidden(n) || enemies.has(n) || hexDistance(n, from) < hexDistance(at, from)) continue;
         if (zoc.has(n) && !friends.has(n)) continue;
-        const step = stepCost(content, cls, at, n, state);
+        const step = stepCost(content, cls, at, n, state, crowded(n));
         // Full stacks of his own may be passed; only where he stops there must be room (9.32). A retreat forced by an assault is stricter (9.35).
         if (step === null || (i === steps - 1 && !fitsStack(content, state, u, n))) continue;
         const cost = p.cost + step;
@@ -2016,10 +2023,12 @@ function enforceZocObligations(d: Draft, orders: CombatOrders, feeble: ReadonlyS
         surrender(d, [u], otherSide(orders.side), "surrendered: nowhere to fall back to", ob.hex);
         continue;
       }
+      const crowded = crowdedRoads(content, d.s as GameState, u as Unit);
       for (let i = 1; i < path.length; i++) {
-        spendCp(d, u, stepCost(content, moverOf(content, u as Unit), path[i - 1]!, path[i]!, d.s as GameState) ?? 0);
+        spendCp(d, u, stepCost(content, moverOf(content, u as Unit), path[i - 1]!, path[i]!, d.s as GameState, crowded(path[i]!)) ?? 0);
         u.hex = path[i]!;
       }
+      if (path.length > 1) noteRoad(content, d.s as GameState, u, u as Unit, path[path.length - 2]!, u.hex);
       if (!excused) u.cohesion -= content.rules.unmetZoc.cohesionLoss;
       u.engaged = false;
       d.events.push({ type: "ZocFallback", unitId: id, from, to: u.hex });

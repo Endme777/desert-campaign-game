@@ -492,6 +492,7 @@ export function carryOut(d: Draft, side: Side): Set<"west" | "east"> {
       const u = d.s.units[id]!;
       u.hex = order.to;
       u.engaged = false;
+      delete u.onRoad;
       if (order.by === "sea") u.cpSpent = Math.max(u.cpSpent, unitCpa(content, u as Unit));
     }
     for (const x of d.s.replacements) if (order.replacements?.includes(x.id)) x.hex = order.to;

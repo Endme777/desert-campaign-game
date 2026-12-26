@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { Command, GameContent, GameState, UnitSetup } from "../src/index.js";
 import { apply, clearsMines, createGame, fitsStack, hexStackPoints, isCombatUnit, legalDestinations, minefieldCost, retreatHexes, viewFor, wayBack, zocMap, zocObligations } from "../src/index.js";
+import { resolveAssaults } from "../src/combat.js";
+import { begin } from "../src/draft.js";
 import { infantry, testContent } from "./fixture.js";
 
 type M = { -readonly [K in keyof GameState]: any };
@@ -148,6 +150,52 @@ describe("holding off (10.34 to 10.36)", () => {
     const end = `C050${5 - steps}`;
     expect(back("C0504")).toEqual(["C0505", "C0504", "C0503", "C0502"].slice(0, steps + 1));
     expect(back(end)).toBeNull();
+  });
+  describe("with vehicles on a road full of friends (9.33)", () => {
+    const lane = ["C0501", "C0502", "C0503", "C0504", "C0505", "C0506"];
+    const make = (track: boolean) => {
+      const c = testContent([unit("t1", "axis", "C0505", "battalion", "medium-tank", 8), ...[1, 2, 3, 4, 5].map((n) => infantry(`f${n}`, "axis", "C0504")), ...pair("c", "commonwealth", "C0506")], track ? { hexsides: [["C0504", "C0505", "escarpment", "C0504"]] } : {});
+      const links = lane.slice(0, 4).map((h, i) => [h, lane[i + 1]!] as [string, string]);
+      return {
+        ...c,
+        terrain: { ...c.terrain, wall: { ...c.terrain["clear"]!, id: "wall", cost: { foot: null, vehicle: null } } },
+        map: { ...c.map, roads: track ? [] : links, tracks: track ? links : [], hexes: Object.fromEntries(Object.keys(c.map.hexes).map((h) => [h, lane.includes(h) ? "clear" : "wall"])) },
+        scenario: { ...c.scenario, logistics: { dumps: (["axis", "commonwealth"] as const).map((side) => ({ side, hex: side === "axis" ? "C0505" : "C0506", ammo: 500, fuel: 500, stores: 500, water: 500 })), convoys: [] } },
+      } as GameContent;
+    };
+    const at = (c: GameContent, full: boolean): GameState => {
+      const s = JSON.parse(JSON.stringify(createGame(c, 1, { logistics: true }).state)) as M;
+      if (full) for (const n of [1, 2, 3, 4, 5]) s.units[`f${n}`].onRoad = true;
+      s.units.t1.onRoad = true;
+      return s as GameState;
+    };
+    const back = (c: GameContent, s: GameState) => {
+      const d = begin(c, s);
+      resolveAssaults(d, { side: "axis", assaults: [], barrages: [] } as never);
+      return d.s.units["t1"];
+    };
+    it("makes them go around, at the cost of the open ground", () => {
+      const c = make(false);
+      const free = back(c, at(c, false))!;
+      const full = back(c, at(c, true))!;
+      expect([free.hex, full.hex]).toEqual(["C0503", "C0503"]);
+      expect(full.cpSpent).toBeGreaterThan(free.cpSpent);
+      // It came to where it stands by the road, past the crowd.
+      expect(full.onRoad).toBe(true);
+    });
+    it("leaves them no way down an escarpment when the track is full", () => {
+      const c = make(true);
+      expect(wayBack(c, at(c, false), at(c, false).units["t1"]!, "C0506")).toEqual(["C0505", "C0504", "C0503"]);
+      expect(wayBack(c, at(c, true), at(c, true).units["t1"]!, "C0506")).toBeNull();
+      expect(back(c, at(c, true))).toBeUndefined();
+    });
+    it("forgets the road they have left", () => {
+      const c = make(false);
+      const bare = { ...c, map: { ...c.map, roads: [] } };
+      const u = back(bare, at(bare, false))!;
+      expect(u.hex).toBe("C0503");
+      expect(u.onRoad).toBeUndefined();
+    });
   });
 });
 

@@ -29,8 +29,11 @@ describe("reaction", () => {
     let s = axisFirst(c);
     s = ok(apply(c, s, { type: "MoveUnit", side: "axis", unitId: "a1", to: "C0506" }));
     expect(s.pending).toEqual({ kind: "reaction", side: "commonwealth", units: ["c1"], trigger: "C0506" });
+    s = { ...s, units: { ...s.units, c1: { ...s.units["c1"]!, onRoad: true } } };
     s = ok(apply(c, s, { type: "React", side: "commonwealth", moves: [{ unitId: "c1", to: "C0509" }] }));
     expect(s.units["c1"]!.hex).toBe("C0509");
+    // There is no road that way, so it no longer stands on one (9.33).
+    expect(s.units["c1"]!.onRoad).toBeUndefined();
     expect(s.pending).toEqual(expect.objectContaining({ kind: "movement", side: "axis" }));
   });
 

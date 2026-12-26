@@ -35,7 +35,7 @@ import { finishSetup, loadSetup, placeSetup, reorganizeSetup, resetSetup, setupD
 import type { HexId } from "./hex.js";
 import { neighbourIds, canonicalHexId, hexDistance, isMapHex } from "./hex.js";
 import { mapIndex } from "./map-index.js";
-import { canMove, cpBudget, endsOnRoad, enemyCombatHexes, fitsStack, legalDestinations, reachableHexes, pathTo, reactionCandidates, reactionHexes, retreatHexes, sharingMoveMaps, zocMap } from "./movement.js";
+import { canMove, cpBudget, enemyCombatHexes, fitsStack, legalDestinations, reachableHexes, pathTo, reactionCandidates, reactionHexes, noteRoad, retreatHexes, sharingMoveMaps, zocMap } from "./movement.js";
 import { giveUp, sendCaptured } from "./captured.js";
 import { captureConvoysAt, captureLoneConvoys, convoyOrderError, convoysReact, hasConvoys, moveConvoys, resetConvoys } from "./convoys.js";
 import { blowDump, blowError, destroyPipelinesAt, poisonError, poisonWell, siphon, siphonError } from "./fieldworks.js";
@@ -1404,8 +1404,7 @@ function moveUnit(d: Draft, unitId: string, to: string, side: Side, reacting: bo
   m.hex = to;
   m.movedThisSegment = true;
   m.engaged = false;
-  if (endsOnRoad(content, state, unit, path[path.length - 2]!, to)) m.onRoad = true;
-  else delete m.onRoad;
+  noteRoad(content, state, m, unit, path[path.length - 2]!, to);
   d.events.push({ type: "UnitMoved", unitId, path, cpCost: cost, cohesionLoss });
   if (unit.raider) {
     afterRaiderMove(d, m, path, cost);

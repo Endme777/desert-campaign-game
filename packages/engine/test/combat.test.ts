@@ -126,6 +126,15 @@ describe("pinned defenders (15.12, 15.29)", () => {
     expect(toe(d.s, "a1") + toe(d.s, "a2")).toBe(6);
   });
 
+  it("leave the road they stood on when they are driven back across country (9.33)", () => {
+    const { c, s } = setup([infantry("a1", "axis", "C0505"), infantry("c1", "commonwealth", "C0506")]);
+    const bare: GameContent = { ...c, map: { ...c.map, roads: [] } };
+    const on = pin({ ...s, units: { ...s.units, a1: { ...s.units["a1"]!, onRoad: true } } }, "a1");
+    const d = many(bare, on, (x) => resolveAssaults(x, attack(["c1"])), 1)[0]!;
+    expect(d.s.units["a1"]!.hex).not.toBe("C0505");
+    expect(d.s.units["a1"]!.onRoad).toBeUndefined();
+  });
+
   it("give the hex up when there is nobody else", () => {
     const { c, s } = setup([infantry("a1", "axis", "C0505"), infantry("c1", "commonwealth", "C0506")]);
     const d = many(c, pin(s, "a1"), (x) => resolveAssaults(x, attack(["c1"])), 1)[0]!;
@@ -304,6 +313,12 @@ describe("retreats and breaking off (8.6, 13.2, 15.81, 15.82)", () => {
       expect(x.events.some((e) => e.type === "RetreatedBeforeAssault" && e.to === hex)).toBe(true);
       expect(x.state.units["c1"]!.cohesion).toBe(0);
     }
+    // Going back across country it leaves the road it stood on (9.33).
+    const on: GameState = { ...r.state, units: { ...r.state.units, a1: { ...r.state.units["a1"]!, onRoad: true } } };
+    const x = apply({ ...c, map: { ...c.map, roads: [] } }, on, { type: "RetreatBeforeAssault", side: "axis", units: ["a1"] });
+    if (!x.ok) throw new Error(x.error);
+    expect(x.state.units["a1"]!.hex).not.toBe("C0505");
+    expect(x.state.units["a1"]!.onRoad).toBeUndefined();
   });
 
   it("cost an engaged unit 4 CP even with no enemy left beside it", () => {
