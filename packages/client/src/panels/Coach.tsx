@@ -2,12 +2,13 @@
 import type { ReactNode } from "react";
 import { useEffect, useState } from "react";
 import type { HexId } from "@desert/engine";
-import type { Scene } from "../tutorial";
-import { advance, STEPS, wordOf } from "../tutorial";
+import type { Scene, Step } from "../tutorial";
+import { advance, wordOf } from "../tutorial";
 import { Term } from "./Term";
 
 export interface CoachState {
   readonly at: number;
+  readonly of: number;
   readonly title: string;
   readonly text: string;
   readonly hexes: readonly HexId[];
@@ -25,16 +26,17 @@ export interface CoachState {
 
 const NONE: readonly never[] = [];
 
-/** Follows the game through the steps of the tutorial; null outside it. */
-export function useCoach(scene: Scene | null): CoachState | null {
+/** Follows the game through the steps of a tutorial; null outside one. */
+export function useCoach(steps: readonly Step[], scene: Scene | null): CoachState | null {
   const [reached, setReached] = useState(0);
-  const at = scene ? advance(reached, scene) : 0;
+  const at = scene ? advance(steps, reached, scene) : 0;
   useEffect(() => setReached((old) => Math.max(old, at)), [at]);
   if (!scene) return null;
-  const step = STEPS[at]!;
+  const step = steps[at]!;
   const word = wordOf(step, scene);
   return {
     at,
+    of: steps.length,
     ...word,
     hexes: word.aside ? NONE : (step.hexes?.(scene) ?? NONE),
     parts: word.aside ? NONE : (step.parts ?? NONE),
@@ -55,13 +57,13 @@ function rich(text: string): ReactNode[] {
 }
 
 export function Coach({ coach, onShow, onAgain, onQuit }: { coach: CoachState; onShow(hex: HexId): void; onAgain(): void; onQuit(): void }) {
-  const last = coach.at === STEPS.length - 1;
+  const last = coach.at === coach.of - 1;
   return (
     <>
       <section className="coach" aria-label="Tutorial" aria-live="polite">
         <div className="coach-words">
           <h2>
-            {coach.title} <span className="hint">{coach.aside ? "In between" : `Step ${coach.at + 1} of ${STEPS.length}`}</span>
+            {coach.title} <span className="hint">{coach.aside ? "In between" : `Step ${coach.at + 1} of ${coach.of}`}</span>
           </h2>
           <p>{rich(coach.text)}</p>
         </div>

@@ -1,7 +1,7 @@
 import type { GameContent } from "@desert/engine";
 import { demoContent } from "./demo.js";
 import { loadLocalContent } from "./local.js";
-import { makeTutorial } from "./tutorial.js";
+import { makeAirTutorial, makeSupplyTutorial, makeTutorial } from "./tutorial.js";
 
 /** An invented map for the tests; players do not see it. */
 export { demoContent } from "./demo.js";
@@ -15,5 +15,10 @@ export { TUTORIAL_HEXES } from "./tutorial.js";
 /** Every scenario. */
 export const availableContent: readonly GameContent[] = loadLocalContent();
 
-/** The practice battle of the tutorial: not in the list of scenarios, because it has a place of its own on the start page. */
-export const tutorialContent: GameContent = makeTutorial(availableContent[0] ?? demoContent);
+const base = availableContent[0] ?? demoContent;
+
+/** The practice battles of the tutorials: not in the list of scenarios, because they have a place of their own on the start page. */
+export const tutorialContent: GameContent = makeTutorial(base);
+/** Absent in a copy without the full supply rules or the air rules. */
+export const supplyTutorialContent: GameContent | null = base.rules.logistics ? makeSupplyTutorial(base) : null;
+export const airTutorialContent: GameContent | null = base.rules.air && base.rules.logistics && base.rules.supply.airGame ? makeAirTutorial(base) : null;
