@@ -757,7 +757,7 @@ function Assignment(p: Of<"assignment">) {
       </h3>
       <p>
         Say what each battalion does: fire at <Term id="antiArmor">armor</Term>, fight in the <Term id="closeAssault">close assault</Term>, or neither.
-        {q.enemyArmor ? " As far as you know, the enemy has armor there." : " You know of no armor there."} You cannot be sure: if there is none after all, no more than half of the points set to fire at it can join the close assault.
+        {q.enemyArmor ? " As far as you know, the enemy has armor there." : " You know of no armor there."} You cannot be sure: if there turns out to be none, no more than half of the points set to fire at it can join the close assault.
         {q.attacking
           ? " With less than half of your points sent in, it is a probe."
           : " Troops held back spend no ammunition but share the losses; with nobody in the fight, all of them run."}
