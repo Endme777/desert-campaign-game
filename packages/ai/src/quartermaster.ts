@@ -213,12 +213,12 @@ function loadFor(content: GameContent, trucks: Trucks, aboard: Supplies, keep: N
   for (const k of ["fuel", "water"] as const) load[k] = Math.max(0, Math.min(keep[k] - aboard[k], stock[k]));
   const after = { ammo: aboard.ammo, fuel: aboard.fuel + load.fuel, stores: aboard.stores, water: aboard.water + load.water };
   const free = Math.max(0, 1 - loadFraction(content, trucks, after));
-  // Share of the free room each kind gets: by how much of a full load the need is.
+  // Share of the free room each kind gets: by how much of a full load the need is. All of it, when it fits.
   const shares = KINDS.map((k) => (cap(k) > 0 ? Math.min(1, need[k] / cap(k)) : 0));
   const total = shares.reduce((a, b) => a + b, 0);
   if (total <= 0) return load;
   KINDS.forEach((k, i) => {
-    const part = (free * shares[i]!) / Math.max(1, total);
+    const part = shares[i]! * Math.min(1, free / total);
     load[k] += Math.floor(Math.min(cap(k) * part, need[k], stock[k] - load[k]));
   });
   return load;
@@ -348,6 +348,13 @@ function convoyPlan(content: GameContent, state: GameState, side: Side, stockpil
     }
   }
   const stock = sources(content, state, side, wants);
+  // A hex still short of something gives none of it away: else trucks would load at an airfield what it lacks itself.
+  for (const [h, st] of stock) {
+    const d = demand.get(h);
+    if (!d) continue;
+    for (const k of KINDS) if (d[k] > 0) st[k] = 0;
+    if (tons(content, { ammo: Math.min(st.ammo, 1e6), fuel: Math.min(st.fuel, 1e6), stores: Math.min(st.stores, 1e6), water: Math.min(st.water, 1e6) }) < MIN_SOURCE_TONS) stock.delete(h);
+  }
   const orders: ConvoyOrder[] = [];
   // Trucks that take replacements to the front have their work.
   const busy = new Set(state.replacements.map((x) => x.ride));
