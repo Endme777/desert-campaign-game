@@ -102,7 +102,7 @@ function Losses(p: Of<"losses">) {
   return (
     <div className="battle">
       <h3>
-        {cause.text} in {hexName(content, q.hex)}
+        {cause.text} {q.items.some((i) => state.units[i.unitId]?.hex === q.hex) ? "in" : "in the fight for"} {hexName(content, q.hex)}
       </h3>
       <p>
         <Term id={cause.term}>Losses</Term> worth at least <strong>{round(q.points)}</strong> point{q.points === 1 ? "" : "s"} have to come off these. Who takes them?

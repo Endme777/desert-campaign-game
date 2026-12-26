@@ -6,7 +6,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { AirMissionKind, AirTargetKind, BarrageOrder, BarrageTarget, Command, ConvoyOrder, GameContent, GameEvent, GameState, HexId, Obligation, PatrolOrder, ProductionOption, Side, SiteKind, SiteTarget, Supplies, Trucks, Unit } from "@desert/engine";
 import { partsNextTo, blowCp, blowError, destroySupplyError, divertible, divertError, diversionClosed, picksStage, productionCities, legalDestinations, reportOf, aircraft, ammoFor, canStrikeConvoy, silencesConvoy, chariotRaid, shoreGuns, assaultError, assaultPoints, availableAt, barrageError, barrageTargets, canSend, fallBackHex, firesAtArmor, mayFireAtArmor, hiddenRaider, returnWithdrawnError,
   heldUnits, knownDry, limitedWell,
-  airDistance, planesToCarry, simpleAir, releaseError, withdrawnUnits, combatToe, isMapHex, laneDistance, convoyCpa, convoyReach, hexDistance, KINDS, previewDifferential, PROBE_COUNTS_FROM, holdingOff, wayBack, reactionHexes, retreatHexes, strengthInHex, tonsOf, unitCpa, unitStrength, owed, unitsToFreeze, viewFor, zocObligations, bombardStrength, sitesFor, sitesForShip } from "@desert/engine";
+  airDistance, planesToCarry, simpleAir, releaseError, withdrawnUnits, combatToe, isMapHex, laneDistance, convoyCpa, convoyReach, hexDistance, KINDS, previewDifferential, PROBE_COUNTS_FROM, holdingOff, groundForbids, wayBack, reactionHexes, retreatHexes, strengthInHex, tonsOf, unitCpa, unitStrength, owed, unitsToFreeze, viewFor, zocObligations, bombardStrength, sitesFor, sitesForShip } from "@desert/engine";
 import { planAirMissions, planConvoys, planProduction, planStrategicAir } from "@desert/ai";
 import { NavalPanel } from "./NavalPanel";
 import { aimText, elementName, QuestionPanel, reported } from "./QuestionPanel";
@@ -165,6 +165,10 @@ export function DecisionPanel(p: Props) {
       return <ConvoyPanel {...p} head={head} convoys={d.convoys} />;
     case "maltaRaid": {
       const names = RAID_LEVELS;
+      const left = (l: number) => {
+        const uses = p.content.scenario.air?.malta?.uses[l - 1];
+        return uses === null || uses === undefined ? "" : ` (${uses - (state.air?.maltaUses?.[l - 1] ?? 0)} of ${uses} left)`;
+      };
       return (
         <section className="panel">
           {head}
@@ -176,7 +180,7 @@ export function DecisionPanel(p: Props) {
           <div className="row">
           {[0, ...d.levels].map((l) => (
             <button key={l} onClick={() => p.dispatch({ type: "PlanMaltaRaid", side: human, level: l })}>
-              {l === 0 ? "No raid" : `Level ${names[l]}${(state.air?.maltaUses?.[l - 1] ?? 0) > 0 ? ` (used ${state.air!.maltaUses![l - 1]})` : ""}`}
+              {l === 0 ? "No raid" : `Level ${names[l]}${left(l)}`}
             </button>
           ))}
           </div>
@@ -938,7 +942,12 @@ function MovementPanel(p: Props & { head: React.ReactNode; movable: readonly str
     return p.movable.filter((id) => far.has(id) && !state.units[id]?.movedThisSegment);
   }, [content, view, state, human, p.movable]);
   // Finishing skips the fight, and with it any attack the units next to the enemy owe.
-  const owing = useMemo(() => (round > 1 && !moved ? [] : [...new Set(zocObligations(content, view, human).flatMap((o) => o.units))]), [content, view, human, round, moved]);
+  const duties = useMemo(() => (round > 1 && !moved ? [] : zocObligations(content, view, human)), [content, view, human, round, moved]);
+  const owing = [...new Set(duties.flatMap((o) => o.units))];
+  const cornered = useMemo(
+    () => [...new Set(duties.flatMap((o) => o.units.filter((id) => view.units[id] && !groundForbids(content, view.units[id]!, o.hex) && wayBack(content, view, view.units[id]!, o.hex) === null)))],
+    [content, view, duties],
+  );
   return (
     <section className="panel">
       {p.head}
@@ -971,6 +980,11 @@ function MovementPanel(p: Props & { head: React.ReactNode; movable: readonly str
       {owing.length > 0 && (
         <p className="hint">
           Next to the enemy: {shortList(state, owing)}. If you finish without fighting they fall back and lose <Term id="cohesion">cohesion</Term>.
+        </p>
+      )}
+      {cornered.length > 0 && (
+        <p className="warn">
+          {shortList(state, cornered)} cannot fall back {count(content.rules.unmetZoc.retreatHexes, "hex", "hexes")} and would surrender. Attack, or move away first.
         </p>
       )}
       {p.endedBy ? (
@@ -1603,7 +1617,7 @@ function CombatPanel(p: Props & { head: React.ReactNode; targets: readonly HexId
             <h3>The odds</h3>
             <p>
               Assault strength {targetKnown ? assaultPoints(content, state, cur.assault.map((id) => state.units[id]!), target, cur.probe, cur.antiArmor, { also: cur.also, toe: cur.toe }) : assaultPoints(content, viewFor(state, human, content).state, cur.assault.map((id) => state.units[id]!), target, cur.probe, cur.antiArmor, { also: cur.also, toe: cur.toe })}
-              {cur.probe ? " (halved for a probe)" : ""}, barrage strength {gunPoints(cur.barrage)}, in raw points.
+              {cur.probe ? " (halved for a probe)" : ""}, barrage strength {gunPoints(cur.barrage)}, in raw points. Weapons kept back for enemy armor are not counted.
             </p>
             {preview === null ? (
               <p className="hint">Tick units for the assault to see the odds.</p>

@@ -158,6 +158,40 @@ export const MISSION_NAMES: Record<AirMissionKind, string> = {
   drop: "supply drop",
 };
 
+/** What the result of an attack from the air means for its target. */
+export function strikeResult(target: AirTargetKind, mission: "bomb" | "strafe", n: number): string {
+  if (n <= 0) return "no effect";
+  const dice = `${n} ${n === 1 ? "die" : "dice"}`;
+  switch (target) {
+    case "units":
+      return mission === "bomb" ? `pins up to ${n} ${n === 1 ? "battalion" : "battalions"} (tanks and guns count double)` : `up to ${n} TOE of infantry lost`;
+    case "convoy":
+    case "trucks":
+      return `up to ${n} Truck ${n === 1 ? "Point" : "Points"} lost`;
+    case "dump":
+      return `${mission === "strafe" ? n * 10 : n}% destroyed`;
+    case "facility":
+      return `down ${n} ${n === 1 ? "level" : "levels"}`;
+    case "port":
+      return `works ${n} ${n === 1 ? "level" : "levels"} worse for now`;
+    case "planes":
+      return `${dice} of planes hit`;
+    case "tanks":
+      return `${dice} of armor points lost`;
+    case "flak":
+      return `up to ${n} ${n === 1 ? "point" : "points"} lost`;
+    case "fortification":
+      return "hit";
+    case "pipeline":
+      return n >= 2 ? "cut" : "no effect";
+    case "road":
+    case "railroad":
+      return "cut";
+    default:
+      return `result ${n}`;
+  }
+}
+
 /** What air missions are flown against, in words. */
 export const AIR_TARGETS: Readonly<Record<AirTargetKind, string>> = {
   units: "troops",
@@ -344,7 +378,7 @@ function wording(e: GameEvent, state: GameState, content: GameContent, human: Si
     case "Flak":
       return `${SIDE_NAMES[e.side]} flak at ${at(e.hex)} (${e.points} point(s)): ${e.destroyed} plane(s) shot down, ${e.aborted} turned back.`;
     case "AirStrike":
-      return `${SIDE_NAMES[e.side]} ${e.mission === "bomb" ? "bombed" : "strafed"} ${AIR_TARGETS[e.targetKind]} at ${at(e.hex)} (${e.strength} ${e.mission === "bomb" ? "bomb" : "TacAir"} point(s), roll ${e.roll}): result ${e.result}.`;
+      return `${SIDE_NAMES[e.side]} ${e.mission === "bomb" ? "bombed" : "strafed"} ${AIR_TARGETS[e.targetKind]} at ${at(e.hex)} (${e.strength} ${e.mission === "bomb" ? "bomb" : "TacAir"} point(s), roll ${e.roll}): ${strikeResult(e.targetKind, e.mission, e.result)}.`;
     case "SiteShelled":
       return `${e.ship ? (state.ships.find((s) => s.id === e.ship)?.name ?? e.ship) : `${SIDE_NAMES[e.side]} guns`} fired at ${AIR_TARGETS[e.site]} at ${at(e.hex)} (${e.strength} point(s), roll ${e.roll}): ${e.result <= 0 ? "no effect" : e.site === "dump" ? `${e.result}% destroyed` : e.site === "facility" ? `down ${e.result} ${e.result === 1 ? "level" : "levels"}` : e.site === "fortification" ? "hit" : "destroyed"}.`;
     case "AirRecon":

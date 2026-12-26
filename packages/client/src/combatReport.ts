@@ -140,8 +140,10 @@ export function reportsOf(content: GameContent, record: FightRecord, after: Game
   const { before } = record;
   const battles = battlesOf(record.events);
   for (const hex of calledOff) if (!battles.some((b) => b.hex === hex)) battles.push({ hex, events: [] });
-  // Cohesion is compared over the whole segment, so a unit in two battles shows it once, in the last.
+  // Cohesion is compared over the whole segment, so a unit in two battles shows it once:
+  // in the last it assaulted or was assaulted in, otherwise in the last. Fire alone hardly ever changes it.
   const lastBattle = new Map<string, number>();
+  const cohesionIn = new Map<string, number>();
   // A unit lost in one battle is not there for the next.
   const dead = new Set<string>();
   const casts = battles.map((b) => {
@@ -152,7 +154,12 @@ export function reportsOf(content: GameContent, record: FightRecord, after: Game
     return now;
   });
   casts.forEach((c, i) => {
-    for (const u of [...c.attackers, ...c.defenders]) lastBattle.set(u.id, i);
+    const assault = battles[i]!.events.some((e) => e.type === "CloseAssault");
+    for (const u of [...c.attackers, ...c.defenders]) {
+      lastBattle.set(u.id, i);
+      const shown = cohesionIn.get(u.id);
+      if (assault || shown === undefined || !battles[shown]!.events.some((e) => e.type === "CloseAssault")) cohesionIn.set(u.id, i);
+    }
   });
   // Losses in one battle leave less for the next.
   const strength = new Map<string, number>();
@@ -228,7 +235,7 @@ export function reportsOf(content: GameContent, record: FightRecord, after: Game
       return {
         name: u.name,
         toe: [had, has],
-        ...(gone.has(u.id) ? {} : { cohesion: !after ? "the Stage ended" : lastBattle.get(u.id) !== index || !now ? "see its other battle" : ([u.cohesion, now.cohesion] as const) }),
+        ...(gone.has(u.id) ? {} : { cohesion: !after ? "the Stage ended" : cohesionIn.get(u.id) !== index || !now ? "see its other battle" : ([u.cohesion, now.cohesion] as const) }),
         ...(ammo.has(u.id) ? { ammo: ammo.get(u.id)! } : {}),
         fate: said,
       };

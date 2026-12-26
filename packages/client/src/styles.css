@@ -130,6 +130,7 @@ aside th, aside td { padding: 0.1rem 0.2rem; }
 aside td { overflow-wrap: break-word; }
 aside td input[type="number"] { width: 2.8rem; padding: 0.15rem 0.2rem; }
 .field input { width: 6rem; }
+.field select { min-width: 0; }
 .stack { display: flex; flex-direction: column; }
 /* What a unit sends of itself into an assault */
 .parts { margin: 0 0 0.4rem 1.4rem; }
@@ -172,7 +173,7 @@ button.link { background: none; border: none; padding: 0; margin: 0; color: #cfe
 .setup-piece button.link { text-align: left; }
 .setup-piece.picked { background: #2d3b46; border-radius: 4px; }
 .setup-piece .field input { width: 4rem; }
-.setup-piece .field select { min-width: 0; max-width: 11rem; }
+.setup-piece .field select { max-width: 11rem; }
 .presets { align-items: baseline; }
 .warn { background: #4a3517; border-radius: 4px; padding: 0.3rem 0.5rem; }
 .battle label .warn { display: block; margin-top: 0.15rem; }

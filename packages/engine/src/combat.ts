@@ -1972,7 +1972,8 @@ export function wayBack(content: GameContent, state: GameState, u: Unit, from: H
         if (p.path.includes(n) || forbidden(n) || enemies.has(n) || hexDistance(n, from) < hexDistance(at, from)) continue;
         if (zoc.has(n) && !friends.has(n)) continue;
         const step = stepCost(content, cls, at, n, state);
-        if (step === null || !fitsStack(content, state, u, n)) continue;
+        // Full stacks of his own may be passed; only where he stops there must be room (9.32). A retreat forced by an assault is stricter (9.35).
+        if (step === null || (i === steps - 1 && !fitsStack(content, state, u, n))) continue;
         const cost = p.cost + step;
         if (cost < (next.get(n)?.cost ?? Infinity)) next.set(n, { path: [...p.path, n], cost });
       }

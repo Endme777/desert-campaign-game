@@ -136,6 +136,19 @@ describe("holding off (10.34 to 10.36)", () => {
     const r = ok(apply(shut, s, { type: "SubmitCombat", side: "axis", assaults: [], barrages: [] }));
     expect(r.state.units["a1"]).toBeUndefined();
   });
+  it("lets it pass a full stack of its own, but not stop there (9.32)", () => {
+    const back = (full: string) => {
+      const c = testContent([infantry("a1", "axis", "C0505"), ...Array.from({ length: 12 }, (_, n) => infantry(`f${n}`, "axis", full)), ...pair("c", "commonwealth", "C0506")]);
+      const lane = ["C0502", "C0503", "C0504", "C0505", "C0506"];
+      const narrow: GameContent = { ...c, terrain: { ...c.terrain, wall: { ...c.terrain["clear"]!, id: "wall", cost: { foot: null, vehicle: null } } }, map: { ...c.map, roads: [], hexes: Object.fromEntries(Object.keys(c.map.hexes).map((h) => [h, lane.includes(h) ? "clear" : "wall"])) } };
+      const s = createGame(narrow, 1, {}).state;
+      return wayBack(narrow, s, s.units["a1"]!, "C0506");
+    };
+    const steps = testContent([]).rules.unmetZoc.retreatHexes;
+    const end = `C050${5 - steps}`;
+    expect(back("C0504")).toEqual(["C0505", "C0504", "C0503", "C0502"].slice(0, steps + 1));
+    expect(back(end)).toBeNull();
+  });
 });
 
 describe("falling back from behind the front (13.24, 13.28)", () => {

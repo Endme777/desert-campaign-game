@@ -143,7 +143,7 @@ export function turnTrack(state: GameState): TurnTrack {
 
   const rounds = p.kind === "movement" || p.kind === "combat" || p.kind === "retreatBeforeAssault" || (p.kind === "question" && phase === "fight");
   const now = (p.kind === "question" ? QUESTIONS[topicOf(p.question)] ?? NOW.question : NOW[p.kind]) + (rounds ? `, round ${c.segment}` : "");
-  return { stages, phases, now, next: nextStep(phase === "repair" || moved ? "patrol" : p.kind === "question" && phase !== "fight" ? kind : p.kind, stages, phases) };
+  return { stages, phases, now, next: nextStep(phase === "repair" || moved ? "patrol" : p.kind === "question" && (phase !== "fight" || topicOf(p.question) === "announce") ? kind : p.kind, stages, phases) };
 }
 
 function nextStep(kind: Decision["kind"], stages: readonly TrackItem[], phases: readonly TrackItem[]): string | null {
