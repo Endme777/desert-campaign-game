@@ -28,7 +28,7 @@ export function ReportModal({ report, content, human, onClose, onReplay }: { rep
   const arrived = events.filter((e) => e.type === "SupplyArrived" && e.side === human);
 
   const overview: (string | { readonly text: string; readonly dice: readonly DiceThrow[] })[] = [];
-  if (assaults.length) overview.push({ text: `${assaults.length} close assault(s) were fought.`, dice: assaults.flatMap((e) => (e.dice ?? []).map((t) => (e.type === "CloseAssault" ? { ...t, what: hexName(content, e.target) } : t))) });
+  if (assaults.length) overview.push({ text: `${count(assaults.length, "close assault")} ${assaults.length === 1 ? "was" : "were"} fought.`, dice: assaults.flatMap((e) => (e.dice ?? []).map((t) => (e.type === "CloseAssault" ? { ...t, what: hexName(content, e.target) } : t))) });
   for (const s of [human, enemy] as Side[]) {
     const l = lost(s);
     if (l.length) overview.push(`${SIDE_NAMES[s]} lost ${count(l.length, "unit")}: ${l.map((e) => (e.type === "UnitEliminated" ? e.name : "")).join(", ")}.`);

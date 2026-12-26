@@ -9,7 +9,7 @@ import type { OrderGroup, UnitOrder } from "../orders";
 import { battleGroupMates, counterFor, notMyMovement, unitOrders } from "../orders";
 import { Term } from "./Term";
 import { UnitFacts, UnitStrengths } from "./UnitSheet";
-import { count } from "../plurals";
+import { count, things } from "../plurals";
 
 interface Props {
   content: GameContent;
@@ -347,7 +347,7 @@ function Replacements({ content, state, human, unit, orders }: { content: GameCo
       <p>
         {missing.size === 0 ? (bareHeadquarters(content, unit) && !tankSquad(content, unit) ? "No troops to replace: the headquarters is at full " : "At full ") : "Missing from full "}
         <Term id="toeStrength">strength</Term>
-        {missing.size > 0 && `: ${[...missing].map(([t, n]) => `${n} ${name(t)}`).join(", ")}`}.
+        {missing.size > 0 && `: ${[...missing].map(([t, n]) => things(n, name(t))).join(", ")}`}.
       </p>
       {coming.map((r) => (
         <p key={r.id}>

@@ -6,7 +6,7 @@
 import { useState } from "react";
 import type { Command, GameContent, GameState, HexId, Side } from "@desert/engine";
 import { isMapHex, loadError, movePilotError, moveSquadronError, raiseSquadronError, transferError } from "@desert/engine";
-import { hexName } from "../describe";
+import { hexName, squadronName } from "../describe";
 import { Term } from "./Term";
 
 interface Props {
@@ -31,7 +31,7 @@ export function SquadronControls(p: Props) {
       {own.map((sq) => (
         <div key={sq.id}>
           <button className="link" aria-expanded={open === sq.id} onClick={() => setOpen(open === sq.id ? null : sq.id)}>
-            Orders for squadron {sq.id}
+            Orders for squadron {squadronName(sq.id)}
           </button>
           {open === sq.id && <SquadronOrders {...p} id={sq.id} />}
         </div>
@@ -63,7 +63,7 @@ function SquadronOrders(p: Props & { id: string }) {
   const pilot = rating !== null && sq.pilots.includes(rating) ? rating : sq.pilots[0];
   const pilotTakers = pilot === undefined ? [] : others.filter((o) => !movePilotError(content, state, human, id, o.id, pilot));
   const label = (s: { id: string; hex: HexId; planes: readonly { type: string; ready: number; unready: number }[] }) =>
-    `${s.id}, ${hexName(content, s.hex)} (${s.planes.reduce((k, x) => k + x.ready + x.unready, 0)} planes)`;
+    `${squadronName(s.id)}, ${hexName(content, s.hex)} (${s.planes.reduce((k, x) => k + x.ready + x.unready, 0)} planes)`;
   const loads = [...new Set(sq.planes.map((x) => content.rules.air!.aircraft[x.type]!.base ?? x.type))].filter((t) => (content.rules.air!.aircraft[t]?.loads?.length ?? 0) > 0 && !loadError(content, state, human, id, t, t));
   return (
     <>

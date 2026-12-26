@@ -1,20 +1,31 @@
 /** Plain-language lines for game events, used by the log and the reports. */
 import type { AirMissionKind, ConvoyMakeUp, GameContent, GameEvent, GameState, ProjectKind, Side, Supplies, Unit, Weather } from "@desert/engine";
 import type { AirTargetKind } from "@desert/engine";
-import { hiddenRaider, mapIndex } from "@desert/engine";
-import { plurals } from "./plurals";
+import { hiddenRaider, isMapHex, mapIndex } from "@desert/engine";
+import { plurals, things } from "./plurals";
 
 /** The sizes of units, in words. */
 export const SIZE_NAMES: Record<Unit["size"], string> = { division: "division", superBrigade: "large brigade", brigade: "brigade", battalion: "battalion", company: "company", hq: "headquarters" };
 
 export const SIDE_NAMES: Record<Side, string> = { axis: "Axis", commonwealth: "Commonwealth" };
 
+const BASE_NAMES: Readonly<Record<string, string>> = { airfield: "airfield", strip: "landing strip", basin: "flying boat basin", alighting: "alighting area" };
+
+/** Squadrons by the names of the time; those raised during the game have only a number. */
+export const squadronName = (id: string): string => id.replace(/^(?:ax|cw)-new-/, "New ").replace(/-/g, " ");
+
+/** What a wreck was, trucks included. */
+export const vehicleName = (content: GameContent, type: string): string => content.elementTypes[type]?.name ?? type.replace(/^truck\.(\w+)$/, "$1 truck");
+
 export function hexName(content: GameContent, hex: string): string {
   const place = mapIndex(content).places.get(hex);
   if (place) return `${place.name} (${hex})`;
   // Off-map bases (Malta, Italy/Sicily, Crete) carry their names in the air set-up.
   // Ports and depots in the rear, off the map, are named in the supply set-up.
-  return content.scenario.air?.facilities.find((f) => f.hex === hex)?.name ?? content.scenario.logistics?.rear?.stations.find((s) => s.id === hex)?.name ?? hex;
+  const base = content.scenario.air?.facilities.find((f) => f.hex === hex);
+  // On the map, a base is not the place it is named after: Sollum has its landing strip next to it.
+  if (base && isMapHex(hex)) return `${base.name} ${BASE_NAMES[base.kind]} (${hex})`;
+  return base?.name ?? content.scenario.logistics?.rear?.stations.find((s) => s.id === hex)?.name ?? hex;
 }
 
 /** Events about the enemy's log sheet or supply contents, which the player may not see. */
@@ -199,12 +210,12 @@ export const resultText = (r: { readonly winner: Side | null; readonly level: st
 /** One line of the event log. Null: nothing the log has to tell. */
 export function describe(e: GameEvent, state: GameState, content: GameContent, human: Side = "axis"): string | null {
   const text = wording(e, state, content, human);
-  return text === null ? null : plurals(text);
+  return text === null ? null : plurals(text.charAt(0).toUpperCase() + text.slice(1));
 }
 
 function wording(e: GameEvent, state: GameState, content: GameContent, human: Side): string | null {
   // A unit lost since then is no longer in the state; its name is still in the scenario.
-  const name = (id: string) => state.units[id]?.name ?? content.scenario.units.find((u) => u.id === id)?.name ?? content.scenario.reinforcements?.find((r) => r.unit.id === id)?.unit.name ?? id;
+  const name = (id: string) => state.units[id]?.name ?? content.scenario.units.find((u) => u.id === id)?.name ?? content.scenario.reinforcements?.find((r) => r.unit.id === id)?.unit.name ?? (id.startsWith("points-") ? "replacements" : id);
   const part = (id: string, memberId: string | null) => (memberId && state.units[id]?.members.find((m) => m.id === memberId)?.name) || name(id);
   const at = (hex: string) => hexName(content, hex);
   switch (e.type) {
@@ -223,7 +234,7 @@ function wording(e: GameEvent, state: GameState, content: GameContent, human: Si
     case "PhaseEnded":
       return `${SIDE_NAMES[e.side]} phase ends.`;
     case "UnitMoved":
-      return `${name(e.unitId)} moved ${at(e.path[0]!)} to ${at(e.path[e.path.length - 1]!)} (${e.cpCost} CP${e.cohesionLoss ? `, cohesion −${e.cohesionLoss}` : ""}).`;
+      return `${name(e.unitId)} moved ${at(e.path[0]!)} to ${at(e.path[e.path.length - 1]!)}${state.units[e.unitId] && state.units[e.unitId]!.side !== human ? "" : ` (${e.cpCost} CP${e.cohesionLoss ? `, cohesion −${e.cohesionLoss}` : ""})`}.`;
     case "FuelDrawn":
       return `${name(e.unitId)} drew ${e.fuel} fuel.`;
     case "NoFuel":
@@ -265,16 +276,16 @@ function wording(e: GameEvent, state: GameState, content: GameContent, human: Si
     case "ConvoyStrike":
       return `Commonwealth bombers struck the convoy on lane ${e.lane}: ${e.flakDestroyed} of ${e.bombers} shot down, ${e.bombPoints} bomb points (roll ${e.roll}), ${e.lostPercent}% of the cargo lost.`;
     case "SquadronMoved":
-      return `${SIDE_NAMES[e.side]} squadron ${e.squadronId} moved from ${at(e.from)} to ${at(e.to)}.`;
+      return `${SIDE_NAMES[e.side]} squadron ${squadronName(e.squadronId)} moved from ${at(e.from)} to ${at(e.to)}.`;
     case "PlanesTransferred":
-      return `${e.planes} plane(s) went from squadron ${e.from} to ${e.to}.`;
+      return `${e.planes} plane(s) went from squadron ${squadronName(e.from)} to ${squadronName(e.to)}.`;
     case "AirLift":
       if (e.supplyId) return e.share > 0 ? `${SIDE_NAMES[e.side]} planes brought a supply unit to ${at(e.target)}${e.share < 1 ? `; ${Math.round((1 - e.share) * 100)}% of them did not get through` : ""}.` : `${SIDE_NAMES[e.side]} planes with a supply unit for ${at(e.target)} did not get through.`;
       return e.unitId
         ? `${name(e.unitId)} was flown to ${at(e.target)}${e.share < 1 ? ` (${Math.round((1 - e.share) * 100)}% lost on the way)` : ""}.`
         : `${SIDE_NAMES[e.side]} planes brought ${supplyText(e.supplies ?? { ammo: 0, fuel: 0, stores: 0, water: 0 })} to ${at(e.target)}.`;
     case "EmergencyFlight":
-      return `${SIDE_NAMES[e.side]} squadron ${e.squadronId}: ${e.escaped} plane(s) escaped by emergency flight.`;
+      return `${SIDE_NAMES[e.side]} squadron ${squadronName(e.squadronId)}: ${e.escaped} plane(s) escaped by emergency flight.`;
     case "MaltaRaid":
       if (e.cancelled) return `The Axis called off its raid on Malta (Availability Level ${e.level}, roll ${e.roll}).`;
       if (e.bombers + e.fighters === 0) return `Axis raid on Malta (Availability Level ${e.level}, roll ${e.roll}): no planes available.`;
@@ -289,7 +300,7 @@ function wording(e: GameEvent, state: GameState, content: GameContent, human: Si
     case "OffMapBasesRebuilt":
       return e.levels ? `The Commonwealth's air bases east and south of the map rebuild ${e.levels} level(s) (roll ${e.roll}).` : `The Commonwealth's air bases east and south of the map rebuild nothing (roll ${e.roll}).`;
     case "SquadronWithdrawn":
-      return `${SIDE_NAMES[e.side]} squadron ${e.squadronId} (${e.planes} planes, ${e.pilots} pilots) is withdrawn from the theatre.`;
+      return `${SIDE_NAMES[e.side]} squadron ${squadronName(e.squadronId)} (${e.planes} planes, ${e.pilots} pilots) is withdrawn from the theatre.`;
     case "PilotsArrived":
       return e.ratings.length ? `${SIDE_NAMES[e.side]} ${e.nation} pilots arrive, rated ${e.ratings.join(", ")}.` : `No new ${e.nation} pilots this month (roll ${e.roll}).`;
     case "AirReinforcements":
@@ -301,7 +312,7 @@ function wording(e: GameEvent, state: GameState, content: GameContent, human: Si
     case "AirMissionFlown":
       return `${SIDE_NAMES[e.side]}: ${e.planes} plane(s) on ${MISSION_NAMES[e.kind]}${e.targetKind ? ` (${AIR_TARGETS[e.targetKind]})` : ""} over ${at(e.target)}${e.from ? ` from ${hexName(content, e.from)}` : ""}.`;
     case "Scramble":
-      return `${SIDE_NAMES[e.side]} squadron ${e.squadronId} ${e.target ? `scrambled for ${at(e.target)}` : "had no target to scramble for"}${e.target ? (e.success ? " and made contact" : " and missed (roll " + e.roll + ")") : ""}.`;
+      return `${SIDE_NAMES[e.side]} squadron ${squadronName(e.squadronId)} ${e.target ? `scrambled for ${at(e.target)}` : "had no target to scramble for"}${e.target ? (e.success ? " and made contact" : " and missed (roll " + e.roll + ")") : ""}.`;
     case "MissionsAborted":
       return `${e.planes} ${SIDE_NAMES[e.side]} ${e.planes === 1 ? "plane" : "planes"} turned back before the fight over ${at(e.hex)}.`;
     case "BattleDeclined":
@@ -313,15 +324,15 @@ function wording(e: GameEvent, state: GameState, content: GameContent, human: Si
     case "MinesSwept":
       return `Engineers at ${at(e.hex)} cleared ${e.swept} ${e.swept === 1 ? "mine" : "mines"} from the harbor; ${e.left} left.`;
     case "CrashLanding":
-      return `${SIDE_NAMES[e.side]} squadron ${e.squadronId} found no field to land on: ${e.saved} of ${e.planes} planes can be mended.`;
+      return `${SIDE_NAMES[e.side]} squadron ${squadronName(e.squadronId)} found no field to land on: ${e.saved} of ${e.planes} planes can be mended.`;
     case "SquadronRaised":
-      return `A new ${SIDE_NAMES[e.side]} ground unit, ${e.squadronId}, came in at ${at(e.hex)}.`;
+      return `A new ${SIDE_NAMES[e.side]} ground unit, ${squadronName(e.squadronId)}, came in at ${at(e.hex)}.`;
     case "SquadronFled":
-      return `The ground unit of ${SIDE_NAMES[e.side]} squadron ${e.squadronId} left ${at(e.from)} for ${at(e.to)} as the enemy came up.`;
+      return `The ground unit of ${SIDE_NAMES[e.side]} squadron ${squadronName(e.squadronId)} left ${at(e.from)} for ${at(e.to)} as the enemy came up.`;
     case "CapturedPlanesFly":
-      return `${e.planes} captured ${content.rules.air?.aircraft[e.planeType]?.name ?? e.planeType} joined ${SIDE_NAMES[e.side]} squadron ${e.squadronId}.`;
+      return `${e.planes} captured ${content.rules.air?.aircraft[e.planeType]?.name ?? e.planeType} joined ${SIDE_NAMES[e.side]} squadron ${squadronName(e.squadronId)}.`;
     case "NightSearch":
-      return `${SIDE_NAMES[e.side]} squadron ${e.squadronId} ${e.found ? "found the enemy in the dark" : "did not find the enemy in the dark and went home"} over ${at(e.hex)}.`;
+      return `${SIDE_NAMES[e.side]} squadron ${squadronName(e.squadronId)} ${e.found ? "found the enemy in the dark" : "did not find the enemy in the dark and went home"} over ${at(e.hex)}.`;
     case "AirCombat":
       return `Air combat over ${at(e.hex)}: Axis lost ${e.lost.axis} plane(s), Commonwealth ${e.lost.commonwealth}.`;
     case "Flak":
@@ -333,11 +344,11 @@ function wording(e: GameEvent, state: GameState, content: GameContent, human: Si
     case "AirRecon":
       return `${SIDE_NAMES[e.side]} air reconnaissance over ${at(e.hex)} found ${e.revealed} unit(s).`;
     case "AirRefit":
-      return `Squadron ${e.squadronId} refitted ${e.refitted} plane(s)${e.short ? ` (${e.short})` : ` (roll ${e.roll})`}.`;
+      return `Squadron ${squadronName(e.squadronId)} refitted ${e.refitted} plane(s)${e.short ? ` (${e.short})` : ` (roll ${e.roll})`}.`;
     case "PlanesInSandstorm":
       return `The sandstorm over ${at(e.hex)} put ${e.planes} ${e.planes === 1 ? "plane" : "planes"} out of order until refitted.`;
     case "SquadronLost":
-      return `${SIDE_NAMES[e.side]} squadron ${e.squadronId} at ${at(e.hex)} was overrun with ${e.planes} plane(s).`;
+      return `${SIDE_NAMES[e.side]} squadron ${squadronName(e.squadronId)} at ${at(e.hex)} was overrun with ${e.planes} plane(s).`;
     case "WellPoisoned":
       return e.roll === undefined ? `The well at ${at(e.hex)} turns out to be poisoned.` : `${SIDE_NAMES[e.side]} ${e.success ? "poisoned" : "failed to poison"} the well at ${at(e.hex)} (roll ${e.roll}).`;
     case "WellSweetened":
@@ -539,7 +550,7 @@ function wording(e: GameEvent, state: GameState, content: GameContent, human: Si
     case "AntiTankAdded":
       return `${e.toe} ${e.elementType} points go to ${e.memberId ?? name(e.unitId)} as anti-tank guns of its own.`;
     case "WeaponsCaptured":
-      return `${SIDE_NAMES[e.side]} captured ${e.items.map((x) => `${x.toe} ${content.elementTypes[x.type]?.name ?? x.type}`).join(", ")} at ${at(e.hex)}.`;
+      return `${SIDE_NAMES[e.side]} captured ${e.items.map((x) => things(x.toe, vehicleName(content, x.type))).join(", ")} at ${at(e.hex)}.`;
     case "TrucksShifted":
       return `${e.trucks.light + e.trucks.medium + e.trucks.heavy} truck point(s) at ${at(e.hex)} went from ${e.from ? name(e.from) : "a convoy"} to ${e.to ? name(e.to) : "a convoy"}.`;
     case "TrucksCaptured":
@@ -609,7 +620,7 @@ function wording(e: GameEvent, state: GameState, content: GameContent, human: Si
     case "WreckTowed":
       return `${SIDE_NAMES[e.side]} towed ${e.toe} wrecked vehicle point(s) from ${at(e.from)} to ${at(e.to)}.`;
     case "RepairAttempt": {
-      const what = `${e.attempted} ${e.destroyed ? "destroyed" : "broken-down"} ${content.elementTypes[e.elementType]?.name ?? (e.elementType === "truck" ? "Truck Points" : e.elementType)}`;
+      const what = things(e.attempted, `${e.destroyed ? "destroyed" : "broken-down"} ${vehicleName(content, e.elementType)}`);
       const where = e.where === "field" ? "in the field" : `at the ${e.where} repair facility`;
       return `${SIDE_NAMES[e.side]} repairs ${what} ${where} at ${at(e.hex)} (roll ${e.roll}): ${e.repaired} repaired${e.junked ? `, ${e.junked} junked` : ""}.`;
     }

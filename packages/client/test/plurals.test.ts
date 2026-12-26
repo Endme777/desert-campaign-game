@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { plurals } from "../src/plurals";
+import { squadronName } from "../src/describe";
+import { plurals, things } from "../src/plurals";
 
 describe("plurals", () => {
   it.each([
@@ -13,4 +14,19 @@ describe("plurals", () => {
     ["1.5 point(s)", "1.5 points"],
     ["At C4611 nothing(s) changed", "At C4611 nothing(s) changed"],
   ])("%s", (from, to) => expect(plurals(from)).toBe(to));
+});
+
+describe("vehicles and guns by their number", () => {
+  it("adds an s where the name takes one, and sets the number apart from a calibre", () => {
+    expect(things(1, "L3 tankette")).toBe("1 L3 tankette");
+    expect(things(2, "L3 tankette")).toBe("2 L3 tankettes");
+    expect(things(3, "75/27 field gun")).toBe("3 × 75/27 field gun");
+    expect(things(4, "British infantry")).toBe("4 British infantry");
+    expect(things(9, "broken-down medium truck")).toBe("9 broken-down medium trucks");
+  });
+
+  it("gives squadrons raised during the game a readable name", () => {
+    expect(squadronName("cw-new-61")).toBe("New 61");
+    expect(squadronName("10-Gruppo-B")).toBe("10 Gruppo B");
+  });
 });

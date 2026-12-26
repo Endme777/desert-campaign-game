@@ -32,8 +32,8 @@ import { Term, TermText } from "./Term";
 import { OffMapFromHere } from "./OffMap";
 import { TravelFromHere } from "./Transport";
 import { UnitFacts, UnitStrengths } from "./UnitSheet";
-import { hexName, SIDE_NAMES, SIZE_NAMES, supplyText } from "../describe";
-import { count } from "../plurals";
+import { hexName, SIDE_NAMES, SIZE_NAMES, supplyText, squadronName, vehicleName } from "../describe";
+import { count, things } from "../plurals";
 
 const WEATHER_HERE: Record<WeatherKind, string> = {
   normal: "Normal weather",
@@ -243,7 +243,7 @@ export function UnitPanel(props: {
               .filter((s) => s.hex === infoHex)
               .map((s) => (
                 <p key={s.id} className="hint">
-                  <Term id="aircraft">{s.side === human ? `Squadron ${s.id}` : "Enemy squadron"}</Term>
+                  <Term id="aircraft">{s.side === human ? `Squadron ${squadronName(s.id)}` : "Enemy squadron"}</Term>
                   {s.side === human
                     ? `: ${s.planes.map((x) => `${x.ready}/${x.ready + x.unready} ${content.rules.air?.aircraft[x.type]?.name ?? x.type}`).join(", ")} ready${pilotText(state, s.pilots)}`
                     : ""}
@@ -332,7 +332,7 @@ export function UnitPanel(props: {
               .filter((w) => w.hex === infoHex)
               .map((w) => (
                 <p key={w.id} className="hint">
-                  <Term id={w.destroyed ? "repair" : "breakdown"}>{w.abandoned ? "Left in the salt marsh" : w.destroyed ? "Destroyed" : "Broken down"}</Term>: {w.toe} {content.elementTypes[w.type]?.name ?? w.type.replace(/^truck\.(\w+)$/, "$1 Truck Points")}
+                  <Term id={w.destroyed ? "repair" : "breakdown"}>{w.abandoned ? "Left in the salt marsh" : w.destroyed ? "Destroyed" : "Broken down"}</Term>: {things(w.toe, vehicleName(content, w.type))}
                   {w.side !== w.origin ? ` (captured by the ${SIDE_NAMES[w.side]})` : w.side !== human ? " (enemy)" : ""}
                 </p>
               ))}
@@ -425,7 +425,7 @@ function OffMapBases(p: { content: GameContent; state: GameState; human: Side; o
             .filter((s) => s.side === human && s.hex === b)
             .map((s) => (
               <p key={s.id} className="hint">
-                Squadron {s.id}: {s.planes.map((x) => `${x.ready}/${x.ready + x.unready} ${content.rules.air?.aircraft[x.type]?.name ?? x.type}`).join(", ")} ready
+                Squadron {squadronName(s.id)}: {s.planes.map((x) => `${x.ready}/${x.ready + x.unready} ${content.rules.air?.aircraft[x.type]?.name ?? x.type}`).join(", ")} ready
                 {pilotText(state, s.pilots)}
               </p>
             ))}
@@ -451,7 +451,7 @@ function SquadronRepair(p: { content: GameContent; state: GameState; human: Side
     <div className="row">
       {options.map(({ s, k }) => (
         <button key={`${s.id}-${k}`} className="secondary" onClick={() => p.onCommand({ type: "StartConstruction", side: human, kind: k, units: [], squadronId: s.id })}>
-          {s.id}: {AIR_WORK_LABELS[k]}
+          {squadronName(s.id)}: {AIR_WORK_LABELS[k]}
         </button>
       ))}
     </div>

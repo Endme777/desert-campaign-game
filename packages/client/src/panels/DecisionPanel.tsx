@@ -17,7 +17,7 @@ import { OffMapUnits } from "./OffMap";
 import { TransportOverview } from "./Transport";
 import { Term } from "./Term";
 import { BattleGround, EnemyLine, FightLog, signed, UnitLine } from "./Battle";
-import { resultText, AIR_TARGETS, hexName, SIDE_NAMES, supplyText, weatherText } from "../describe";
+import { resultText, AIR_TARGETS, hexName, SIDE_NAMES, supplyText, weatherText, squadronName } from "../describe";
 import { DiceMark } from "./DiceMark";
 import { count } from "../plurals";
 
@@ -693,7 +693,7 @@ function AirPanel(p: Props & { head: React.ReactNode; squadrons: readonly string
         const offMap = state.air!.facilities.filter((f) => (f.room !== undefined || f.aa !== undefined) && (o.kind !== "bomb" || f.side !== human) && (airDistance(content, sq.hex, f.hex) ?? Infinity) <= t.range);
         return (
           <div key={key} className="choice">
-            <strong>{sq.id}</strong> at {hexName(content, sq.hex)}: {n} ready {t.name} (range {t.range})
+            <strong>{squadronName(sq.id)}</strong> at {hexName(content, sq.hex)}: {n} ready {t.name} (range {t.range})
             <div className="row">
               <select value={o.kind} onChange={(e) => set({ kind: e.target.value as AirMissionKind | "", targetKind: "" })}>
                 <option value="">stay on the ground</option>
@@ -860,7 +860,7 @@ function StrategicPanel(p: Props & { head: React.ReactNode; squadrons: readonly 
         const set = (next: Partial<typeof o>) => setPlan({ ...plan, [key]: { ...o, ...next } });
         return (
           <div key={key} className="choice">
-            <strong>{sq.id}</strong>: {n} ready {t.name} (range {t.range})
+            <strong>{squadronName(sq.id)}</strong>: {n} ready {t.name} (range {t.range})
             <div className="row">
               <select value={o.role} onChange={(e) => set({ role: e.target.value as "" | "recon" | "bomb" | "cap" | "suppress" })}>
                 <option value="">land support</option>

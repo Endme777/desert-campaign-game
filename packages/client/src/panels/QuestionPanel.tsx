@@ -7,7 +7,8 @@ import type { ReactNode } from "react";
 import { useState } from "react";
 import type { Answer, BarrageOrder, BarrageTarget, Command, GameContent, GameEvent, GameState, HexId, Question, Side, SiteKind, Unit } from "@desert/engine";
 import { absorbed, answerError, barrageTargets, elementType, knownTarget, landGuns, shoreGuns } from "@desert/engine";
-import { AIR_TARGETS, hexName } from "../describe";
+import { AIR_TARGETS, hexName, vehicleName } from "../describe";
+import { things } from "../plurals";
 import { AirQuestion, isAirQuestion } from "./AirQuestions";
 import { FightLog, UnitLine } from "./Battle";
 import { Term } from "./Term";
@@ -142,7 +143,6 @@ function Losses(p: Of<"losses">) {
   );
 }
 
-const vehicleName = (content: GameContent, type: string) => content.elementTypes[type]?.name ?? type.replace(/^truck\.(\w+)$/, "$1 trucks");
 
 function Repair(p: Of<"repair">) {
   const { q, content } = p;
@@ -166,7 +166,7 @@ function Repair(p: Of<"repair">) {
         <tbody>
           {q.rows.map((r, i) => {
             const o = orders[i]!;
-            const name = `${r.toe} ${vehicleName(content, r.type)}, ${r.destroyed ? "destroyed" : "broken down"}, ${hexName(content, r.hex)}`;
+            const name = `${things(r.toe, vehicleName(content, r.type))}, ${r.destroyed ? "destroyed" : "broken down"}, ${hexName(content, r.hex)}`;
             return (
               <tr key={r.id}>
                 <td>{name}</td>
@@ -229,7 +229,7 @@ function Assign(p: Of<"assign">) {
   return (
     <div className="battle">
       <h3>
-        {q.toe} {vehicleName(content, q.type)} at {hexName(content, q.hex)}
+        {things(q.toe, vehicleName(content, q.type))} at {hexName(content, q.hex)}
       </h3>
       <p>
         <Term id="replacements">Replacement points</Term> are meant for a unit from the start and travel to it. Share them out among the units that have room, the nearest first.

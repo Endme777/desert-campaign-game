@@ -9,3 +9,7 @@ export function plurals(text: string): string {
     n === "1" ? `${n}${words}${verb ? ` ${SINGLE[verb.trim()]}` : ""}` : `${n}${words}s${verb ?? ""}`,
   );
 }
+
+/** "1 L3 tankette", "2 L3 tankettes", "3 × 75/27 field gun": so many points of one kind of troops, vehicle or gun. */
+export const things = (n: number, name: string): string =>
+  n === 1 ? `1 ${name}` : /^\d/.test(name) ? `${n} × ${name}` : `${n} ${name}${/(gun|tank|tankette|howitzer|car|truck|mortar)$/i.test(name) ? "s" : ""}`;

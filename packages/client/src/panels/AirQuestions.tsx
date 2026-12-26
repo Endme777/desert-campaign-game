@@ -1,7 +1,7 @@
 /** Choices that come up while the planes are in the air, and on the fields when the enemy comes near. */
 import { useState } from "react";
 import type { Answer, Question } from "@desert/engine";
-import { hexName } from "../describe";
+import { hexName, squadronName } from "../describe";
 import { Buttons, Count, type QuestionProps } from "./QuestionPanel";
 import { Term } from "./Term";
 
@@ -41,7 +41,7 @@ function Scramble(p: Of<"scramble">) {
   const [pick, setPick] = useState(q.suggested.pick);
   return (
     <div className="battle">
-      <h3>Squadron {q.squadronId} may scramble</h3>
+      <h3>Squadron {squadronName(q.squadronId)} may scramble</h3>
       <p>
         {planes(q.planes)} stand by to <Term id="cap">scramble</Term>
         {q.night ? " tonight" : ""}. Which enemy mission do they go for?
@@ -175,7 +175,7 @@ function AirBattle(p: Of<"airBattle">) {
             return (
               <tr key={i}>
                 <td>
-                  {r.planes} {name} <span className="hint">({r.squadronId})</span>
+                  {r.planes} {name} <span className="hint">({squadronName(r.squadronId)})</span>
                 </td>
                 <td>{KIND_WORDS[r.kind]}</td>
                 <td>
@@ -260,7 +260,7 @@ function GroundUnit(p: Of<"groundUnit">) {
     <div className="battle">
       <h3>The enemy is next to the field at {hexName(content, q.hex)}</h3>
       <p>
-        No troops of yours stand between him and the ground crews of squadron {q.squadronId}. They have to leave now. Planes that are still on the field stay behind, and are the enemy's if he gets there.
+        No troops of yours stand between him and the ground crews of squadron {squadronName(q.squadronId)}. They have to leave now. Planes that are still on the field stay behind, and are the enemy's if he gets there.
       </p>
       <select aria-label="Where they drive" value={to ?? ""} onChange={(e) => setTo(e.target.value || null)}>
         {q.options.map((h) => (
@@ -321,7 +321,7 @@ function Escape(p: Of<"escape">) {
     <div className="battle">
       <h3>The enemy is next to the field at {hexName(content, q.hex)}</h3>
       <p>
-        Squadron {q.squadronId} has {planes(q.planes)} ready there. Do they try to get away in an <Term id="flight">emergency flight</Term>? A die for each plane decides whether it gets off the ground.
+        Squadron {squadronName(q.squadronId)} has {planes(q.planes)} ready there. Do they try to get away in an <Term id="flight">emergency flight</Term>? A die for each plane decides whether it gets off the ground.
       </p>
       <Buttons p={p} answer={{ ask: "escape", fly: true }} label="Fly out" />
       <button className="secondary" onClick={() => p.dispatch({ type: "Answer", side: p.human, answer: { ask: "escape", fly: false } })}>
