@@ -13,11 +13,13 @@ import { DiceMark } from "./DiceMark";
 import { logLines } from "./EventLog";
 import { TermText } from "./Term";
 import { count } from "../plurals";
+import { useEscape } from "../escape";
 
 /** Too small for a report. */
 const QUIET = new Set(["FuelDrawn"]);
 
 export function ReportModal({ report, content, human, onClose, onReplay }: { report: StageReport; content: GameContent; human: Side; onClose(): void; onReplay(): void }) {
+  useEscape(true, onClose);
   const [full, setFull] = useState(false);
   const { state, events } = report;
   const enemy: Side = human === "axis" ? "commonwealth" : "axis";

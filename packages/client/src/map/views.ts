@@ -34,6 +34,7 @@ import { reportOf,
   wellAt,
   zocMap,
 } from "@desert/engine";
+import type { Tone } from "./palette";
 
 export type MapViewId = "none" | "supply" | "zoc" | "fuelWater" | "air" | "strength";
 
@@ -45,18 +46,6 @@ export const MAP_VIEWS: readonly { readonly id: MapViewId; readonly label: strin
   { id: "air", label: "Air range" },
   { id: "strength", label: "Strength" },
 ];
-
-export const TONES = {
-  good: 0x3f8f4f,
-  goodFar: 0x9cc26a,
-  low: 0xe0a020,
-  bad: 0xc8321e,
-  own: 0x2f6db5,
-  enemy: 0xc8321e,
-  water: 0x2f86b8,
-  bomber: 0x8a4fb0,
-} as const;
-export type Tone = keyof typeof TONES;
 
 export interface Layer {
   readonly tone: Tone;

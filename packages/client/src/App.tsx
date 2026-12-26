@@ -5,7 +5,12 @@ import { startNotesFor } from "./startNotes.js";
 import { airAvailable, battleGroupError, isMapHex, logisticsAvailable, otherSide, pathTo, pieceHex, setupAvailable, setupHexes, TOPICS, viewFor } from "@desert/engine";
 import { createAi, DEFAULT_AI_SETTINGS } from "@desert/ai";
 import { availableContent, edition } from "@desert/content";
+import type { MapControl } from "./map/MapView";
 import { MapView } from "./map/MapView";
+import { useComfort } from "./comfort";
+import { escapes, useEscape } from "./escape";
+import { cycle, isTyping, keyAction } from "./keys";
+import { Finder, KeysWindow, MapControls } from "./panels/MapControls";
 import { frontLines } from "./map/front";
 import { previewAttack, previewMove } from "./map/preview";
 import type { MapViewId } from "./map/views";
@@ -210,6 +215,10 @@ function StartScreen({
   const [reportError, setReportError] = useState<string | null>(null);
   const allSaves = () => [...listSaves(), ...listAutoSaves()].sort((a, b) => b.savedAt.localeCompare(a.savedAt));
   const [saves, setSaves] = useState(allSaves);
+  const last = saves.flatMap((save) => {
+    const content = availableContent.find((c) => c.id === save.contentId && c.source === save.contentSource);
+    return content ? [{ save, content }] : [];
+  })[0];
   const [human, setHuman] = useState<Side>("axis");
   // Playtesters start with every rule on.
   const allOn = () => (PLAYTEST ? Object.fromEntries(availableContent.filter((c) => c.source === "local").map((c) => [c.id, true])) : {});
@@ -231,6 +240,14 @@ function StartScreen({
     <div className="start">
       <h1>{edition.name} <span className="sub">v{APP_VERSION}</span></h1>
       <p className="sub">{edition.intro}</p>
+      {last && (
+        <div className="panel continue">
+          <button onClick={() => onLoad(last.content, last.save)}>Continue your last game</button>
+          <span>
+            <strong>{last.save.scenarioName}</strong>, playing the {SIDE_NAMES[last.save.human ?? "axis"]}, from the start of Game-Turn {last.save.turn}
+          </span>
+        </div>
+      )}
       <div className="start-columns">
       <div>
       <h2>New here?</h2>
@@ -447,6 +464,9 @@ function Game(props: { now: { current: Pick<Session, "state" | "chronicle" | "tu
   }, [session.turnStart, start.state, content, HUMAN, gameId, party, tutorial]);
   // The units picked, the first one leading; most of the time just one.
   const [picks, setPicks] = useState<readonly string[]>([]);
+  const comfort = useComfort();
+  /** Where the picked units go with the next click on the same hex, for those who have moves asked back. */
+  const [aim, setAim] = useState<HexId | null>(null);
   const [showForces, setShowForces] = useState(false);
   const [managed, setManaged] = useState<string | null>(null);
   // Orders for several units, given one after the other as the game allows.
@@ -524,6 +544,7 @@ function Game(props: { now: { current: Pick<Session, "state" | "chronicle" | "tu
     setAside(false);
     // A hex selected while moving must not open a battle by itself.
     setSelectedHex(null);
+    setAim(null);
   }, [decisionKey]);
   const [viewId, setViewId] = useState<MapViewId>("none");
   const coach = useCoach(props.lesson?.steps ?? [], tutorial ? { content, state, busy: session.busy, selected: picks[0] ?? null, selectedHex, orders, view: viewId, reading: session.fightDone ? "battle" : session.report ? "stage" : null } : null);
@@ -569,24 +590,29 @@ function Game(props: { now: { current: Pick<Session, "state" | "chronicle" | "tu
   function movePicked(to: HexId) {
     giveAll(picked.filter((u) => u.hex !== to).map((u) => ({ type: "MoveUnit", side: HUMAN, unitId: u.id, to })));
     setSelectedHex(to);
+    setAim(null);
     setJustMoved(selected);
   }
-  const hoverPath = useMemo(() => (reach && hoverHex && !piece ? pathTo(reach, hoverHex) : null), [reach, hoverHex, piece]);
-  const hoverCost = reach && !piece && hoverHex && hoverHex !== state.units[selected!]?.hex ? (reach.cost.get(hoverHex) ?? null) : null;
+  // A finger cannot point at a hex without touching it: the way there is shown for the hex touched.
+  const aimed = aim !== null && aim === selectedHex && !!reach?.cost.has(aim) && picked.some((u) => u.hex !== aim);
+  const pointHex = hoverHex ?? (aimed ? aim : null);
+  const hoverPath = useMemo(() => (reach && pointHex && !piece ? pathTo(reach, pointHex) : null), [reach, pointHex, piece]);
+  const hoverCost = reach && !piece && pointHex && pointHex !== state.units[selected!]?.hex ? (reach.cost.get(pointHex) ?? null) : null;
 
   /*
    * One click does one thing (setting up, it puts the piece picked down or picks the next one in the hex):
    * 1. in combat, an enemy hex that can be attacked becomes the target;
    * 2. a unit is selected and the hex is reachable: move there; if units of yours stand there, ask first
    *    (the bar over the map has the button), so that picking another unit never moves the last one. Right after a
-   *    move a click on your own units selects them at once;
+   *    move a click on your own units selects them at once. On a touch screen, or with the option for it, the first
+   *    click shows the way and the cost, and a second one on the same hex moves;
    * 3. the hex holds your units: select the next one in the stack;
    * 4. any other hex: select that tile, or deselect it.
    * With Ctrl or Shift held, a click adds the units of a hex to those picked, or takes them out again.
    * A double click on units of yours opens the window to manage them.
    */
   const before = useRef<{ mine: boolean; selected: string | null }>({ mine: false, selected: null });
-  function onHexClick(hex: HexId, add: boolean) {
+  function onHexClick(hex: HexId, add: boolean, touch: boolean) {
     const mine = mineAt(hex);
     before.current = { mine: mine.length > 0, selected };
     setNotice(null);
@@ -628,7 +654,10 @@ function Game(props: { now: { current: Pick<Session, "state" | "chronicle" | "tu
     }
     if (reach?.cost.has(hex) && picked.some((u) => u.hex !== hex) && !(justMoved !== null && justMoved === selected && mine.length > 0)) {
       if (mine.length === 0) {
-        movePicked(hex);
+        if ((touch || comfort.confirmMoves) && !(aimed && aim === hex)) {
+          setAim(hex);
+          setSelectedHex(hex);
+        } else movePicked(hex);
         return;
       }
       if (selectedHex !== hex) {
@@ -654,6 +683,8 @@ function Game(props: { now: { current: Pick<Session, "state" | "chronicle" | "tu
     setManaged(id);
   };
   function onHexOpen(hex: HexId) {
+    // Two quick clicks on the way there are the click that shows it and the one that moves.
+    if (aimed && aim === hex) return movePicked(hex);
     // The first click may have moved a unit here; that is not a request to open it.
     if (!before.current.mine) return;
     const mine = mineAt(hex);
@@ -671,6 +702,98 @@ function Game(props: { now: { current: Pick<Session, "state" | "chronicle" | "tu
 
   const closeManaged = useCallback(() => setManaged(null), []);
 
+  // Moving about: the buttons beside the map and the keyboard.
+  const mapControl = useRef<MapControl | null>(null);
+  const [finding, setFinding] = useState(false);
+  const [showKeys, setShowKeys] = useState(false);
+  const movable = moving && p.kind === "movement" ? p.movableUnits.filter((id) => state.units[id] && isMapHex(state.units[id]!.hex)) : null;
+  const nextUnit = (step: 1 | -1) => {
+    const id = movable && cycle(movable, selected, step);
+    if (!id) return;
+    jumpTo(state.units[id]!.hex);
+    setSelected(id);
+  };
+  useEscape(showOptions, () => setShowOptions(false));
+  useEscape(large, () => (battle ? setSelectedHex(null) : setAside(true)));
+  const onKey = (e: KeyboardEvent) => {
+    if (e.defaultPrevented || isTyping(e.target) || escapes.covered) return;
+    if (e.key === "Escape") {
+      // Nothing left to close.
+      setSelected(null);
+      setSelectedHex(null);
+      return;
+    }
+    const action = keyAction(e);
+    if (!action || (e.repeat && action.do !== "zoom" && action.do !== "next")) return;
+    e.preventDefault();
+    switch (action.do) {
+      case "drive":
+        held.current.set(e.key.toLowerCase(), [action.x, action.y]);
+        drive();
+        break;
+      case "zoom":
+        mapControl.current?.zoom(action.by);
+        break;
+      case "view":
+        setViewId(action.view);
+        break;
+      case "next":
+        nextUnit(action.step);
+        break;
+      case "front":
+        mapControl.current?.front();
+        break;
+      case "find":
+        setFinding(true);
+        break;
+      case "forces":
+        setShowForces(!showForces);
+        break;
+      case "guide":
+        openGuide();
+        break;
+      case "keys":
+        setShowKeys(true);
+        break;
+    }
+  };
+  /** The keys now held that slide the map. */
+  const held = useRef(new Map<string, readonly [number, number]>());
+  const drive = () => {
+    const all = [...held.current.values()];
+    mapControl.current?.drive(all.reduce((n, d) => n + d[0], 0), all.reduce((n, d) => n + d[1], 0));
+  };
+  const keyDown = useRef(onKey);
+  keyDown.current = onKey;
+  useEffect(() => {
+    const down = (e: KeyboardEvent) => keyDown.current(e);
+    const up = (e: KeyboardEvent) => {
+      if (held.current.delete(e.key.toLowerCase())) drive();
+    };
+    // Keys let go in another window are never heard of.
+    const stop = () => {
+      held.current.clear();
+      drive();
+    };
+    window.addEventListener("keydown", down);
+    window.addEventListener("keyup", up);
+    window.addEventListener("blur", stop);
+    return () => {
+      window.removeEventListener("keydown", down);
+      window.removeEventListener("keyup", up);
+      window.removeEventListener("blur", stop);
+    };
+  }, []);
+
+  // Only the start of a Game-Turn is kept, so closing the page in the middle of one is asked back.
+  const atStake = !party && !tutorial && p.kind !== "gameOver" && state !== start.state && state !== session.turnStart?.state;
+  useEffect(() => {
+    if (!atStake) return;
+    const ask = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener("beforeunload", ask);
+    return () => window.removeEventListener("beforeunload", ask);
+  }, [atStake]);
+
   const ordered = Object.entries(orders)
     .filter(([, o]) => o.assault.length + o.barrage.length > 0)
     .map(([h]) => h);
@@ -685,18 +808,19 @@ function Game(props: { now: { current: Pick<Session, "state" | "chronicle" | "tu
   const supplyEdge = useMemo(() => (showEdge ? supplyLayers(content, view, HUMAN, unit) : []), [showEdge, content, view, HUMAN, unit]);
   const front = useMemo(() => (visuals.frontLine ? frontLines(content, view) : []), [visuals.frontLine, content, view]);
   const frontBefore = useMemo(() => (visuals.frontLine && snap ? frontLines(content, viewFor(snap.state, HUMAN, content).state) : []), [visuals.frontLine, content, snap, HUMAN]);
+  const shown = useMemo(() => (comfort.lessMotion ? { ...visuals, motion: false, fire: false } : visuals), [visuals, comfort.lessMotion]);
   const tip = useMemo(() => {
-    if (!hoverHex) return null;
+    if (!pointHex) return null;
     if (visuals.movePreview && unit && hoverPath && hoverPath.length > 1 && hoverCost !== null) {
       return <MoveTip content={content} p={previewMove(content, view, unit, hoverPath, hoverCost)} />;
     }
-    if (visuals.attackPreview && combat?.targets.includes(hoverHex)) {
-      const busy = new Set(Object.entries(orders).flatMap(([h, o]) => (h === hoverHex ? [] : [...o.assault, ...o.barrage])));
-      const p = previewAttack(content, view, HUMAN, hoverHex, orders[hoverHex], busy);
+    if (visuals.attackPreview && combat?.targets.includes(pointHex)) {
+      const busy = new Set(Object.entries(orders).flatMap(([h, o]) => (h === pointHex ? [] : [...o.assault, ...o.barrage])));
+      const p = previewAttack(content, view, HUMAN, pointHex, orders[pointHex], busy);
       return p && <AttackTip content={content} p={p} />;
     }
     return null;
-  }, [hoverHex, hoverPath, hoverCost, visuals.movePreview, visuals.attackPreview, unit, view, content, combat, orders, HUMAN]);
+  }, [pointHex, hoverPath, hoverCost, visuals.movePreview, visuals.attackPreview, unit, view, content, combat, orders, HUMAN]);
   const weatherKind = view.weather?.kind ?? "normal";
   const { sound, soundVolume, music, musicVolume } = visuals;
   useEffect(() => setSound({ effects: sound, effectsVolume: soundVolume, music, musicVolume }, weatherKind), [sound, soundVolume, music, musicVolume, weatherKind]);
@@ -781,7 +905,10 @@ function Game(props: { now: { current: Pick<Session, "state" | "chronicle" | "tu
         content={content}
         state={view}
         human={HUMAN}
-        visuals={visuals}
+        visuals={shown}
+        control={mapControl}
+        still={comfort.lessMotion}
+        safeColours={comfort.safeColours}
         view={colours}
         supplyEdge={supplyEdge}
         front={front}
@@ -789,7 +916,7 @@ function Game(props: { now: { current: Pick<Session, "state" | "chronicle" | "tu
         dimUnits={viewId === "strength"}
         log={session.log}
         tip={tip}
-        tipHex={hoverHex}
+        tipHex={pointHex}
         focus={focus}
         selectedUnits={pickedIds}
         selectedHex={selectedHex}
@@ -806,6 +933,29 @@ function Game(props: { now: { current: Pick<Session, "state" | "chronicle" | "tu
         onHexHover={setHoverHex}
       >
         <MapToolbar view={viewId} data={colours} onView={setViewId} visuals={visuals} onVisuals={props.onVisuals} weather={visuals.weather ? weatherText(view.weather) : null} weatherRolls={view.rolls?.weather} human={HUMAN} />
+        <MapControls
+          finding={finding}
+          toMove={movable?.length ?? null}
+          onZoom={(by) => mapControl.current?.zoom(by)}
+          onFront={() => mapControl.current?.front()}
+          onFind={setFinding}
+          onNext={() => nextUnit(1)}
+          onKeys={() => setShowKeys(true)}
+        />
+        {finding && (
+          <Finder
+            content={content}
+            state={view}
+            human={HUMAN}
+            onClose={() => setFinding(false)}
+            onGo={(f) => {
+              setFinding(false);
+              jumpTo(f.hex);
+              if (settingUp) pickPiece(f.unitId && settingUp.pieces.some((x) => x.id === f.unitId) ? f.unitId : null);
+              else if (f.unitId) setSelected(f.unitId);
+            }}
+          />
+        )}
         {showForces && (
           <ForcesPanel
             content={content}
@@ -838,6 +988,7 @@ function Game(props: { now: { current: Pick<Session, "state" | "chronicle" | "tu
             hex={selectedHex}
             units={mineAt(selectedHex)}
             picked={picked}
+            aimed={aimed}
             joinCost={selectedHex && picked.some((u) => u.hex !== selectedHex) ? (reach?.cost.get(selectedHex) ?? null) : null}
             together={moving ? reach !== null : null}
             canReserve={!tooLate(state, HUMAN) && !session.busy && picked.some((u) => u.reserve === 0)}
@@ -911,7 +1062,7 @@ function Game(props: { now: { current: Pick<Session, "state" | "chronicle" | "tu
           infoHex={selectedHex ?? hoverHex}
           tileSelected={selectedHex !== null}
           canMove={reach !== null}
-          moveTarget={hoverCost !== null && hoverHex ? { hex: hoverHex, cost: hoverCost } : null}
+          moveTarget={hoverCost !== null && pointHex ? { hex: pointHex, cost: hoverCost } : null}
           onSelectUnit={setSelected}
           onManage={manage}
           onCommand={session.dispatch}
@@ -949,6 +1100,7 @@ function Game(props: { now: { current: Pick<Session, "state" | "chronicle" | "tu
         </WindowGuard>
       )}
       <GuideView />
+      {showKeys && <KeysWindow onClose={() => setShowKeys(false)} />}
       {session.fightDone &&
         (visuals.battleStage && !played && session.fightRecords.length > 0 ? (
           <WindowGuard key="stage" onClose={() => setPlayed(true)}>

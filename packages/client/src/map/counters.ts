@@ -10,7 +10,7 @@ import type { GameContent, GameState, HexId, Side, Unit, UnitSize } from "@deser
 import { reportOf, combatToe, hiddenRaider, isMapHex, isMotorized, largestSize, leadUnit } from "@desert/engine";
 import { COUNTER, mainKind, stackOrder } from "./classic";
 import { hexCenter } from "./layout";
-import { SIDE_COLOURS } from "./palette";
+import { barColour, sideColours } from "./palette";
 import type { Shortage } from "./views";
 import { shortages } from "./views";
 
@@ -109,11 +109,9 @@ function shortageMark(g: Graphics, kind: Shortage, x: number, y: number) {
   else g.rect(x - 1.9, y - 0.4, 3.8, 1.9).fill(white).arc(x, y - 0.3, 1.6, Math.PI, 0).fill(white);
 }
 
-const barColour = (share: number) => (share >= 0.66 ? 0x4caf50 : share >= 0.33 ? 0xf0b429 : 0xd8402a);
-
 export function drawFace(f: Face, selected: boolean): Container {
   const c = new Container();
-  const { fill, ink } = SIDE_COLOURS[f.side];
+  const { fill, ink } = sideColours(f.side);
   const h = COUNTER / 2;
   const g = new Graphics();
   g.roundRect(-h + 0.8, -h + 1.2, COUNTER, COUNTER, 2.5).fill({ color: 0x000000, alpha: 0.28 });
@@ -153,7 +151,7 @@ export function drawFace(f: Face, selected: boolean): Container {
 /** One marker for a whole stack, or for several. */
 function drawMarker(side: Side, kind: string, size: UnitSize, count: number, alert: boolean, name: string | null, selected: boolean): Container {
   const c = new Container();
-  const { fill, ink } = SIDE_COLOURS[side];
+  const { fill, ink } = sideColours(side);
   const g = new Graphics();
   g.roundRect(-10.4, -6.8, 22, 15, 2).fill({ color: 0x000000, alpha: 0.28 });
   g.roundRect(-11, -7.5, 22, 15, 2).fill(fill).stroke({ width: selected ? 2.4 : 1.2, color: selected ? 0xfff27a : ink });
@@ -348,7 +346,7 @@ export function truckShape(g: Graphics, color: number, ink: number) {
 
 export function drawThing(what: Thing, side: Side, n: number): Container {
   const c = new Container();
-  const { fill, ink } = SIDE_COLOURS[side];
+  const { fill, ink } = sideColours(side);
   const g = new Graphics();
   const s = { width: 0.7, color: ink } as const;
   switch (what) {

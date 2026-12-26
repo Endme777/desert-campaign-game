@@ -11,7 +11,7 @@ import type { Visuals } from "../visuals";
 import { drawTraveller, planeShape, truckShape } from "./counters";
 import type { Point } from "./front";
 import { hexCenter, HEX_SIZE } from "./layout";
-import { SIDE_COLOURS } from "./palette";
+import { sideColours } from "./palette";
 
 export type Noise = "gun" | "bomb" | "rifles" | "engine" | "plane";
 
@@ -173,7 +173,7 @@ export class Effects {
     const size = Math.min(2.4, Math.max(1, 1 / p.scale));
     const convoy = [0, 1, 2].map(() => {
       const g = new Graphics();
-      truckShape(g, SIDE_COLOURS[side].fill, SIDE_COLOURS[side].ink);
+      truckShape(g, sideColours(side).fill, sideColours(side).ink);
       g.scale.set(size);
       this.ground.addChild(g);
       return g;

@@ -18,6 +18,10 @@ New to it? **Start the tutorial** on the start page plays a small practice battl
 you, step by step. Two more teach supply (the Logistics Game) and the air war (the Air
 Game).
 
+The game can be played with the mouse, the keyboard or a touch screen. Press **?** in a
+game for the keys. **Options**, under "Reading and handling", has larger text, colors
+for the color-blind, less motion, and moves that take a second click.
+
 ## Run it yourself
 
 Install [Node.js](https://nodejs.org) 22 or later, then run this in the project

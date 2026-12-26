@@ -1,13 +1,12 @@
 /** A small picture of the whole map with the front and the troops, for the war diary and the replay. */
 import { useEffect, useRef } from "react";
-import type { GameContent, Side } from "@desert/engine";
+import type { GameContent } from "@desert/engine";
 import { mapIndex } from "@desert/engine";
 import type { Chronicle, Position } from "../chronicle";
 import { frontBetween } from "../map/front";
 import { groundCanvas } from "../map/ground";
 import { hexCenter } from "../map/layout";
-
-const COLOUR: Record<Side, string> = { axis: "#4f6b2f", commonwealth: "#b4552d" };
+import { colours } from "../map/palette";
 
 /** Stands the units between two positions: `t` runs from 0 (at `from`) to 1 (at `to`). */
 export function SmallMap({ content, sides, from, to, t, width, paper }: { content: GameContent; sides: Chronicle["sides"]; from: Position; to: Position; t: number; width: number; paper?: boolean }) {
@@ -64,7 +63,7 @@ export function SmallMap({ content, sides, from, to, t, width, paper }: { conten
       const y = p.y + (q.y - p.y) * t;
       // Newcomers fade in, the lost fade out.
       g.globalAlpha = a && b ? 1 : a ? 1 - t : t;
-      g.fillStyle = COLOUR[sides[id]!];
+      g.fillStyle = colours().print[sides[id]!];
       g.strokeStyle = "#1b1b1b";
       g.lineWidth = 0.6;
       g.beginPath();
@@ -82,7 +81,7 @@ export function SmallMap({ content, sides, from, to, t, width, paper }: { conten
       const p = at(hexCenter(place.hex));
       const side = (t < 0.5 ? from : to).control.get(place.hex);
       if (side) {
-        g.fillStyle = COLOUR[side];
+        g.fillStyle = colours().print[side];
         g.fillRect(p.x, p.y - r * 4, r * 2.6, r * 1.7);
         g.fillStyle = "#1b1b1b";
         g.fillRect(p.x - 0.5, p.y - r * 4, 1, r * 4);

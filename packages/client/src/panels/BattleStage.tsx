@@ -10,19 +10,21 @@ import { battlesOf, castOf, rollsOf } from "../combatReport";
 import { describe, hexName, isPrivateToEnemy, SIDE_NAMES } from "../describe";
 import type { Face } from "../map/counters";
 import { faceOf } from "../map/counters";
+import { barColour, colours, cssColour } from "../map/palette";
+import { useComfort } from "../comfort";
+import { useEscape } from "../escape";
 import { playNoise } from "../sound";
 import { DiceMark } from "./DiceMark";
 import { PIPS } from "./pips";
 import { TermText } from "./Term";
 
-const FILL: Record<Side, readonly [string, string]> = { axis: ["#6f8250", "#1f2814"], commonwealth: ["#c9824f", "#3b1d0c"] };
 const SIZE_MARK: Record<Unit["size"], string> = { division: "XX", superBrigade: "X+", brigade: "X", battalion: "II", company: "I", hq: "HQ" };
 
 /** What became of a unit in this battle, so far. */
 type Fate = "lost" | "back" | null;
 
 function Counter({ face, name, left, fate }: { face: Face; name: string; left: number | null; fate: Fate }) {
-  const [fill, ink] = FILL[face.side];
+  const [fill, ink] = colours().table[face.side];
   const k = face.kind;
   return (
     <div className={`soldier${fate ? ` ${fate}` : ""}`} title={name}>
@@ -45,7 +47,7 @@ function Counter({ face, name, left, fate }: { face: Face; name: string; left: n
           </text>
         )}
         <rect x="6" y="33" width="32" height="5" fill="rgba(0,0,0,0.45)" />
-        {left !== null && <rect className="strength" x="6" y="33" width={32 * left} height="5" fill={left >= 0.66 ? "#4caf50" : left >= 0.33 ? "#f0b429" : "#d8402a"} />}
+        {left !== null && <rect className="strength" x="6" y="33" width={32 * left} height="5" fill={cssColour(barColour(left))} />}
       </svg>
       <span>{face.name}</span>
     </div>
@@ -55,11 +57,12 @@ function Counter({ face, name, left, fate }: { face: Face; name: string; left: n
 /** Two dice, one read as tens and one as units; they tumble until `still`. */
 function Dice({ roll, still, side }: { roll: number; still: boolean; side: Side }) {
   const [spin, setSpin] = useState(0);
+  const { lessMotion } = useComfort();
   useEffect(() => {
-    if (still) return;
+    if (still || lessMotion) return;
     const id = window.setInterval(() => setSpin((n) => n + 1), 80);
     return () => window.clearInterval(id);
-  }, [still]);
+  }, [still, lessMotion]);
   const faces = [Math.floor(roll / 10), roll % 10];
   if (faces.some((n) => n < 1 || n > 6)) return null;
   return (
@@ -68,7 +71,7 @@ function Dice({ roll, still, side }: { roll: number; still: boolean; side: Side 
         const shown = still ? n : ((spin * (i + 2) + i * 3) % 6) + 1;
         return (
           <svg key={i} viewBox="0 0 24 24" width="38" height="38" style={still ? undefined : { transform: `rotate(${spin * (i ? -47 : 41)}deg)` }}>
-            <rect x="1" y="1" width="22" height="22" rx="5" fill={i ? "#f4ead2" : FILL[side][0]} stroke="#1b1b1b" />
+            <rect x="1" y="1" width="22" height="22" rx="5" fill={i ? "#f4ead2" : colours().table[side][0]} stroke="#1b1b1b" />
             {PIPS[shown]!.map(([x, y]) => (
               <circle key={`${x},${y}`} cx={x} cy={y} r="2.2" fill={i ? "#1b1b1b" : "#fff"} />
             ))}
@@ -90,6 +93,7 @@ export function BattleStage(props: {
   /** Played to the end or skipped: time for the report. */
   onDone(): void;
 }) {
+  useEscape(true, props.onDone);
   const { content, state, human, records } = props;
   const steps = useMemo(
     () =>

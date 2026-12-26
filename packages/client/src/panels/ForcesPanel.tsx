@@ -5,6 +5,7 @@ import type { ForceFilter, ForceRow } from "../forces";
 import { filterForces, FORCE_FILTERS, forcesOf, WORN_OUT } from "../forces";
 import type { Shortage } from "../map/views";
 import { Term } from "./Term";
+import { useEscape } from "../escape";
 
 const SHORT_NAMES: Record<Shortage, string> = { ammo: "ammunition", fuel: "fuel", water: "water", stores: "stores" };
 
@@ -19,6 +20,7 @@ export function ForcesPanel(props: {
   onClose(): void;
 }) {
   const { content, state, human, picked } = props;
+  useEscape(true, props.onClose, false);
   const [filter, setFilter] = useState<ForceFilter>("all");
   const [search, setSearch] = useState("");
   const [closed, setClosed] = useState<ReadonlySet<string>>(new Set());

@@ -187,7 +187,7 @@ export const SUPPLY_STEPS: readonly Step[] = [
   {
     id: "advance",
     title: "On to Ras Selim",
-    text: "Click Bir Nuri, press **Pick all**, and send your troops to the ringed hex just outside Ras Selim. Vehicles burn fuel on the way. As they start in the hex of a dump, they take it from there and arrive with full tanks. If you cannot see both hexes, turn the wheel over the map to zoom out.",
+    text: "Click Bir Nuri, press **Pick all**, and send your troops to the ringed hex just outside Ras Selim. Vehicles burn fuel on the way. As they start in the hex of a dump, they take it from there and arrive with full tanks. If you cannot see both hexes, turn the wheel over the map or pinch with two fingers to zoom out.",
     hexes: (s) => [...hexOf(s, INFANTRY), H.farGate],
     parts: ["join", "pickAll"],
     about: ["movement"],
