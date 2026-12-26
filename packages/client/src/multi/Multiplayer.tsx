@@ -12,9 +12,8 @@ import type { SavedTable } from "./host";
 import { Host } from "./host";
 import type { Seat, TableSave } from "./keep";
 import { downloadTable, forgetTable, keepTable, knownTokens, lastName, parseTableFile, rememberName, rememberSeat, seatAt, tablesKept } from "./keep";
-import type { Network } from "./network";
-import { cleanCode, CODE_LENGTH, newCode } from "./network";
-import { network } from "./connection";
+import type { Invitation, Pipe, Reply } from "./network";
+import { ADDRESS_SERVERS, answer, invite, newCode, readCode } from "./network";
 import type { PlayerInfo, TableSetup } from "./protocol";
 import { MAX_CHAT, MAX_NAME, newToken } from "./protocol";
 import type { Role } from "./roles";
@@ -40,10 +39,17 @@ const soon = (() => {
 })();
 
 interface Joined {
+  /** The table's name; the browsers find their seats and saved games by it. */
   readonly code: string;
   readonly table: Table;
   /** Set in the host's own browser. */
   readonly host: Host | null;
+  /** The host's: invitations no reply has been taken for yet, by their id. They wait here, so the host may play on meanwhile. */
+  readonly invited: Map<string, Invitation>;
+  /** The host's: seats whoever comes in over this pipe. */
+  readonly admit: (pipe: Pipe) => void;
+  /** A player's: goes on over a new connection. */
+  readonly connect: (pipe: Pipe) => void;
   leave(): void;
 }
 
@@ -52,8 +58,7 @@ function saveOf(code: string, table: SavedTable): TableSave {
 }
 
 /** Opens a table in this browser and sits down at it. */
-async function openTable(net: Network, seat: Seat, options: Options, from: TableSetup | SavedTable, wantedCode?: string): Promise<Joined> {
-  let code = wantedCode ?? newCode();
+function openTable(seat: Seat, options: Options, from: TableSetup | SavedTable, code = newCode()): Joined {
   let timer: number | null = null;
   const keep = () => {
     timer = null;
@@ -61,20 +66,6 @@ async function openTable(net: Network, seat: Seat, options: Options, from: Table
     if (saved) keepTable(saveOf(code, saved));
   };
   const host: Host = new Host({ content: contentOf, ai: options.ai, owner: seat.token, soon, changed: () => (timer ??= window.setTimeout(keep, 3_000)) }, from);
-  const onPlayer = (pipe: Parameters<Parameters<Network["host"]>[1]>[0]) => {
-    const line = host.connect({ send: (m) => pipe.send(m), close: () => pipe.close() });
-    pipe.onMessage = (m) => line.receive(m);
-    pipe.onClose = () => line.lost();
-  };
-  let door: { close(): void };
-  try {
-    door = await net.host(code, onPlayer);
-  } catch (e) {
-    // The old code of a saved game may still be in use, by the host before.
-    if (!wantedCode) throw e;
-    code = newCode();
-    door = await net.host(code, onPlayer);
-  }
   rememberSeat(code, seat);
   const table = new Table(seat.token, seat.name);
   // The host's own player goes through the same door as the others, only without a network in between.
@@ -88,62 +79,42 @@ async function openTable(net: Network, seat: Seat, options: Options, from: Table
     keep();
   };
   window.addEventListener("pagehide", flush);
+  const invited = new Map<string, Invitation>();
   return {
     code,
     table,
     host,
+    invited,
+    admit: (pipe) => {
+      const guest = host.connect({ send: (m) => pipe.send(m), close: () => pipe.close() });
+      pipe.onMessage = (m) => guest.receive(m);
+      pipe.onClose = () => guest.lost();
+    },
+    connect: () => {},
     leave: () => {
       window.removeEventListener("pagehide", flush);
       flush();
+      for (const i of invited.values()) i.cancel();
+      invited.clear();
       host.close();
-      // The goodbyes need a moment to get away.
-      window.setTimeout(() => door.close(), 300);
     },
   };
 }
 
-/** Sits down at another browser's table, and finds the way back whenever the connection breaks. */
-function joinTable(net: Network, code: string, seat: Seat): Joined {
+/** Sits down at another browser's table. The seat stays when the connection breaks; a new invitation mends it. */
+function joinTable(code: string, seat: Seat, first: Pipe): Joined {
   const table = new Table(seat.token, seat.name);
-  let gone = false;
-  let pipe: Awaited<ReturnType<Network["join"]>> | null = null;
-  let timer: number | null = null;
-  let tries = 0;
-  const again = () => {
-    if (gone || table.now().status === "refused") return;
-    timer = window.setTimeout(go, Math.min(30_000, 2_000 * 2 ** tries++));
+  let now: Pipe | null = null;
+  const connect = (pipe: Pipe) => {
+    now?.close();
+    now = pipe;
+    const line = table.attach((m) => pipe.send(m));
+    pipe.onMessage = (m) => line.receive(m as Parameters<typeof line.receive>[0]);
+    pipe.onClose = () => line.lost();
   };
-  const go = () => {
-    net.join(code).then(
-      (p) => {
-        if (gone) return p.close();
-        tries = 0;
-        pipe = p;
-        const line = table.attach((m) => p.send(m));
-        p.onMessage = (m) => line.receive(m as Parameters<typeof line.receive>[0]);
-        p.onClose = () => {
-          line.lost();
-          again();
-        };
-        rememberSeat(code, seat);
-      },
-      (e: unknown) => {
-        table.failed(e instanceof Error ? e.message : String(e));
-        again();
-      },
-    );
-  };
-  go();
-  return {
-    code,
-    table,
-    host: null,
-    leave: () => {
-      gone = true;
-      if (timer !== null) window.clearTimeout(timer);
-      pipe?.close();
-    },
-  };
+  rememberSeat(code, seat);
+  connect(first);
+  return { code, table, host: null, invited: new Map(), admit: () => {}, connect, leave: () => now?.close() };
 }
 
 export function Multiplayer({ options, onQuit, screen }: { options: Options; onQuit(): void; screen(content: GameContent, table: Table, view: TableView, tools: ReactNode, quit: () => void): ReactNode }) {
@@ -169,30 +140,25 @@ export function Multiplayer({ options, onQuit, screen }: { options: Options; onQ
 
 function Entrance({ options, onQuit, onJoined }: { options: Options; onQuit(): void; onJoined(j: Joined): void }) {
   const [name, setName] = useState(lastName);
-  const [typed, setTyped] = useState("");
-  const [back, setBack] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [opening, setOpening] = useState(false);
   const [saves, setSaves] = useState(tablesKept);
   const [open, setOpen] = useState<TableSave | null>(null);
-  const code = cleanCode(typed);
-  const old = code.length === CODE_LENGTH ? seatAt(code) : null;
   const named = name.trim().length > 0;
   const seat = (): Seat => ({ token: newToken(), name: name.trim() });
-  const openWith = (from: TableSetup | SavedTable, s: Seat, wanted?: string) => {
+  const openWith = (from: TableSetup | SavedTable, s: Seat, code?: string) => {
     rememberName(name.trim());
-    setOpening(true);
-    setError(null);
-    openTable(network, s, options, from, wanted).then(onJoined, (e: unknown) => {
-      setOpening(false);
+    try {
+      onJoined(openTable(s, options, from, code));
+    } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
-    });
+    }
   };
   const first = availableContent[0]!;
   return (
     <div className="start together">
       <h1>Play with others</h1>
-      <p className="sub">One player opens a table in their browser and gives the others its code. Their browser runs the game, so that window has to stay open while you play.</p>
+      <p className="sub">One player hosts: their browser runs the game, so that window has to stay open while you play. The others join with an invitation the host sends them, by any chat or mail.</p>
+      {ADDRESS_SERVERS.length === 0 && <p className="sub">For now this works between computers in the same local network.</p>}
       <label className="field side-choice">
         <span>Your name</span>
         <input type="text" value={name} maxLength={MAX_NAME} onChange={(e) => setName(e.target.value)} />
@@ -201,32 +167,21 @@ function Entrance({ options, onQuit, onJoined }: { options: Options; onQuit(): v
       <div className="start-columns">
         <div>
           <h2>Join a game</h2>
-          <form
-            className="panel scenario"
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (!named || code.length !== CODE_LENGTH) return;
-              rememberName(name.trim());
-              onJoined(joinTable(network, code, old && back ? { ...old, name: name.trim() } : seat()));
-            }}
-          >
-            <label className="field side-choice">
-              <span>Code of the table</span>
-              <input type="text" className="code" value={typed} onChange={(e) => setTyped(e.target.value)} autoComplete="off" spellCheck={false} />
-            </label>
-            {old && (
-              <label className="check">
-                <input type="checkbox" checked={back} onChange={(e) => setBack(e.target.checked)} />
-                Go back to the seat you had there ({old.name})
-              </label>
-            )}
-            <button disabled={!named || code.length !== CODE_LENGTH}>Join</button>
-          </form>
+          <div className="panel scenario">
+            <Accept
+              disabled={!named}
+              seats
+              onPipe={(pipe, table, old) => {
+                rememberName(name.trim());
+                onJoined(joinTable(table, old ? { ...old, name: name.trim() } : seat(), pipe));
+              }}
+            />
+          </div>
           <h2>Host a game</h2>
           <div className="panel scenario">
             <p>You choose the scenario and the rules next. A side nobody takes is played by the computer.</p>
-            <button disabled={!named || opening} onClick={() => openWith({ contentId: first.id, source: first.source, logistics: false, air: false, optional: {}, setUp: false }, seat())}>
-              {opening ? "Opening…" : "Open a table"}
+            <button disabled={!named} onClick={() => openWith({ contentId: first.id, source: first.source, logistics: false, air: false, optional: {}, setUp: false }, seat())}>
+              Open a table
             </button>
             <p className="hint">The host's browser knows the secrets of both sides, although it does not show them. Let somebody host whom everybody trusts.</p>
           </div>
@@ -251,12 +206,12 @@ function Entrance({ options, onQuit, onJoined }: { options: Options; onQuit(): v
               }}
             />
           </div>
-          {open && <Reopen save={open} disabled={!named || opening} onOpen={(token) => openWith(open.table, { token, name: name.trim() }, open.code)} />}
+          {open && <Reopen save={open} disabled={!named} onOpen={(token) => openWith(open.table, { token, name: name.trim() }, open.code)} />}
           {saves.map((s) => (
             <Reopen
               key={s.code}
               save={s}
-              disabled={!named || opening}
+              disabled={!named}
               onOpen={(token) => openWith(s.table, { token, name: name.trim() }, s.code)}
               onDelete={() => {
                 forgetTable(s.code);
@@ -283,7 +238,7 @@ function Reopen({ save, disabled, onOpen, onDelete }: { save: TableSave; disable
   return (
     <div className="panel scenario">
       <p>
-        <strong>{save.scenarioName}</strong>, Game-Turn {state.clock.turn}, saved {new Date(save.savedAt).toLocaleString()} (table {save.code})
+        <strong>{save.scenarioName}</strong>, Game-Turn {state.clock.turn}, saved {new Date(save.savedAt).toLocaleString()}
       </p>
       <label className="field side-choice">
         <span>You were</span>
@@ -332,7 +287,7 @@ function AtTable({ joined, options, screen, onLeave }: { joined: Joined; options
   }, [playing, chief, side, view.status, options.asks, table]);
 
   const quit = useCallback(() => {
-    const question = host ? "Close the table? The game stops for everybody. It is kept in this browser, and you can host it again." : "Leave the table? Your seat is kept: join with the same code to come back.";
+    const question = host ? "Close the table? The game stops for everybody. It is kept in this browser, and you can host it again." : "Leave the table? Your seat is kept: a new invitation from the host brings you back to it.";
     if (view.status === "refused" || window.confirm(question)) onLeave();
   }, [host, view.status, onLeave]);
 
@@ -348,15 +303,23 @@ function AtTable({ joined, options, screen, onLeave }: { joined: Joined; options
   if (!view.room || !me) {
     return (
       <div className="start">
-        <h1>Looking for the table {code}</h1>
-        <p>{view.why ? `${view.why} Trying again…` : "One moment…"}</p>
+        <h1>Coming to the table</h1>
+        <p>{view.status === "lost" ? "The connection was lost. Ask the host for a new invitation." : "One moment…"}</p>
         <button className="secondary" onClick={onLeave}>
           Give up
         </button>
       </div>
     );
   }
-  const status = view.status === "lost" && <p className="error" role="status">The connection to the host is lost. Trying to get it back…</p>;
+  const status = view.status === "lost" && (
+    <details className="mend" open>
+      <summary className="error" role="status">
+        The connection to the host is lost
+      </summary>
+      <p className="hint">Your seat is kept. Ask the host for a new invitation and paste it here; the game then goes on where it stands.</p>
+      <Accept onPipe={(pipe) => joined.connect(pipe)} />
+    </details>
+  );
   const notice = view.notice && (
     <p className="start-note" role="status">
       {view.notice} <button className="secondary" onClick={table.dismissNotice}>Close</button>
@@ -371,7 +334,7 @@ function AtTable({ joined, options, screen, onLeave }: { joined: Joined; options
   if (!view.game || !me.side || !content) {
     return (
       <>
-        <Lobby code={code} table={table} host={host} view={view} me={me} onLeave={quit}>
+        <Lobby joined={joined} table={table} host={host} view={view} me={me} onLeave={quit}>
           {status}
           {notice}
         </Lobby>
@@ -395,13 +358,14 @@ function AtTable({ joined, options, screen, onLeave }: { joined: Joined; options
       {showTable && (
         <div className="table-box" role="dialog" aria-label="The table">
           <div className="step-head">
-            <strong>Table {code}</strong>
+            <strong>The table</strong>
             <button className="secondary" onClick={() => setShowTable(false)}>
               Close
             </button>
           </div>
           <Seats table={table} view={view} me={me} host={host} />
           <Chat table={table} view={view} me={me} />
+          {host && <Invite joined={joined} />}
           {saveNow && (
             <>
               <button onClick={saveNow}>Save the game to a file</button>
@@ -434,7 +398,7 @@ function AtTable({ joined, options, screen, onLeave }: { joined: Joined; options
   );
 }
 
-function Lobby({ code, table, host, view, me, onLeave, children }: { code: string; table: Table; host: Host | null; view: TableView; me: PlayerInfo; onLeave(): void; children: ReactNode }) {
+function Lobby({ joined, table, host, view, me, onLeave, children }: { joined: Joined; table: Table; host: Host | null; view: TableView; me: PlayerInfo; onLeave(): void; children: ReactNode }) {
   const room = view.room!;
   const { setup } = room;
   const [error, setError] = useState<string | null>(null);
@@ -442,10 +406,8 @@ function Lobby({ code, table, host, view, me, onLeave, children }: { code: strin
   const started = room.phase === "playing";
   return (
     <div className="start together">
-      <h1>
-        Table <span className="code">{code}</span>
-      </h1>
-      <p className="sub">{started ? "The game is running. Take a seat to join in." : `Give the others this code: on the first screen of ${edition.name} they choose "Host or join a game" and type it in.`}</p>
+      <h1>The table</h1>
+      <p className="sub">{started ? "The game is running. Take a seat to join in." : host ? "Invite the others, choose the game, and begin when everybody has a seat." : "Take a seat. The host begins the game."}</p>
       {children}
       <div className="start-columns">
         <div>
@@ -467,6 +429,12 @@ function Lobby({ code, table, host, view, me, onLeave, children }: { code: strin
           </div>
         </div>
         <div>
+          {host && (
+            <>
+              <h2>Invite a player</h2>
+              <Invite joined={joined} />
+            </>
+          )}
           <h2>Messages</h2>
           <Chat table={table} view={view} me={me} />
           <h2>The posts</h2>
@@ -546,6 +514,169 @@ function Choose({ host, setup }: { host: Host; setup: TableSetup }) {
       {setup.air && !c.scenario.noAces && box("Optional rule: make your own aces", !!o.aces, { optional: { ...o, aces: !o.aces } })}
       <p className="hint">Without the Logistics and Air Games there is little for those two commanders to do.</p>
     </>
+  );
+}
+
+const said = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+/** A code to be sent on, and the button that copies it. */
+function CodeBox({ code, label }: { code: string; label: string }) {
+  const [copied, setCopied] = useState(false);
+  const field = useRef<HTMLTextAreaElement>(null);
+  return (
+    <div className="code-box">
+      <textarea ref={field} readOnly rows={4} value={code} aria-label={label} onFocus={(e) => e.target.select()} />
+      <button
+        onClick={() =>
+          navigator.clipboard.writeText(code).then(
+            () => setCopied(true),
+            // Where the browser does not let the page copy, the text is at least marked.
+            () => field.current?.select(),
+          )
+        }
+      >
+        {copied ? "Copied ✓" : "Copy"}
+      </button>
+    </div>
+  );
+}
+
+/** The host's part in bringing players in: an invitation goes out to each, and their replies come back in any order. */
+function Invite({ joined }: { joined: Joined }) {
+  const { invited } = joined;
+  const [out, setOut] = useState<Invitation | null>(() => [...invited.values()].at(-1) ?? null);
+  const [reply, setReply] = useState("");
+  const [state, setState] = useState<"idle" | "making" | "connecting">("idle");
+  const [note, setNote] = useState<string | null>(null);
+  const begin = () => {
+    setNote(null);
+    setState("making");
+    invite(joined.code)
+      .then(
+        (i) => {
+          invited.set(i.id, i);
+          setOut(i);
+        },
+        (e: unknown) => setNote(said(e)),
+      )
+      .finally(() => setState("idle"));
+  };
+  const accept = async () => {
+    setNote(null);
+    setState("connecting");
+    try {
+      const { id } = await readCode("reply", reply);
+      const to = invited.get(id);
+      if (!to) throw new Error("This reply belongs to an invitation that is used up or no longer open. Send that player a new one.");
+      invited.delete(id);
+      setReply("");
+      setOut((o) => (o === to ? ([...invited.values()].at(-1) ?? null) : o));
+      joined.admit(await to.accept(reply));
+      setNote("Connected.");
+    } catch (e) {
+      setNote(said(e));
+    }
+    setState("idle");
+  };
+  return (
+    <div className="panel invite">
+      {out && (
+        <>
+          <p>1. Send this invitation to one player, by any chat or mail:</p>
+          <CodeBox key={out.id} code={out.code} label="Invitation" />
+        </>
+      )}
+      <button className={out ? "secondary" : undefined} disabled={state === "making"} onClick={begin}>
+        {state === "making" ? "Making it…" : out ? "Invite another player" : "Make an invitation"}
+      </button>
+      {(out || state === "connecting") && (
+        <>
+          <p>2. Paste the reply they send you:</p>
+          <textarea rows={3} value={reply} onChange={(e) => setReply(e.target.value)} aria-label="Reply" spellCheck={false} />
+          <button disabled={!reply.trim() || state === "connecting"} onClick={() => void accept()}>
+            {state === "connecting" ? "Connecting…" : "Connect"}
+          </button>
+          {invited.size > 1 && <p className="hint">{invited.size} invitations are open. Replies may come back in any order.</p>}
+        </>
+      )}
+      {note && <p className={note === "Connected." ? undefined : "error"} role="status">{note}</p>}
+      <p className="hint">Each player needs an invitation of their own, also to come back after a lost connection. You may play on while you wait for the reply, but do not close or reload this page. The codes hold your internet addresses: send them only to people you play with.</p>
+    </div>
+  );
+}
+
+/** A player's part: the invitation comes in, a reply goes back. */
+function Accept({ disabled, seats, onPipe }: { disabled?: boolean; /** Offer the seat this browser had at the table. */ seats?: boolean; onPipe(pipe: Pipe, table: string, old: Seat | null): void }) {
+  const [text, setText] = useState("");
+  const [reply, setReply] = useState<Reply | null>(null);
+  const [making, setMaking] = useState(false);
+  const [back, setBack] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const live = useRef<Reply | null>(null);
+  const old = reply && seats ? seatAt(reply.table) : null;
+  const done = useRef<(pipe: Pipe) => void>(() => {});
+  done.current = (pipe) => {
+    // The connection now belongs to the table.
+    live.current = null;
+    onPipe(pipe, reply!.table, old && back ? old : null);
+  };
+  useEffect(() => () => live.current?.cancel(), []);
+  const make = async () => {
+    setError(null);
+    setMaking(true);
+    try {
+      const r = await answer(text);
+      live.current = r;
+      setReply(r);
+      r.pipe.then(
+        (pipe) => (live.current === r ? done.current(pipe) : pipe.close()),
+        (e: unknown) => {
+          if (live.current !== r) return;
+          live.current = null;
+          setReply(null);
+          setError(said(e));
+        },
+      );
+    } catch (e) {
+      setError(said(e));
+    }
+    setMaking(false);
+  };
+  return (
+    <div className="invite">
+      {!reply && (
+        <>
+          <textarea rows={4} value={text} placeholder="Paste the invitation the host sent you" aria-label="Invitation" spellCheck={false} onChange={(e) => setText(e.target.value)} />
+          <button disabled={disabled || making || !text.trim()} onClick={() => void make()}>
+            {making ? "Making the reply…" : "Make the reply"}
+          </button>
+        </>
+      )}
+      {reply && (
+        <>
+          <p>Send this reply back to the host. The table opens here by itself once the host has pasted it, so keep this page open.</p>
+          <CodeBox code={reply.code} label="Reply" />
+          {old && (
+            <label className="check">
+              <input type="checkbox" checked={back} onChange={(e) => setBack(e.target.checked)} />
+              Go back to the seat you had there ({old.name})
+            </label>
+          )}
+          <button
+            className="secondary"
+            onClick={() => {
+              live.current = null;
+              reply.cancel();
+              setReply(null);
+              setText("");
+            }}
+          >
+            Start over
+          </button>
+        </>
+      )}
+      {error && <p className="error">{error}</p>}
+    </div>
   );
 }
 
