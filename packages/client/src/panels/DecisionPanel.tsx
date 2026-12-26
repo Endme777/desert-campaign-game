@@ -17,8 +17,9 @@ import { OffMapUnits } from "./OffMap";
 import { TransportOverview } from "./Transport";
 import { Term } from "./Term";
 import { BattleGround, EnemyLine, FightLog, signed, UnitLine } from "./Battle";
-import { AIR_TARGETS, hexName, SIDE_NAMES, supplyText, weatherText } from "../describe";
+import { resultText, AIR_TARGETS, hexName, SIDE_NAMES, supplyText, weatherText } from "../describe";
 import { DiceMark } from "./DiceMark";
+import { count } from "../plurals";
 
 /** The player's combat orders while they are being drawn up, by target hex. */
 export type OrdersDraft = Readonly<Record<HexId, { readonly assault: readonly string[]; readonly probe: boolean; readonly barrage: readonly string[]; readonly antiArmor?: readonly string[] } & More>>;
@@ -121,7 +122,7 @@ export function DecisionPanel(p: Props) {
       <section className="panel">
         {head}
         <p>
-          The scenario is over: {state.result?.winner ? `${SIDE_NAMES[state.result.winner]}, ` : ""}<Term id="victory">{state.result?.level ?? "no result"}</Term>.
+          The scenario is over: <Term id="victory">{state.result ? resultText(state.result) : "no result"}</Term>.
         </p>
       </section>
     );
@@ -932,7 +933,7 @@ function MovementPanel(p: Props & { head: React.ReactNode; movable: readonly str
       <RoundNote state={state} />
       {done && <p className="warn">Nothing moved or attacked last round. If you are done, finish here.</p>}
       <p>
-        {p.movable.length} unit(s) can still <Term id="movement">move</Term>. A unit may move on in the same round while it has CP left, until it enters an enemy{" "}
+        {count(p.movable.length, "unit")} can still <Term id="movement">move</Term>. A unit may move on in the same round while it has CP left, until it enters an enemy{" "}
         <Term id="zoc">zone of control</Term>. The enemy may <Term id="reaction">react</Term> when you arrive next to it.
       </p>
       {onward && (
@@ -1125,7 +1126,7 @@ function FleetPanel(p: Props & { head: React.ReactNode; ships: readonly string[]
         .filter((s) => !p.ships.includes(s.id) && (s.gun < s.faceGun || s.portStages > 0))
         .map((s) => (
           <p key={s.id} className="hint">
-            {s.name} stays in port: {s.gun < s.faceGun ? `damaged, guns ${s.gun} of ${s.faceGun}, ${s.repair ?? 0} of ${p.content.rules.fleet?.repairStages ?? 6} Stages of repair done` : `at rest for ${s.portStages} more Stage(s)`}.
+            {s.name} stays in port: {s.gun < s.faceGun ? `damaged, guns ${s.gun} of ${s.faceGun}, ${s.repair ?? 0} of ${p.content.rules.fleet?.repairStages ?? 6} Stages of repair done` : `at rest for ${count(s.portStages, "more Stage")}`}.
           </p>
         ))}
       {p.ships.map((id) => {
@@ -1630,9 +1631,9 @@ function CombatPanel(p: Props & { head: React.ReactNode; targets: readonly HexId
         const o = orders[h];
         const ships = Object.values(shipOrders).filter((x) => x === h).length;
         const planned = [
-          o && o.assault.length > 0 ? `${o.assault.length} unit(s) ${o.probe ? "probe" : "assault"}` : "",
-          o && o.barrage.length > 0 ? `${o.barrage.length} barrage` : "",
-          ships > 0 ? `${ships} warship(s)` : "",
+          o && o.assault.length > 0 ? `${count(o.assault.length, "unit")} ${o.probe ? "probing" : "assaulting"}` : "",
+          o && o.barrage.length > 0 ? `${count(o.barrage.length, "unit")} firing` : "",
+          ships > 0 ? `${count(ships, "warship")} firing` : "",
         ].filter(Boolean);
         return (
           <p key={h}>

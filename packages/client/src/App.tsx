@@ -34,6 +34,7 @@ import type { DiaryView } from "./panels/Diary";
 import { Diary } from "./panels/Diary";
 import { NeedsPanel } from "./panels/NeedsPanel";
 import { needsOf } from "./needs";
+import { plurals } from "./plurals";
 import type { Chronicle } from "./chronicle";
 import { CombatReportWindow } from "./panels/CombatReport";
 import { STEPS, stepName } from "./panels/steps";
@@ -849,7 +850,7 @@ function Game(props: { now: { current: Pick<Session, "state" | "chronicle" | "tu
             session.dispatch(cmd);
           }}
         />
-        {session.error && <p className="error">{session.error}</p>}
+        {session.error && <p className="error">{plurals(session.error)}</p>}
         </div>
         </div>
         {visuals.needs && p.kind !== "gameOver" && p.kind !== "setup" && (

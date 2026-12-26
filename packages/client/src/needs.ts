@@ -1,6 +1,6 @@
 /** What needs the player's attention now, worst first, each with the units or places to jump to. */
 import type { GameContent, GameState, HexId, Side, Unit } from "@desert/engine";
-import { combatToe, comingWithdrawals, headquartersInDanger, hexDistance, isAnyWithdrawal, isCombatUnit, isMapHex, mustUnassign, rebuildTargets } from "@desert/engine";
+import { combatToe, comingWithdrawals, headquartersInDanger, hexDistance, isAnyWithdrawal, isCombatUnit, isMapHex, mustUnassign, rebuildTargets, supplyRoom } from "@desert/engine";
 import { hexName } from "./describe";
 import type { OrdersDraft } from "./panels/DecisionPanel";
 import { dutyMet } from "./duty";
@@ -23,6 +23,17 @@ export interface Need {
 
 const SHORT_TEXT: Record<Shortage, string> = { ammo: "No ammunition in reach", fuel: "No fuel in reach", water: "Short of water", stores: "Short of stores" };
 const SHAKEN = -10;
+
+/** Supply units, depots included, that find no room in the hex they should come to, by that hex. */
+export function waitingSupply(content: GameContent, state: GameState, side: Side): Map<HexId, number> {
+  const out = new Map<HexId, number>();
+  if (state.logistics) return out;
+  for (const x of state.supplyRoad ?? []) {
+    if (x.side !== side || x.stages > 1 || supplyRoom(content, state, side, x.hex, x.units === 0)) continue;
+    out.set(x.hex, (out.get(x.hex) ?? 0) + x.units + (x.depots ?? 0));
+  }
+  return out;
+}
 
 /** `state` must be the player's own view. */
 export function needsOf(content: GameContent, state: GameState, human: Side, orders: OrdersDraft = {}): Need[] {
@@ -62,6 +73,7 @@ export function needsOf(content: GameContent, state: GameState, human: Side, ord
     if (w.any) add(`any${w.turn}/${w.stage}`, false, `${w.any.count} of your units of this kind go home in ${when}: have them in Alexandria or Cairo`, mine.filter((u) => isAnyWithdrawal(content, w.any!, u)).map(at));
   }
 
+  add("quays", false, "Full, and supplies wait for room there: move supply units away", [...waitingSupply(content, state, human).keys()].map(spot));
   for (const kind of ["water", "stores", "fuel"] as const) add(kind, kind !== "fuel", SHORT_TEXT[kind], short(kind).map(at));
   add("shaken", false, "Worn out (cohesion \u221210 or worse): let them rest", mine.filter((u) => u.cohesion <= SHAKEN).map(at));
   add("wrecks", false, "Broken-down vehicles, enemy within 2 hexes", [...new Set(state.brokenDown.filter((b) => b.side === human).map((b) => b.hex))].filter((h) => isMapHex(h) && near(h, 2)).map(spot));

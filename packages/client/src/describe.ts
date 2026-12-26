@@ -2,6 +2,7 @@
 import type { AirMissionKind, ConvoyMakeUp, GameContent, GameEvent, GameState, ProjectKind, Side, Supplies, Unit, Weather } from "@desert/engine";
 import type { AirTargetKind } from "@desert/engine";
 import { hiddenRaider, mapIndex } from "@desert/engine";
+import { plurals } from "./plurals";
 
 /** The sizes of units, in words. */
 export const SIZE_NAMES: Record<Unit["size"], string> = { division: "division", superBrigade: "large brigade", brigade: "brigade", battalion: "battalion", company: "company", hq: "headquarters" };
@@ -192,7 +193,16 @@ export function weatherText(w: Weather): string {
 /** Truck convoys have numbers for names, and may be gone by the time the diary is read. */
 export const isConvoyId = (id: string): boolean => /^cv\d+$/.test(id);
 
+/** How a game ended: the winner is named once, whether or not the scenario's own words do it already. */
+export const resultText = (r: { readonly winner: Side | null; readonly level: string }): string => (r.winner && !r.level.includes(SIDE_NAMES[r.winner]) ? `${SIDE_NAMES[r.winner]}, ${r.level}` : r.level);
+
+/** One line of the event log. Null: nothing the log has to tell. */
 export function describe(e: GameEvent, state: GameState, content: GameContent, human: Side = "axis"): string | null {
+  const text = wording(e, state, content, human);
+  return text === null ? null : plurals(text);
+}
+
+function wording(e: GameEvent, state: GameState, content: GameContent, human: Side): string | null {
   // A unit lost since then is no longer in the state; its name is still in the scenario.
   const name = (id: string) => state.units[id]?.name ?? content.scenario.units.find((u) => u.id === id)?.name ?? content.scenario.reinforcements?.find((r) => r.unit.id === id)?.unit.name ?? id;
   const part = (id: string, memberId: string | null) => (memberId && state.units[id]?.members.find((m) => m.id === memberId)?.name) || name(id);
@@ -616,6 +626,6 @@ export function describe(e: GameEvent, state: GameState, content: GameContent, h
     case "ControlChanged":
       return `${SIDE_NAMES[e.side]} now controls ${at(e.hex)}.`;
     case "GameEnded":
-      return `The scenario has ended: ${e.result.level}.`;
+      return `The scenario has ended: ${resultText(e.result)}.`;
   }
 }

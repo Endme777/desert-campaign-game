@@ -9,6 +9,7 @@ import type { OrderGroup, UnitOrder } from "../orders";
 import { battleGroupMates, counterFor, notMyMovement, unitOrders } from "../orders";
 import { Term } from "./Term";
 import { UnitFacts, UnitStrengths } from "./UnitSheet";
+import { count } from "../plurals";
 
 interface Props {
   content: GameContent;
@@ -92,7 +93,7 @@ export function UnitWindow(props: Props) {
         )}
         {unit.morale < unit.trainedMorale && (
           <p className="hint">
-            <Term id="training">Training</Term>: {unit.trainingStages} Stage(s) counted towards the next point of morale.
+            <Term id="training">Training</Term>: {count(unit.trainingStages, "Stage")} counted towards the next point of morale.
           </p>
         )}
         {list(of("readiness"))}
@@ -351,7 +352,7 @@ function Replacements({ content, state, human, unit, orders }: { content: GameCo
       {coming.map((r) => (
         <p key={r.id}>
           On their way: {r.toe} {name(r.type)} {where(r.hex)}
-          {r.trainingLeft > 0 ? `, ${r.trainingLeft} Stage(s) of training left` : ""}.
+          {r.trainingLeft > 0 ? `, ${count(r.trainingLeft, "Stage")} of training left` : ""}.
         </p>
       ))}
       {missing.size > 0 && (

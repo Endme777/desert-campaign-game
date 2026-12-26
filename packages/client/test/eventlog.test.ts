@@ -15,7 +15,7 @@ describe("event log", () => {
     expect(lines).toHaveLength(4);
     expect(lines[0]!.text).toContain("9 planes on 2 bombing missions");
     expect(lines[1]!.stage).toBe(true);
-    expect(lines[2]!.text).toContain("3 plane(s)");
+    expect(lines[2]!.text).toContain("3 planes");
     expect(new Set(lines.map((l) => l.n)).size).toBe(4);
   });
 });
