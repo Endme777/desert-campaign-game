@@ -414,3 +414,24 @@ header button { flex: none; }
 .chat input[type="text"] { flex: 1; min-width: 0; width: auto; }
 .table-box { position: fixed; top: 3.4rem; left: 0.75rem; z-index: 15; width: min(36rem, 94vw); max-height: calc(100vh - 5rem); overflow-y: auto; background: #1b242b; border: 1px solid #36444f; border-radius: 8px; padding: 0.8rem; display: flex; flex-direction: column; gap: 0.7rem; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.5); }
 .table-alert { position: fixed; top: 3.4rem; left: 50%; transform: translateX(-50%); z-index: 25; background: #232e37; border-radius: 6px; padding: 0.2rem 0.8rem; max-width: 90vw; }
+
+/* The tutorial: the coach has a band of its own at the bottom, and no window covers it. */
+.app.taught { --coach: 8.5rem; grid-template-rows: auto auto minmax(0, 1fr) var(--coach); }
+.coach { grid-column: 1 / -1; display: flex; gap: 1.5rem; align-items: flex-start; padding: 0.6rem 1.2rem; background: #21414d; border-top: 3px solid #5fe0ff; min-height: 0; }
+.coach-words { flex: 1; min-width: 0; max-height: 100%; overflow-y: auto; padding-right: 0.5rem; }
+.coach h2 { margin: 0 0 0.25rem; font-family: Georgia, serif; font-size: 1.2rem; }
+.coach h2 .hint { font-family: system-ui, "Segoe UI", sans-serif; font-size: 0.78rem; font-weight: normal; margin-left: 0.6rem; }
+.coach p { margin: 0; font-size: 0.98rem; line-height: 1.45; max-width: 70rem; }
+.coach-buttons { display: flex; flex-direction: column; gap: 0.4rem; min-width: 7.5rem; }
+.coach-buttons button { margin: 0; }
+.coach-ring { position: fixed; z-index: 40; pointer-events: none; border: 3px solid #5fe0ff; border-radius: 8px; animation: coach 1.2s ease-in-out infinite alternate; }
+@keyframes coach { from { box-shadow: 0 0 0 0 rgba(95, 224, 255, 0.6); } to { box-shadow: 0 0 0 7px rgba(95, 224, 255, 0.1); } }
+@media (prefers-reduced-motion: reduce) { .coach-ring { animation: none; } }
+.taught .step.large, .taught .modal-back { bottom: var(--coach); }
+.taught .modal, .taught .modal.guide, .taught .modal.unit-window { max-height: calc(100vh - var(--coach) - 1.5rem); }
+@media (max-width: 700px) {
+  .app.taught { --coach: 11rem; grid-template-rows: auto auto minmax(0, 1fr) minmax(0, 1fr) var(--coach); }
+  .coach { padding: 0.5rem 0.7rem; gap: 0.7rem; }
+  .coach p { font-size: 0.88rem; }
+  .coach-buttons { min-width: 5rem; }
+}

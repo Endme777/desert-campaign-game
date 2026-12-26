@@ -26,6 +26,16 @@ is column 01 of the next.
 Odd rows lie half a hex further west. Our own grid is described in
 `tools/scenarios/make_map.py`.
 
+## The tutorial (packages/client/src/tutorial.ts)
+
+- It is a real battle on a small map of its own (`packages/content/src/tutorial.ts`),
+  with the rules and ratings of the first scenario and fixed dice.
+- `STEPS` lists what the coach says. A step ends when its `done` holds, is passed over
+  when its `gone` holds, and never stops the player from doing something else. When the
+  game asks for something a step does not speak about, a word from `ASIDES` steps in.
+- `parts` names buttons to ring: the ones with that name in `data-teach`. Keep those
+  attributes when you rework a panel; `tutorial.test.ts` looks for them.
+
 ## Games with others (packages/client/src/multi)
 
 - **One browser is the host.** `Host` holds the whole game, checks every order

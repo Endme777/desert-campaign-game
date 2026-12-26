@@ -14,6 +14,9 @@ whole campaign up to February 1941, Rommel's race to Tobruk from March to June
 Alamein in October 1942, the same battle with the long retreat after it, and the
 whole war up to December 1942, from September 1940 or from March 1941.
 
+New to it? **Start the tutorial** on the start page plays a small practice battle with
+you, step by step.
+
 ## Run it yourself
 
 Install [Node.js](https://nodejs.org) 22 or later, then run this in the project

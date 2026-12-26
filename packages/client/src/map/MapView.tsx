@@ -44,6 +44,8 @@ export interface MapViewProps {
   /** Hexes with an assault or barrage ordered. */
   ordered: readonly HexId[];
   lastMove: readonly HexId[] | null;
+  /** Hexes the tutorial speaks about. */
+  pointed?: readonly HexId[];
   /** The colour view switched on, if any, and the lines over the normal map. */
   view: ViewData | null;
   supplyEdge: readonly Layer[];
@@ -256,7 +258,7 @@ export function MapView(props: MapViewProps) {
   useEffect(() => layers?.sky.set(content, state.weather, visuals.weather), [layers, content, state.weather, visuals.weather]);
 
   const { lastMove, reach, targets, obligations, ordered, selectedHex, hoverPath } = props;
-  const marks = JSON.stringify([lastMove, targets, obligations, ordered, selectedHex]);
+  const marks = JSON.stringify([lastMove, targets, obligations, ordered, selectedHex, props.pointed]);
   useEffect(() => {
     if (layers) drawOverlay(layers.overlay, propsRef.current);
   }, [layers, reach, marks]);
@@ -379,6 +381,7 @@ function drawOverlay(g: Graphics, p: MapViewProps) {
   for (const id of p.targets) g.poly(hexCorners(id, 2)).stroke({ width: 2.5, color: 0xd0402a, alpha: 0.9 });
   for (const id of p.obligations) g.poly(hexCorners(id, 4)).stroke({ width: 2, color: 0xff9d00 });
   for (const id of p.ordered) g.poly(hexCorners(id, 1.5)).fill({ color: 0xd0402a, alpha: 0.3 });
+  for (const id of p.pointed ?? []) g.poly(hexCorners(id, -3)).stroke({ width: 7, color: 0x10232e, alpha: 0.8 }).poly(hexCorners(id, -3)).stroke({ width: 4, color: 0x5fe0ff });
   if (p.selectedHex) {
     g.poly(hexCorners(p.selectedHex, 1)).fill({ color: 0xfff27a, alpha: 0.2 }).stroke({ width: 3, color: 0xffd400 });
   }
