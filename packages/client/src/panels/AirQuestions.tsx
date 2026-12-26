@@ -43,8 +43,8 @@ function Scramble(p: Of<"scramble">) {
     <div className="battle">
       <h3>Squadron {squadronName(q.squadronId)} may scramble</h3>
       <p>
-        {planes(q.planes)} stand by to <Term id="cap">scramble</Term>
-        {q.night ? " tonight" : ""}. Which enemy mission do they go for?
+        {planes(q.planes)} {q.planes === 1 ? "stands" : "stand"} by to <Term id="cap">scramble</Term>
+        {q.night ? " tonight" : ""}. Which enemy mission {q.planes === 1 ? "does it" : "do they"} go for?
       </p>
       {q.options.map((o, i) => (
         <label key={o.hex} className="check">
