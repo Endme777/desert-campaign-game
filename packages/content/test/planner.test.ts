@@ -593,3 +593,29 @@ describe("the computer's lifts for replacement points (20.44)", () => {
     expect(order?.load?.water).toBeGreaterThan(0);
   });
 });
+
+describe("the computer's guards in scoring places", () => {
+  it("leaves one unit to hold a scoring place near the enemy, and the others go", () => {
+    const c = content([unit("a1", "axis", "C0805", 1), unit("c1", "commonwealth", "C0808"), unit("c2", "commonwealth", "C0808"), unit("c3", "commonwealth", "C0808", 2)]);
+    let s = createGame(c, 1).state;
+    const cw = createAi("commonwealth", undefined, c);
+    const axis = createAi("axis", undefined, c);
+    for (let i = 0; i < 50 && !(s.pending.kind === "movement" && s.pending.side === "commonwealth"); i++) {
+      if (s.pending.kind === "gameOver") break;
+      const r = apply(c, s, (s.pending.side === "commonwealth" ? cw : axis).decide(viewFor(s, s.pending.side, c))!);
+      if (!r.ok) throw new Error(r.error);
+      s = r.state;
+    }
+    expect(s.pending).toMatchObject({ kind: "movement", side: "commonwealth" });
+    for (let i = 0; i < 20 && s.pending.kind === "movement" && s.pending.side === "commonwealth"; i++) {
+      const cmd = cw.decide(viewFor(s, "commonwealth", c))!;
+      if (cmd.type === "EndMovement") break;
+      const r = apply(c, s, cmd);
+      if (!r.ok) throw new Error(r.error);
+      s = r.state;
+    }
+    const staying = ["c1", "c2", "c3"].filter((id) => s.units[id]!.hex === "C0808");
+    // The weakest stands guard; the stronger battalions are not held back by it.
+    expect(staying).toEqual(["c3"]);
+  });
+});
