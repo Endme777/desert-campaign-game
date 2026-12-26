@@ -263,6 +263,11 @@ export function takeAt(d: Draft, side: Side, hex: HexId, kind: SupplyKind, amoun
   return r2(amount - left);
 }
 
+/** Is the hex a dump by itself, without anybody building one: a major city (54.11) or an air facility (36.17, 59.52)? */
+function builtInDump(content: GameContent, state: GameState, hex: HexId): boolean {
+  return mapIndex(content).places.get(hex)?.majorCity === true || (state.air?.facilities ?? []).some((f) => f.hex === hex);
+}
+
 /**
  * Put supplies into the dump in the hex; what does not fit is returned. Without a dump, trucks can leave only a little
  * lying about (24.9, 54.13); ships, trains and planes, and engineers clearing up, make a dump of what they bring.
@@ -272,9 +277,9 @@ export function putInDump(d: Draft, side: Side, hex: HexId, supplies: Supplies, 
   let dump = logi.dumps.find((x) => x.hex === hex && x.side === side && !x.dummy);
   if (!dump) {
     dump = { id: `dp${d.s.nextId++}`, side, hex, ammo: 0, fuel: 0, stores: 0, water: 0, dummy: false };
-    if (byTruck && rulesOf(d.content).dumpCapacity.none && !mapIndex(d.content).places.get(hex)?.majorCity) dump.loose = true;
+    if (byTruck && rulesOf(d.content).dumpCapacity.none && !builtInDump(d.content, d.s as GameState, hex)) dump.loose = true;
     logi.dumps.push(dump);
-  } else if (!byTruck) delete dump.loose;
+  } else if (!byTruck || builtInDump(d.content, d.s as GameState, hex)) delete dump.loose;
   const limit = dump.loose ? rulesOf(d.content).dumpCapacity.none! : dumpLimit(d.content, hex);
   const over = { ...NO_SUPPLIES } as Mut<Supplies>;
   for (const k of KINDS) {
@@ -1048,9 +1053,9 @@ export function createLogistics(content: GameContent, air = false): LogisticsSta
   return { dumps, convoys, depleted: [] };
 }
 
-/** Is there a dump the side's convoys can use in the hex, or a city or base that is one by itself (54.11)? */
+/** Is there a dump the side's convoys can use in the hex, or a city, base or air facility that is one by itself (54.11, 36.17)? */
 export function realDumpAt(content: GameContent, state: GameState, side: Side, hex: HexId): boolean {
-  return !rulesOf(content).dumpCapacity.none || mapIndex(content).places.get(hex)?.majorCity === true || unlimitedAt(content, side, hex) || (state.logistics?.dumps ?? []).some((x) => x.hex === hex && x.side === side && !x.dummy && !x.loose);
+  return !rulesOf(content).dumpCapacity.none || builtInDump(content, state, hex) || unlimitedAt(content, side, hex) || (state.logistics?.dumps ?? []).some((x) => x.hex === hex && x.side === side && !x.dummy && !x.loose);
 }
 
 /** Loose supplies that have been used up leave nothing behind. */

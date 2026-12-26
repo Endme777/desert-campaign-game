@@ -15,7 +15,7 @@
  */
 import { edition } from "@desert/content";
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { Command, GameContent, GameEvent, GameOptions, GameState, HexId, Side, Topic } from "@desert/engine";
+import type { CombatOrders, Command, GameContent, GameEvent, GameOptions, GameState, HexId, Side, Topic } from "@desert/engine";
 import { apply, createGame, hiddenRaider, upgradeState, viewFor } from "@desert/engine";
 import type { Ai } from "@desert/ai";
 import { decideLegal } from "@desert/ai";
@@ -89,6 +89,16 @@ export function fightEvents(events: readonly GameEvent[], midway = false): GameE
   const end = events.findIndex((e) => e.type === "PhaseEnded" || e.type === "StageStarted");
   const own = (end < 0 ? events : events.slice(0, end)).filter((e) => FIGHT_EVENTS.has(e.type));
   return midway || own.some((e) => e.type !== "UnitEliminated" && e.type !== "HeadquartersLeft" && e.type !== "BattalionsLost" && e.type !== "PrisonersTaken" && e.type !== "AmmoSpent") ? own : [];
+}
+
+/**
+ * Assaults ordered that never took place, though the enemy still holds the hex. `events` has to be the whole combat:
+ * one that stops for somebody's choice comes in several parts, and the assault may be in any of them.
+ */
+export function calledOff(orders: CombatOrders, events: readonly GameEvent[], after: GameState): HexId[] {
+  return orders.assaults
+    .map((a) => a.target)
+    .filter((h) => !events.some((e) => e.type === "CloseAssault" && e.target === h) && Object.values(after.units).some((u) => u.hex === h && u.side !== orders.side));
 }
 
 interface Init {
@@ -194,10 +204,8 @@ export function useSession(content: GameContent, start: Init, human: Side, ai: A
     if (midFight(next) || (!given && !fighting.current)) return;
     // The player's own assaults, and those of the enemy that were announced, which came to nothing.
     const announced = given && (known || given.side === me) ? given : null;
-    const off = (announced?.assaults ?? [])
-      .map((a) => a.target)
-      .filter((h) => !events.some((e) => e.type === "CloseAssault" && e.target === h) && Object.values(next.units).some((u) => u.hex === h && u.side !== announced!.side));
     const done = fighting.current ?? { before: viewFor(prev, me, content).state, orders: given ? [given] : [], events: [] };
+    const off = announced ? calledOff(announced, [...done.events, ...events], next) : [];
     fighting.current = null;
     if (done.events.length + off.length === 0) return;
     // When the Stage ended with the same command, cohesion has changed for other reasons too.

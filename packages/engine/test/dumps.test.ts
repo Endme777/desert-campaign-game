@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { DumpSetup, GameContent, GameState, UnitSetup } from "../src/index.js";
-import { apply, createGame, dummyDumpError, dumpError } from "../src/index.js";
+import { apply, createGame, dummyDumpError, dumpError, realDumpAt } from "../src/index.js";
 import { infantry, testContent } from "./fixture.js";
 
 function ok(r: ReturnType<typeof apply>): GameState {
@@ -42,6 +42,20 @@ describe("building dumps (24.9)", () => {
     expect(cv.forTroops?.ammo).toBe(3);
     // Nobody may build on what is not there: 20 stores are needed.
     expect(dumpError(c, { ...s, pending: { kind: "movement", side: "axis", movableUnits: ["a1"] } } as GameState, "axis", "a1")).toMatch(/20 stores/);
+  });
+
+  it("an air facility is a dump by itself, for trucks of either side (36.17, 59.52)", () => {
+    const c = content([infantry("a1", "axis", "C0105"), infantry("c1", "commonwealth", "C1010")], [base]);
+    const s0 = ok(apply(c, start(c), { type: "EndPhase", side: "axis" }));
+    const s = { ...s0, air: { facilities: [{ hex: "C0105", kind: "airfield", level: 3 }], squadrons: [], missions: [] } } as unknown as GameState;
+    expect(realDumpAt(c, s0, "axis", "C0105")).toBe(false);
+    expect(realDumpAt(c, s, "axis", "C0105")).toBe(true);
+    expect(realDumpAt(c, s, "commonwealth", "C0105")).toBe(true);
+    const after = ok(apply(c, s, { type: "MoveConvoys", side: "axis", orders: [{ convoyId: s.logistics!.convoys[0]!.id, load: { ammo: 8, fuel: 100 }, to: "C0105", unload: "all" }] }));
+    const dump = after.logistics!.dumps.find((x) => x.hex === "C0105")!;
+    expect(dump.loose).toBeUndefined();
+    expect(dump.ammo).toBe(8);
+    expect(dump.fuel, "all but what the trucks burned").toBeGreaterThan(50);
   });
 
   it("a unit builds one for its CP and stores, and not where there is one", () => {
