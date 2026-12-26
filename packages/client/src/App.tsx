@@ -48,7 +48,7 @@ import { GuideView, openGuide } from "./panels/GuideView";
 import { Multiplayer } from "./multi/Multiplayer";
 import type { Table, TableView } from "./multi/table";
 import { meAt } from "./multi/table";
-import { mayAct, rolesOfDecision, whoseDecision } from "./multi/roles";
+import { mayAct, ROLE_INFO, rolesFor, rolesOfDecision, whoseDecision } from "./multi/roles";
 import { WaitFor } from "./multi/WaitFor";
 import { Coach, useCoach } from "./panels/Coach";
 import { APP_VERSION, downloadBugReport, makeBugReport, readBugReport } from "./bugReport";
@@ -485,6 +485,9 @@ function Game(props: { now: { current: Pick<Session, "state" | "chronicle" | "tu
   const theirs = !!me && p.kind !== "gameOver" && (p.side !== HUMAN || (!whoseDecision(team, HUMAN, p).includes(me.id) && !(stepIn === session.on && mayAct(team, me.id, rolesOfDecision(p)))));
   const myTurn = !session.busy && p.kind !== "gameOver" && p.side === HUMAN && !theirs;
   const moving = myTurn && p.kind === "movement";
+  // Several posts order the movement side by side, but one of them ends it.
+  const ending = rolesFor({ type: "EndPhase", side: HUMAN }, state);
+  const endedBy = me && moving && !mayAct(team, me.id, ending) ? team.filter((x) => x.side === HUMAN && x.here && x.roles.some((r) => r === "chief" || ending.includes(r))).map((x) => `${x.name} (${x.roles.filter((r) => r === "chief" || ending.includes(r)).map((r) => ROLE_INFO[r].name).join(", ")})`).join(" or ") : "";
   const combat = myTurn && p.kind === "combat" ? p : null;
   const airPhase = myTurn && p.kind === "airMissions";
   const settingUp = myTurn && p.kind === "setup" ? p : null;
@@ -856,6 +859,7 @@ function Game(props: { now: { current: Pick<Session, "state" | "chronicle" | "tu
           human={HUMAN}
           busy={session.busy}
           {...(party && theirs ? { waitFor: <WaitFor decision={p} human={HUMAN} view={party.view} {...(me && p.side === HUMAN && mayAct(team, me.id, rolesOfDecision(p)) ? { onStepIn: () => setStepIn(session.on) } : {})} /> } : {})}
+          {...(endedBy ? { endedBy } : {})}
           target={combat || airPhase ? selectedHex : null}
           orders={orders}
           onOrders={setOrders}

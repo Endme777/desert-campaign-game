@@ -74,6 +74,8 @@ interface Props {
   busy: boolean;
   /** Shown in place of the decision while somebody else has to take it. */
   waitFor?: React.ReactNode;
+  /** In a team: who ends the movement, if this player may not. */
+  endedBy?: string;
   /** Combat: the target picked on the map. */
   target: HexId | null;
   orders: OrdersDraft;
@@ -961,14 +963,18 @@ function MovementPanel(p: Props & { head: React.ReactNode; movable: readonly str
           Next to the enemy: {shortList(state, owing)}. If you finish without fighting they fall back and lose <Term id="cohesion">cohesion</Term>.
         </p>
       )}
-      <div className="row">
-        <button data-teach="fight" className={done ? "secondary" : ""} onClick={() => p.dispatch({ type: "EndMovement", side: human, fight: true })}>
-          Go to combat
-        </button>
-        <button data-teach="finish" className={done ? "" : "secondary"} onClick={() => p.dispatch({ type: "EndPhase", side: human })}>
-          Finish moving and fighting
-        </button>
-      </div>
+      {p.endedBy ? (
+        <p>When everybody is done, {p.endedBy} goes on to combat or ends the movement.</p>
+      ) : (
+        <div className="row">
+          <button data-teach="fight" className={done ? "secondary" : ""} onClick={() => p.dispatch({ type: "EndMovement", side: human, fight: true })}>
+            Go to combat
+          </button>
+          <button data-teach="finish" className={done ? "" : "secondary"} onClick={() => p.dispatch({ type: "EndPhase", side: human })}>
+            Finish moving and fighting
+          </button>
+        </div>
+      )}
     </section>
   );
 }

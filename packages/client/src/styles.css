@@ -123,6 +123,7 @@ button:disabled { opacity: 0.5; cursor: default; }
 .dice-tip .throw-list > .won { background: #7d8b4a; color: #10140a; font-weight: 600; }
 .field { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; font-size: 0.85rem; margin-top: 0.3rem; }
 select, input[type="number"], .field input { background: #1b242b; color: inherit; border: 1px solid #36444f; border-radius: 4px; padding: 0.2rem 0.4rem; max-width: 100%; }
+.battle td select { max-width: 8.5rem; }
 /* Tables in the side panel have to fit its width. */
 aside table { width: 100%; font-size: 0.82rem; }
 aside th, aside td { padding: 0.1rem 0.2rem; }

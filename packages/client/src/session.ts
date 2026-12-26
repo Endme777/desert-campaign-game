@@ -316,6 +316,8 @@ export function useSession(content: GameContent, start: Init, human: Side, ai: A
         const s = steps.shift()!;
         const { human: me, animate: anim, delayMs: delay } = live.current;
         const prev = latest.current;
+        // What was refused before belongs to a decision that is over.
+        if (s.on !== on.current && !underway.current) setError(null);
         on.current = s.on;
         record(prev, s.state, s.events, { given: s.given ?? null, announced: !!s.announced });
         // A battle this has ended is on the screen with the next drawing, and holds up what follows.
