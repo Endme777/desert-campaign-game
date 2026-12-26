@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import type { GameContent, GameState, Supplies, UnitSetup, VictoryPoints } from "@desert/engine";
+import type { GameContent, GameState, ReplacementPoints, Supplies, UnitSetup, VictoryPoints } from "@desert/engine";
 import { apply, createGame, diversionClosed, divertible, fuelAvailable, fuelPerBlock, hexDistance, productionCities, viewFor } from "@desert/engine";
-import { campaignObjective, createAi, offensiveStock, planDivert, planSas, planSupplyOrders, productionCity, planAntiTankAddOn, planConvoys, planFormRaider, planProduction, planReserves, planSquadOrders, releaseReserves, trainingPlan, planTravel, planRaid, planSites, planUpgrade, raiderMoves, stockedForOffensive, strongEnoughToAttack } from "@desert/ai";
+import { campaignObjective, createAi, offensiveStock, planDivert, planSas, planSupplyOrders, productionCity, planAntiTankAddOn, planConvoys, planFormRaider, planProduction, planReserves, planSquadOrders, releaseReserves, trainingPlan, planTravel, planRaid, planRides, planSites, planUpgrade, raiderMoves, stockedForOffensive, strongEnoughToAttack } from "@desert/ai";
 import { infantry, tanks, testContent } from "../../engine/test/fixture.js";
 import type { BrokenDown } from "@desert/engine";
 import { availableContent } from "../src/index.js";
@@ -549,5 +549,47 @@ describe("the computer's landings at the second port on the scenario's own data 
     expect(planDivert(c, s, "axis")).toEqual({ type: "Divert", side: "axis", unitId: first!.unit.id, on: true });
     // As the game starts, the Commonwealth holds the port and stands west of the line: nobody is named.
     expect(planDivert(c, { ...s0, pending: s.pending }, "axis")).toBe(null);
+  });
+});
+
+describe("the computer's lifts for replacement points (20.44)", () => {
+  const rifles = (extra: Partial<ReplacementPoints> = {}): ReplacementPoints => ({ id: "rp1", side: "axis", hex: "C0101", type: "rifles", toe: 1, unitId: "a1", trainingLeft: 0, ...extra });
+  function game(convoys: { medium: number; fuel: number; water: number }[]) {
+    const c = testContent([infantry("a1", "axis", "C0110"), infantry("c1", "commonwealth", "C1010")]);
+    const content: GameContent = {
+      ...c,
+      rules: { ...c.rules, weather: undefined, breakdown: undefined },
+      scenario: {
+        ...c.scenario,
+        logistics: {
+          dumps: [{ side: "axis", hex: "C0101", ammo: 50, fuel: 2000, stores: 50, water: 500 }],
+          convoys: convoys.map((x) => ({ side: "axis" as const, hex: "C0101", trucks: { light: 0, medium: x.medium, heavy: 0 } })),
+        },
+      },
+    };
+    const start = createGame(content, 5, { logistics: true }).state;
+    const loaded = start.logistics!.convoys.map((x, i) => ({ ...x, cargo: { ammo: 0, fuel: convoys[i]!.fuel, stores: 0, water: convoys[i]!.water } }));
+    const r = apply(content, { ...start, logistics: { ...start.logistics!, convoys: loaded } }, { type: "ChooseOrder", side: "axis", goFirst: true });
+    if (!r.ok) throw new Error(r.error);
+    return { content, state: { ...r.state, replacements: [rifles()] } };
+  }
+
+  it("go only in trucks with fuel and water of their own, the fewest that seat them", () => {
+    const { content, state } = game([{ medium: 2, fuel: 0, water: 0 }]);
+    // Empty trucks would take them one drive and stand at the first hex without fuel.
+    expect(planRides(content, state, "axis")).toBeNull();
+    const fed = game([{ medium: 10, fuel: 100, water: 30 }, { medium: 2, fuel: 20, water: 6 }]);
+    const small = fed.state.logistics!.convoys.find((x) => x.trucks.medium === 2)!;
+    expect(planRides(fed.content, fed.state, "axis")).toMatchObject({ type: "OrderReplacements", replacementsId: "rp1", convoyId: small.id });
+  });
+
+  it("trucks carrying men fill their own tanks and water cans at a source", () => {
+    const { content, state } = game([{ medium: 2, fuel: 0, water: 0 }]);
+    const c = state.logistics!.convoys[0]!;
+    const riding: GameState = { ...state, replacements: [rifles({ ride: c.id })] };
+    const order = planConvoys(content, riding, "axis").find((o) => o.convoyId === c.id);
+    expect(order?.to).toBeUndefined();
+    expect(order?.load?.fuel).toBeGreaterThan(0);
+    expect(order?.load?.water).toBeGreaterThan(0);
   });
 });

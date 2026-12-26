@@ -1432,5 +1432,6 @@ export { planAntiTankAddOn, planHistoricalShift, planReorganize, planUpgrade, sh
 export { aboutToFall, planDummies, planDump, planExpedient, planSites, planWorks } from "./expedients.js";
 export { planFormRaider, planRaid, raiderMoves } from "./raiders.js";
 export { planSas } from "./commandos.js";
+export { planRides } from "./refit.js";
 export { planCoasters, planDivert, planFlySupply, productionCity, planRollingStock, planSupplyOrders, planTravel } from "./journeys.js";
 export { planDestroyFacility, planLoads, planReserves, planReturnWithdrawn, planSquadOrders, planTransferPlanes, releaseReserves, trainingPlan } from "./extras.js";
