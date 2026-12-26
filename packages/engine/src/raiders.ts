@@ -436,6 +436,9 @@ function lightRaid(d: Draft, side: Side, u: MUnit, target: HexId, what: Exclude<
           const k = KINDS[loads[cargo]!];
           if (!k) loseRiders(d, c, Math.min(men, Math.max(1, Math.floor(d.content.rules.logistics!.trucks[type].infantry))));
           else c.cargo[k] = Math.max(0, Math.floor((c.cargo[k] - fill * holds[k]) * 100) / 100);
+          // Where that kind alone did not fill the truck, it carried of the others too: what the rest cannot hold went with it.
+          const load = totalTrucks(c.trucks) > 0 ? loadFraction(d.content, c.trucks, c.cargo) : 0;
+          if (load > 1) for (const x of KINDS) c.cargo[x] = Math.floor((c.cargo[x] / load) * 100) / 100;
         }
         d.s.replacements = d.s.replacements.filter((r) => r.toe > 0);
         d.s.logistics!.convoys = d.s.logistics!.convoys.filter((x) => totalTrucks(x.trucks) > 0);

@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 import type { Command, GameContent, GameState, Unit, UnitSetup } from "../src/index.js";
-import { apply, createGame, escortFor, landError, planeRaidError, viewFor, waitingShip } from "../src/index.js";
+import { apply, createGame, escortFor, landError, loadFraction, planeRaidError, viewFor, waitingShip } from "../src/index.js";
 import { ambush, ambusher, thirstyRaiders } from "../src/raiders.js";
 import { commandoStageEnd } from "../src/commandos.js";
+import { truckCapacity } from "../src/logistics.js";
 import { begin } from "../src/draft.js";
 import { infantry, testContent } from "./fixture.js";
 
@@ -116,5 +117,20 @@ describe("raiders on the road (27.59)", () => {
     d.s.units[id]!.raidedThisStage = false;
     d.s.units[id]!.letsPass = true;
     expect(ambusher(d, "axis", "C0204")).toBeNull();
+  });
+
+  it("take the whole load of the truck, also where it carried more than one kind (27.58)", () => {
+    const c = content();
+    const s1 = ok(cmd(c, atSea(c), { type: "FormRaider", unitId: "r1" }));
+    const trucks = { light: 0, medium: 2, heavy: 0 };
+    const cap = (k: "ammo" | "fuel" | "stores" | "water") => truckCapacity(c, trucks, k);
+    // Both trucks are full, with a third of the room for each of three kinds: no kind alone fills a truck.
+    const third = { ammo: Math.floor(cap("ammo") * 33) / 100, fuel: Math.floor(cap("fuel") * 33) / 100, stores: Math.floor(cap("stores") * 33) / 100, water: 0 };
+    const d = begin(c, { ...s1, logistics: { convoys: [{ id: "cv", side: "axis", hex: "C0204", trucks, cargo: third, cpSpent: 0 }], dumps: [] } } as unknown as GameState);
+    expect(ambush(d, ambusher(d, "axis", "C0204")!, "cv", "C0204")).toBe(true);
+    const left = d.s.logistics!.convoys[0]!;
+    expect(left.trucks.medium).toBe(1);
+    expect(loadFraction(c, left.trucks, left.cargo)).toBeLessThanOrEqual(1);
+    expect(loadFraction(c, left.trucks, left.cargo)).toBeGreaterThan(0.9);
   });
 });
