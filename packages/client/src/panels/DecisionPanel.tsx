@@ -1000,7 +1000,7 @@ function MovementPanel(p: Props & { head: React.ReactNode; movable: readonly str
             Go to combat
           </button>
           <button data-teach="finish" className={done ? "" : "secondary"} onClick={() => p.dispatch({ type: "EndPhase", side: human })}>
-            Finish moving and fighting
+            Finish moving and fighting{givingUp(cornered.length)}
           </button>
         </div>
       )}
@@ -1335,6 +1335,9 @@ function SiteFire({ content, state, human, busy, picks, onPicks }: { content: Ga
   );
 }
 
+/** What a button that ends the fight costs, on the button itself: there is no taking it back. */
+const givingUp = (units: number): string => (units > 0 ? ` (${units === 1 ? "1 unit surrenders" : `${units} units surrender`})` : "");
+
 function CombatPanel(p: Props & { head: React.ReactNode; targets: readonly HexId[]; obligations: readonly Obligation[]; sites: readonly SiteTarget[] }) {
   const { content, state, human, orders } = p;
   const [shipOrders, setShipOrders] = useState<Record<string, HexId>>({});
@@ -1424,7 +1427,9 @@ function CombatPanel(p: Props & { head: React.ReactNode; targets: readonly HexId
   const pledged = owed(content, state, { side: human, barrages: [], assaults: Object.entries(orders).filter(([, o]) => o.assault.length > 0).map(([hex, o]) => ({ target: hex, units: o.assault, ...(o.also ? { also: o.also } : {}) })) });
   const bound = target ? pledged.filter((x) => x.hexes.includes(target)).map((x) => x.unitId) : [];
   const back = content.rules.unmetZoc.retreatHexes;
-  const trapped = (o: Obligation) => o.units.filter((id) => state.units[id] && wayBack(content, state, state.units[id]!, o.hex) === null).map((id) => state.units[id]!.short);
+  const stuck = (o: Obligation) => o.units.filter((id) => state.units[id] && !groundForbids(content, state.units[id]!, o.hex) && wayBack(content, state, state.units[id]!, o.hex) === null);
+  const trapped = (o: Obligation) => stuck(o).map((id) => state.units[id]!.short);
+  const lost = givingUp(new Set(open.flatMap(stuck)).size);
   const gunPoints = (ids: readonly string[]) => ids.reduce((n, id) => n + (state.units[id] ? unitStrength(content, state.units[id]!).barrage : 0), 0);
   // The owner has to say how many battalions of each kind stand there (12.23).
   const aims = target ? barrageTargets(content, state, target, human) : null;
@@ -1720,10 +1725,10 @@ function CombatPanel(p: Props & { head: React.ReactNode; targets: readonly HexId
         ) : (
           <>
             <button className={moved ? "" : "secondary"} onClick={() => p.dispatch(ordersToCommand(human, {}))}>
-              No attack, on to round {state.clock.segment + 1}
+              No attack, on to round {state.clock.segment + 1}{lost}
             </button>
             <button data-teach="finish" className={moved ? "secondary" : ""} onClick={() => p.dispatch({ type: "EndPhase", side: human })}>
-              Finish moving and fighting
+              Finish moving and fighting{lost}
             </button>
           </>
         )}
