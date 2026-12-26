@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { demoContent } from "@desert/content";
+import { availableContent, demoContent } from "@desert/content";
 import type { GameEvent } from "@desert/engine";
 import { createGame } from "@desert/engine";
 import { addFrame, addPage, EMPTY, positions, writePage } from "../src/chronicle.js";
@@ -56,5 +56,15 @@ describe("what needs me", () => {
     for (const side of ["axis", "commonwealth"] as const) {
       for (const n of needsOf(demoContent, state, side)) for (const t of n.targets) if (t.unitId) expect(state.units[t.unitId]!.side).toBe(side);
     }
+  });
+  it("names an airfield whose ground crews lack supplies, until they have them", () => {
+    const race = availableContent.find((c) => c.scenario.id === "race-to-tobruk-1941")!;
+    const s = JSON.parse(JSON.stringify(createGame(race, 1, { logistics: true, air: true }).state));
+    const base = "A2501";
+    const lacking = () => needsOf(race, s, "axis").find((n) => n.id === "airfields")?.targets.map((t) => t.hex) ?? [];
+    for (const q of s.air.squadrons) if (q.hex === base) for (const p of q.planes) [p.ready, p.unready] = [0, p.ready + p.unready];
+    expect(lacking()).toContain(base);
+    s.logistics.dumps.push({ id: "test", side: "axis", hex: base, ammo: 50, fuel: 50, stores: 50, water: 50 });
+    expect(lacking()).not.toContain(base);
   });
 });

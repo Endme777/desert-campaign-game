@@ -173,8 +173,8 @@ export function DecisionPanel(p: Props) {
         <section className="panel">
           {head}
           <p>
-            <Term id="malta">Raid on Malta</Term>: pick the Availability Level for this Game-Turn. Level I may be used without limit; the others only a
-            set number of Game-Turns in the game. Planes based in Italy and Sicily go, with more from the strategic forces outside play, as two dice on
+            <Term id="malta">Raid on Malta</Term>: pick the Availability Level for this Game-Turn. Where a number is given, the level may be
+            used only that many more times in the game. Planes based in Italy and Sicily go, with more from the strategic forces outside play, as two dice on
             the Availability Table decide.
           </p>
           <div className="row">
