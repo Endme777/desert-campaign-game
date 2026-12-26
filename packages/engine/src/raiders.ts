@@ -424,19 +424,26 @@ function lightRaid(d: Draft, side: Side, u: MUnit, target: HexId, what: Exclude<
         const kinds = TRUCK_TYPES.map((t, i) => ({ t, n: i })).filter((x) => c.trucks[x.t] > 0);
         const truck = kinds.length < 2 ? 0 : ask(d, enemy, { ask: "pick", about: "raidedTruck", hex: target, options: kinds.map((x) => ({ n: x.n })), suggested: { ask: "pick", pick: 0 } }).pick;
         const type = kinds[truck]!.t;
-        // The truck is as full as the convoy is on the whole, of one kind only.
+        // The truck is as full as the convoy is on the whole, of the raider's kind as far as that goes.
         const fill = Math.min(1, loadFraction(d.content, c.trucks, c.cargo));
         const holds = d.content.rules.logistics!.trucks[type].capacity;
         const aboard = KINDS.map((k, i) => ({ k, n: i })).filter((x) => c.cargo[x.k] > 0).sort((a, b) => c.cargo[b.k] / holds[b.k] - c.cargo[a.k] / holds[a.k]);
-        // The last choice is the men.
-        const loads = [...aboard.map((x) => x.n), ...(men > 0 ? [KINDS.length] : [])];
+        // Men can only be named where the convoy carries nothing else (27.58).
+        const loads = aboard.length > 0 ? aboard.map((x) => x.n) : men > 0 ? [KINDS.length] : [];
         c.trucks[type] -= 1;
         if (loads.length > 0) {
           const cargo = loads.length < 2 ? 0 : ask(d, side, { ask: "pick", about: "raidedCargo", hex: target, options: loads.map((n) => ({ n })), suggested: { ask: "pick", pick: 0 } }).pick;
           const k = KINDS[loads[cargo]!];
           if (!k) loseRiders(d, c, Math.min(men, Math.max(1, Math.floor(d.content.rules.logistics!.trucks[type].infantry))));
-          else c.cargo[k] = Math.max(0, Math.floor((c.cargo[k] - fill * holds[k]) * 100) / 100);
-          // Where that kind alone did not fill the truck, it carried of the others too: what the rest cannot hold went with it.
+          else {
+            // Where there is less of that kind than the truck carried, the others make up the rest of its load, each by its share.
+            const rest = Math.max(0, fill - c.cargo[k] / holds[k]);
+            c.cargo[k] = Math.max(0, Math.floor((c.cargo[k] - fill * holds[k]) * 100) / 100);
+            const others = KINDS.filter((x) => x !== k && c.cargo[x] > 0);
+            const all = others.reduce((n, x) => n + c.cargo[x] / holds[x], 0);
+            if (rest > 0 && all > 0) for (const x of others) c.cargo[x] = Math.floor(c.cargo[x] * Math.max(0, 1 - rest / all) * 100) / 100;
+          }
+          // What the trucks that are left cannot hold went with it too.
           const load = totalTrucks(c.trucks) > 0 ? loadFraction(d.content, c.trucks, c.cargo) : 0;
           if (load > 1) for (const x of KINDS) c.cargo[x] = Math.floor((c.cargo[x] / load) * 100) / 100;
         }
