@@ -4,7 +4,7 @@
  * go back aboard.
  */
 import type { Command, GameContent, GameState, HexId, Ship, Side, Unit } from "@desert/engine";
-import { apply, blowError, combatToe, embarkError, hexDistance, inHomePort, landError, waitingShip } from "@desert/engine";
+import { apply, blowError, combatToe, embarkError, escortFor, hexDistance, inHomePort, landError, leaveRaiderError, planeRaidTargets, waitingShip } from "@desert/engine";
 
 /** Supplies (all kinds together) a dump must hold to be worth a raid. */
 const RAID_DUMP_MIN = 30;
@@ -95,4 +95,25 @@ export function planCommandos(content: GameContent, state: GameState, side: Side
 export function onRaid(content: GameContent, state: GameState, u: Unit): boolean {
   if (!content.rules.commandos?.units[u.id]?.reembark || u.raider) return false;
   return inHomePort(content, u.hex) || waitingShip(content, state, u) !== null;
+}
+
+/**
+ * The Special Air Service (27.8): it raids the planes on an unguarded enemy airfield in its reach; while there is
+ * none it rides with a desert raider of its own in its hex (27.88), and gets off where one comes in reach.
+ */
+export function planSas(content: GameContent, state: GameState, side: Side): Command | null {
+  const rules = content.rules.commandos?.units ?? {};
+  const planesAt = (h: HexId) => (state.air?.squadrons ?? []).filter((s) => s.side !== side && s.hex === h).reduce((n, s) => n + s.planes.reduce((m, p) => m + p.ready + p.unready, 0), 0);
+  const best = (hexes: HexId[]) => [...hexes].sort((a, b) => planesAt(b) - planesAt(a) || a.localeCompare(b))[0];
+  for (const u of Object.values(state.units).filter((x) => x.side === side && x.hex && rules[x.id]?.raid).sort((a, b) => a.id.localeCompare(b.id))) {
+    if (u.escort) {
+      const off: GameState = { ...state, units: { ...state.units, [u.id]: { ...u, raider: false } } };
+      if (planeRaidTargets(content, off, side, u.id).length > 0 && leaveRaiderError(content, state, side, u.id) === null) return { type: "LeaveRaider", side, unitId: u.id };
+      continue;
+    }
+    const target = best(planeRaidTargets(content, state, side, u.id));
+    if (target) return { type: "RaidPlanes", side, unitId: u.id, target };
+    if (rules[u.id]?.escortCpa && escortFor(content, state, side, u.id)) return { type: "JoinRaider", side, unitId: u.id };
+  }
+  return null;
 }

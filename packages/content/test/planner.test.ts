@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { GameContent, GameState, Supplies, UnitSetup, VictoryPoints } from "@desert/engine";
 import { apply, createGame, fuelAvailable, fuelPerBlock, hexDistance, productionCities, viewFor } from "@desert/engine";
-import { campaignObjective, createAi, offensiveStock, planDivert, planSupplyOrders, productionCity, planAntiTankAddOn, planConvoys, planFormRaider, planProduction, planReserves, planSquadOrders, releaseReserves, trainingPlan, planTravel, planRaid, planSites, planUpgrade, raiderMoves, stockedForOffensive, strongEnoughToAttack } from "@desert/ai";
+import { campaignObjective, createAi, offensiveStock, planDivert, planSas, planSupplyOrders, productionCity, planAntiTankAddOn, planConvoys, planFormRaider, planProduction, planReserves, planSquadOrders, releaseReserves, trainingPlan, planTravel, planRaid, planSites, planUpgrade, raiderMoves, stockedForOffensive, strongEnoughToAttack } from "@desert/ai";
 import { infantry, tanks, testContent } from "../../engine/test/fixture.js";
 import type { BrokenDown } from "@desert/engine";
 import { availableContent } from "../src/index.js";
@@ -530,5 +530,36 @@ describe("where the computer's new troops land (20.76, 20.78)", () => {
     // With the near city in enemy hands it lands at the other as before.
     expect(productionCity(c, { ...s, control: { ...s.control, [near.hexes[0]!]: "axis" } }, "commonwealth")).toEqual({});
     expect(productionCity(c, s, "axis")).toEqual({});
+  });
+});
+
+describe("the computer's Special Air Service (27.8)", () => {
+  const recce = (id: string, hex: string): UnitSetup => ({ id, name: id, side: "commonwealth", size: "battalion", hex, morale: 1, elements: [{ type: "armoured-car", toe: 4 }] });
+  function sasContent(): GameContent {
+    const c = testContent([infantry("sas", "commonwealth", "C0202"), recce("r1", "C0202"), infantry("a1", "axis", "C0901")], { supply: [{ side: "commonwealth", hex: "C0202", ammo: 40, fuel: 50 }] });
+    return { ...c, rules: { ...c.rules, commandos: { sea: { cp: 5, hexes: 5 }, jumpCp: 5, freeStages: 3, units: { sas: { freeGround: true, raid: { cp: 3, percent: [50, 50, 50, 50, 50, 50], restStages: 6 }, escortCpa: 30 } } } } } as GameContent;
+  }
+  const put = (s: GameState, id: string, u: Partial<GameState["units"][string]>): GameState => ({ ...s, units: { ...s.units, [id]: { ...s.units[id]!, ...u } } });
+  const planes = (s: GameState, hex: string): GameState =>
+    ({ ...s, air: { facilities: [{ hex, kind: "strip", level: 1, max: 1 }], squadrons: [{ id: "q", side: "axis", nation: "german", hex, planes: [{ type: "x", ready: 6, unready: 4 }], pilots: [], returning: [] }], missions: [] } }) as unknown as GameState;
+
+  it("raids the planes in reach, rides with a raider while there are none, and gets off where there are", () => {
+    const c = sasContent();
+    let s = createGame(c, 1).state;
+    s = { ...s, pending: { kind: "movement", side: "commonwealth", movableUnits: [] } };
+    // No raider and no planes: nothing to do.
+    expect(planSas(c, s, "commonwealth")).toBe(null);
+    const formed = apply(c, s, { type: "FormRaider", side: "commonwealth", unitId: "r1" });
+    if (!formed.ok) throw new Error(formed.error);
+    const withRaider: GameState = { ...formed.state, pending: s.pending };
+    expect(planSas(c, withRaider, "commonwealth")).toEqual({ type: "JoinRaider", side: "commonwealth", unitId: "sas" });
+    // Planes next to it, nobody guarding them: the raid.
+    const near = planes(withRaider, "C0203");
+    expect(planSas(c, near, "commonwealth")).toEqual({ type: "RaidPlanes", side: "commonwealth", unitId: "sas", target: "C0203" });
+    // Riding with the raider, it gets off next to them.
+    const riding = put(put(near, "sas", { escort: "r1", raider: true }), "r1", {});
+    expect(planSas(c, riding, "commonwealth")).toEqual({ type: "LeaveRaider", side: "commonwealth", unitId: "sas" });
+    // Guarded planes are left alone.
+    expect(planSas(c, put(near, "a1", { hex: "C0203" }), "commonwealth")?.type).toBe("JoinRaider");
   });
 });

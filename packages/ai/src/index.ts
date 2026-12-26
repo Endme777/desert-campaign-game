@@ -16,7 +16,7 @@ import type { Command, GameContent, GameState, HexId, PatrolOrder, Reach, Side, 
 import { planConvoys, planNavalConvoys, planProduction, stockedForOffensive } from "./quartermaster.js";
 import { planAirMissions, planAirRepair, planSquadronMoves, planStrategicAir } from "./airplan.js";
 import { cadreGoals, planAntiTankAddOn, planBattleGroups, planHistoricalShift, planRebuild, planReorganize, planUpgrade, shiftGoals, withdrawalGoals } from "./organizer.js";
-import { commandoLandings, onRaid, planCommandos } from "./commandos.js";
+import { commandoLandings, onRaid, planCommandos, planSas } from "./commandos.js";
 import { answerFor } from "./answers.js";
 import { planRefitTrucks, planRides } from "./refit.js";
 import { planOffMap } from "./offmap.js";
@@ -409,6 +409,8 @@ export function createAi(side: Side, settings: AiSettings = DEFAULT_AI_SETTINGS,
           if (upgrade && goes(upgrade)) return upgrade;
           const leave = planVoluntaryWithdrawal(content, state, side);
           if (leave) return { type: "WithdrawVoluntarily", side, unitId: leave };
+          const sas = planSas(content, state, side);
+          if (sas && goes(sas)) return sas;
           for (const m of raiderMoves(content, state, side)) {
             const move: Command = { type: "MoveUnit", side, unitId: m.unitId, to: m.to };
             if (!refused.has(`${seg}|${m.unitId}|${m.to}`) && goes(move)) return move;
@@ -1431,5 +1433,6 @@ export { planAirMissions, planSquadronMoves, planStrategicAir } from "./airplan.
 export { planAntiTankAddOn, planHistoricalShift, planReorganize, planUpgrade, shiftGoals, cadreGoals, withdrawalGoals } from "./organizer.js";
 export { aboutToFall, planDummies, planDump, planExpedient, planSites, planWorks } from "./expedients.js";
 export { planFormRaider, planRaid, raiderMoves } from "./raiders.js";
+export { planSas } from "./commandos.js";
 export { planCoasters, planDivert, planFlySupply, productionCity, planRollingStock, planSupplyOrders, planTravel } from "./journeys.js";
 export { planDestroyFacility, planLoads, planReserves, planReturnWithdrawn, planSquadOrders, planTransferPlanes, releaseReserves, trainingPlan } from "./extras.js";
