@@ -560,6 +560,18 @@ function execute(content: GameContent, state: GameState, cmd: Command, d: Draft)
         const target = canonicalHexId(cmd.target);
         const err = planeRaidError(content, state, side, unitId, target);
         if (err) return fail(err);
+        // On the way there its trucks need their water first; the well may prove useless, or take the CP for the raid (52.13, 52.14).
+        const m = d.s.units[unitId]!;
+        if (m.hex !== target && m.log) {
+          const spent = m.cpSpent;
+          const watered = waterVehicles(d, m);
+          if (!watered) d.events.push({ type: "NoWater", unitId, stages: 0 });
+          if (m.cpSpent > spent && (!watered || planeRaidError(content, d.s as GameState, side, unitId, target))) {
+            d.s.pending = { kind: "movement", side, movableUnits: [] };
+            break;
+          }
+          if (!watered) return fail(`${m.name} has no water for its vehicles`);
+        }
         raidPlanes(d, side, unitId, target);
         if (d.s.units[unitId]!.hex !== target) {
           const failed = moveUnit(d, unitId, target, side);
