@@ -14,8 +14,11 @@ export interface Pipe {
   onClose: () => void;
 }
 
-/** Tells a browser its own address on the internet. Without one only computers in the same local network find each other. */
-export const ADDRESS_SERVERS: readonly string[] = [];
+/**
+ * Tells a browser its own address on the internet, asked from when a code is made. It learns
+ * that address and nothing of the game. Without one only computers in the same local network find each other.
+ */
+const ADDRESS_SERVERS: readonly string[] = ["stun:stun.cloudflare.com:3478"];
 
 /** Addresses that have not come in by then are left out. */
 const GATHER_MS = 4_000;
@@ -84,7 +87,7 @@ export function newCode(length = 6): string {
 
 function connection(): RTCPeerConnection {
   if (typeof RTCPeerConnection === "undefined") throw new Error("This browser cannot connect to other players directly. Try a current Firefox, Chrome, Edge or Safari.");
-  return new RTCPeerConnection(ADDRESS_SERVERS.length > 0 ? { iceServers: [{ urls: [...ADDRESS_SERVERS] }] } : {});
+  return new RTCPeerConnection({ iceServers: [{ urls: [...ADDRESS_SERVERS] }] });
 }
 
 /** The connection's own description, once it knows the ways to this browser. */

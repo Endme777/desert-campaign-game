@@ -38,7 +38,8 @@ Odd rows lie half a hex further west. Our own grid is described in
 - **`Table` is a player's seat** in their own browser. It survives a lost
   connection; the host then sends what was missed.
 - **Browsers meet by codes.** `network.ts` makes an invitation and a reply, which
-  the players send each other themselves; no server introduces them. While the
+  the players send each other themselves; no server introduces them. Each browser
+  only asks a public address server (STUN) for its own address. While the
   reply is on its way, `knock` keeps the player's browser from giving up. After that
   `pack.ts` compresses the messages and cuts them into pieces.
 

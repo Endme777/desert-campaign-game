@@ -13,7 +13,7 @@ import { Host } from "./host";
 import type { Seat, TableSave } from "./keep";
 import { downloadTable, forgetTable, keepTable, knownTokens, lastName, parseTableFile, rememberName, rememberSeat, seatAt, tablesKept } from "./keep";
 import type { Invitation, Pipe, Reply } from "./network";
-import { ADDRESS_SERVERS, answer, invite, newCode, readCode } from "./network";
+import { answer, invite, newCode, readCode } from "./network";
 import type { PlayerInfo, TableSetup } from "./protocol";
 import { MAX_CHAT, MAX_NAME, newToken } from "./protocol";
 import type { Role } from "./roles";
@@ -158,7 +158,7 @@ function Entrance({ options, onQuit, onJoined }: { options: Options; onQuit(): v
     <div className="start together">
       <h1>Play with others</h1>
       <p className="sub">One player hosts: their browser runs the game, so that window has to stay open while you play. The others join with an invitation the host sends them, by any chat or mail.</p>
-      {ADDRESS_SERVERS.length === 0 && <p className="sub">For now this works between computers in the same local network.</p>}
+      <p className="hint">The browsers connect directly. To find its own internet address for a code, each asks a public server of Cloudflare, which sees that address but nothing of the game. Some networks do not allow direct connections.</p>
       <label className="field side-choice">
         <span>Your name</span>
         <input type="text" value={name} maxLength={MAX_NAME} onChange={(e) => setName(e.target.value)} />
