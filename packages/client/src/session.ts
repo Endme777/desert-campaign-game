@@ -81,11 +81,14 @@ const MAX_LOG = 800;
 
 const FIGHT_EVENTS = new Set<GameEvent["type"]>(["Barrage", "RetreatedBeforeAssault", "AntiArmor", "CloseAssault", "Retreated", "ZocFallback", "UnitEliminated", "HeadquartersLeft", "BattalionsLost", "PrisonersTaken", "AmmoShort", "AmmoSpent"]);
 
-/** The combat events of one command: none if it held no combat, and nothing from the phases that follow it. */
-export function fightEvents(events: readonly GameEvent[]): GameEvent[] {
+/**
+ * The combat events of one command: none if it held no combat, and nothing from the phases that follow it.
+ * `midway`: the command is part of a combat that stops for somebody's choice, so whatever it tells belongs to that.
+ */
+export function fightEvents(events: readonly GameEvent[], midway = false): GameEvent[] {
   const end = events.findIndex((e) => e.type === "PhaseEnded" || e.type === "StageStarted");
   const own = (end < 0 ? events : events.slice(0, end)).filter((e) => FIGHT_EVENTS.has(e.type));
-  return own.some((e) => e.type !== "UnitEliminated" && e.type !== "HeadquartersLeft" && e.type !== "BattalionsLost" && e.type !== "PrisonersTaken" && e.type !== "AmmoSpent") ? own : [];
+  return midway || own.some((e) => e.type !== "UnitEliminated" && e.type !== "HeadquartersLeft" && e.type !== "BattalionsLost" && e.type !== "PrisonersTaken" && e.type !== "AmmoSpent") ? own : [];
 }
 
 interface Init {
@@ -178,7 +181,7 @@ export function useSession(content: GameContent, start: Init, human: Side, ai: A
     }
     unseen.current.push(...events);
     // Units destroyed are gone from the new state, so the owner is looked up in the old one.
-    const fought = fightEvents(events.filter((e) => !isPrivateToEnemy(e, prev, me)));
+    const fought = fightEvents(events.filter((e) => !isPrivateToEnemy(e, prev, me)), !!given && (!!fighting.current || midFight(prev) || midFight(next)));
     if (fought.length > 0) {
       setFight((old) => [...old, ...fought]);
       const old = fighting.current;

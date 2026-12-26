@@ -1,6 +1,7 @@
 /** Your units on the clicked hex, over the map: pick one or several of them, move onto the stack, or open one to manage it. */
 import type { GameContent, GameState, HexId, Unit } from "@desert/engine";
-import { combatToe, hexStackPoints, unitCpRemaining } from "@desert/engine";
+import { combatToe, hexStackPoints } from "@desert/engine";
+import { freeCpOf } from "./UnitSheet";
 import { hexName } from "../describe";
 import { Term } from "./Term";
 
@@ -52,7 +53,7 @@ export function StackBar(props: {
                   {u.name}
                 </button>
                 <span className="hint">
-                  {combatToe(content, u)} TOE, {unitCpRemaining(content, state, u.id)} CP
+                  {combatToe(content, u)} TOE, {freeCpOf(content, state, u)} CP
                 </span>
                 <button className="jump" onClick={() => props.onManage(u.id)}>
                   Manage

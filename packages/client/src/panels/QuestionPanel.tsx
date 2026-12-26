@@ -517,7 +517,7 @@ function Lanes(p: Of<"lanes">) {
             and {q.points} <Term id="motorizationPoints">motorization points</Term>
           </>
         ) : null}{" "}
-        wait for ships. A convoy takes up to {q.max.units} supply units{depots > 0 ? `, ${q.max.depots ?? 0} depots` : ""} and {q.max.points} motorization points. The enemy may bomb the convoys, and the nearer to him they land the harder. What stays behind waits for the next Game-Turn.
+        wait for ships. A convoy takes up to {q.max.units} supply units{depots > 0 ? `, ${q.max.depots ?? 0} depots` : ""} and {q.max.points} motorization points. The enemy may bomb the convoys, and hits harder the nearer to the enemy they land. What stays behind waits for the next Game-Turn.
       </p>
       <table>
         <thead>
@@ -580,6 +580,7 @@ function Announce(p: Of<"announce">) {
   const { q, state } = p;
   const say = (assault: boolean) => p.dispatch({ type: "Answer", side: p.human, answer: { ask: "announce", assault } });
   const names = q.against.map((id) => state.units[id]?.name ?? id).join(" and ");
+  const before = (state.announced ?? []).filter((a) => a.unitId !== q.unitId && q.against.some((id) => a.against.includes(id))).map((a) => state.units[a.unitId]?.name ?? a.unitId);
   return (
     <div className="battle">
       <h3>
@@ -588,6 +589,11 @@ function Announce(p: Of<"announce">) {
       <p>
         Your unit is much faster. If it announces a <Term id="closeAssault">close assault</Term> on them now, they cannot <Term id="reaction">react</Term> and slip away, but it has to make that assault in this Combat Segment.
       </p>
+      {before.length > 0 && (
+        <p className="hint">
+          {before.join(" and ")} {before.length === 1 ? "has" : "have"} already announced one. Each unit that comes up gives them a new chance to slip away, so you are asked again.
+        </p>
+      )}
       <div className="actions">
         <button className="secondary" onClick={() => say(false)}>
           Let them react
@@ -633,7 +639,7 @@ function Place(p: Of<"place">) {
   return (
     <div className="battle">
       <h3>
-        You captured {what} in {hexName(content, q.from)}
+        You captured {what}, now at {hexName(content, q.from)}
       </h3>
       <p>
         {wreck ? <Term id="repair">Wrecked vehicles</Term> : <Term id="prisoners">Prisoners</Term>} may be taken up to three hexes away at once.
@@ -736,6 +742,7 @@ function Assignment(p: Of<"assignment">) {
   const [antiArmor, setAntiArmor] = useState<readonly number[]>(q.suggested.antiArmor);
   const [assault, setAssault] = useState<readonly number[]>(q.suggested.assault);
   const sum = (list: readonly number[], f: (r: (typeof q.rows)[number]) => number) => round(q.rows.reduce((n, r, i) => n + list[i]! * f(r), 0));
+  const pinned = [...new Set(q.rows.map((r) => r.unitId))].flatMap((id) => state.units[id]?.elements.flatMap((e, i) => (e.pinned && e.toe > 0 && elementType(content, e).kind !== "hq" ? [elementName(content, state.units[id], i)] : [])) ?? []);
   return (
     <div className="battle">
       <h3>
@@ -790,6 +797,7 @@ function Assignment(p: Of<"assignment">) {
       <p>
         In raw points: {sum(antiArmor, (r) => r.antiArmor)} at armor, {sum(assault, (r) => r.rating)} in the close assault.
       </p>
+      {pinned.length > 0 && <p className="hint">Pinned by the barrage and out of this fight: {pinned.join(", ")}.</p>}
       <Buttons p={p} answer={{ ask: "assignment", antiArmor, assault }} label="Into battle" />
     </div>
   );

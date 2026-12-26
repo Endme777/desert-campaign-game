@@ -2,6 +2,8 @@
 import type { GameContent, GameState, HexId, Side, Unit } from "@desert/engine";
 import { combatToe, comingWithdrawals, headquartersInDanger, hexDistance, isAnyWithdrawal, isCombatUnit, isMapHex, mustUnassign, rebuildTargets } from "@desert/engine";
 import { hexName } from "./describe";
+import type { OrdersDraft } from "./panels/DecisionPanel";
+import { dutyMet } from "./duty";
 import type { Shortage } from "./map/views";
 import { shortages } from "./map/views";
 
@@ -23,7 +25,7 @@ const SHORT_TEXT: Record<Shortage, string> = { ammo: "No ammunition in reach", f
 const SHAKEN = -10;
 
 /** `state` must be the player's own view. */
-export function needsOf(content: GameContent, state: GameState, human: Side): Need[] {
+export function needsOf(content: GameContent, state: GameState, human: Side, orders: OrdersDraft = {}): Need[] {
   const out: Need[] = [];
   const add = (id: string, urgent: boolean, text: string, targets: readonly Target[]) => {
     if (targets.length > 0) out.push({ id, urgent, text, targets });
@@ -36,7 +38,7 @@ export function needsOf(content: GameContent, state: GameState, human: Side): Ne
   const near = (hex: HexId, n: number) => enemies.some((e) => hexDistance(e, hex) <= n);
 
   const p = state.pending;
-  if (p.kind === "combat" && p.side === human) add("mustAttack", true, "Must be attacked, or your units next to it fall back", p.obligations.map((o) => spot(o.hex)));
+  if (p.kind === "combat" && p.side === human) add("mustAttack", true, "Must be attacked, or your units next to it fall back", p.obligations.filter((o) => !dutyMet(content, state, o, orders)).map((o) => spot(o.hex)));
 
   const short = (kind: Shortage) => mine.filter((u) => shortages(content, state, u).includes(kind));
   const dry = short("ammo");

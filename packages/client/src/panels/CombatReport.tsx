@@ -24,7 +24,7 @@ function change([from, to]: readonly [number, number], show: (n: number) => stri
 }
 
 function Rows({ rows, own }: { rows: readonly ReportRow[]; own: boolean }) {
-  if (rows.length === 0) return <p className="hint">Nobody took part.</p>;
+  if (rows.length === 0) return <p className="hint">{own ? "Nobody took part." : "Which units took part is not known."}</p>;
   return (
     <table>
       <thead>

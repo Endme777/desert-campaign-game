@@ -4,8 +4,13 @@ import { ammoAvailable, ammoCapacity, availableAt, fuelAvailable, fuelCapacity, 
 import { supplyText } from "../describe";
 import { Term } from "./Term";
 
+/** What a unit can still spend in this Stage without going beyond its allowance. */
+export const freeCpOf = (content: GameContent, state: GameState, u: Unit): number => Math.max(0, Math.min(unitCpRemaining(content, state, u.id), unitCpa(content, u) - u.cpSpent));
+
 /** `move`: the reachable hex under the pointer, null while there is none; left out where nothing can be moved. */
 export function UnitFacts({ content, state, unit, move }: { content: GameContent; state: GameState; unit: Unit; move?: { hex: HexId; cost: number } | null }) {
+  const mostCp = unitCpRemaining(content, state, unit.id);
+  const freeCp = freeCpOf(content, state, unit);
   return (
     <>
       <dl>
@@ -16,7 +21,14 @@ export function UnitFacts({ content, state, unit, move }: { content: GameContent
         <dt>
           <Term id="cp">CP</Term> left
         </dt>
-        <dd>{unitCpRemaining(content, state, unit.id)}</dd>
+        <dd>
+          {freeCp}
+          {mostCp > freeCp && (
+            <>
+              , or {mostCp} at the cost of <Term id="cohesion">cohesion</Term>
+            </>
+          )}
+        </dd>
         <dt>
           <Term id="cohesion">Cohesion</Term>
         </dt>

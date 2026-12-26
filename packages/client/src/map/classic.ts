@@ -1,7 +1,7 @@
 /** The map and counters as they looked before the visual options: used when those are switched off. */
 import { Container, Graphics, Text } from "pixi.js";
 import type { GameContent, GameState, HexId, IntelReport, Side, SupplyUnit, Unit, Works } from "@desert/engine";
-import { reportOf, canonicalHexId, hiddenRaider, isMapHex, isMotorized, mapIndex, neighbourIds } from "@desert/engine";
+import { combatToe, reportOf, canonicalHexId, hiddenRaider, isMapHex, isMotorized, mapIndex, neighbourIds } from "@desert/engine";
 import { hexCenter, hexCorners, HEX_SIZE, sharedEdge } from "./layout";
 import { brokenRail, wellMarks } from "./ground";
 import { waysAt } from "./ways";
@@ -76,6 +76,10 @@ export function drawClassicLinks(links: Graphics, content: GameContent, works: W
   for (const id of mapIndex(content).hexes.keys()) wellMarks(links, content, id);
 }
 
+/** The order of a pile of counters, the topmost last: the selected unit, else the strongest of the player's own. The enemy's order tells nothing. */
+export const stackOrder = (content: GameContent, selected: ReadonlySet<string>, human: Side) => (a: Unit, b: Unit): number =>
+  Number(selected.has(a.id)) - Number(selected.has(b.id)) || (a.side === human && b.side === human ? combatToe(content, a) - combatToe(content, b) : 0);
+
 export function drawClassicUnits(layer: Container, content: GameContent, state: GameState, human: Side, selected: ReadonlySet<string>) {
   for (const child of layer.removeChildren()) child.destroy({ children: true });
   const byHex = new Map<HexId, Unit[]>();
@@ -88,7 +92,7 @@ export function drawClassicUnits(layer: Container, content: GameContent, state: 
   for (const [hex, units] of byHex) {
     const { x, y } = hexCenter(hex);
     // The selected unit on top of its stack, at most three counters drawn.
-    units.sort((a, b) => Number(selected.has(a.id)) - Number(selected.has(b.id)));
+    units.sort(stackOrder(content, selected, human));
     const shown = units.slice(-3);
     shown.forEach((u, i) => {
       const counter = drawCounter(content, u, selected.has(u.id), u.side === human, reportOf(state, human, u));

@@ -642,7 +642,7 @@ function Game(props: { now: { current: Pick<Session, "state" | "chronicle" | "tu
   // Everything drawn over the map comes from the player's own view, so it cannot show more than they may know.
   const [viewId, setViewId] = useState<MapViewId>("none");
   const view = useMemo(() => viewFor(state, HUMAN, content).state, [state, content, HUMAN]);
-  const needs = useMemo(() => (visuals.needs ? needsOf(content, view, HUMAN) : []), [visuals.needs, content, view, HUMAN]);
+  const needs = useMemo(() => (visuals.needs ? needsOf(content, view, HUMAN, orders) : []), [visuals.needs, content, view, HUMAN, orders]);
   const unit = selected ? (view.units[selected] ?? null) : null;
   const colours = useMemo(() => mapView(content, view, HUMAN, viewId, unit), [content, view, HUMAN, viewId, unit]);
   const showEdge = visuals.supplyEdge && viewId === "none";
