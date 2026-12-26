@@ -116,6 +116,8 @@ comes(X, "cze-11", T(1941, 10, 2))
 comes(X, "bri-22-armd", T(1941, 10, 1))  # sent out in the late summer [xx], date est.
 comes(X, "bri-4-armd", T(1941, 10, 2), new="bri-4-armd-41")  # with Stuarts, est.
 comes(X, "bri-7-armd", T(1941, 10, 2), new="bri-7-armd-41")  # est.
+comes(X, "bri-sas", T(1941, 11, 1))  # ready for its first raid, date est.
+arrivals[-1]["unit"]["elements"][0]["max"] = 4  # it grew into a regiment by September 1942; its recruits are the player's own replacements
 comes(E, "bri-12-lancers", T(1941, 11, 4))  # Port Tewfik, November [xx]
 comes(E, "bri-royals", T(1941, 12, 1))  # [xx]
 new("bri-150", "150th Infantry Brigade", "150 Bde", sep.brigade("uk-inf", "qf-25", 6), T(1941, 12, 1), morale=1, trucks=(0, 20, 0), **sep.GROUP)  # Egypt, 29 November [xx]
@@ -296,6 +298,7 @@ def write(uid, name, description, base, first, points, margins, notes=None):
     present = {e["type"] for u in everyone for e in u["elements"]}
     rules = copy(alamein.crusader.rules)
     rules["rommel"], rules["commandos"], rules["raiders"] = copy(race.rules["rommel"]), copy(race.rules["commandos"]), copy(race.rules["raiders"])
+    rules["commandos"]["units"].update(copy(race.SAS))
     running = lambda bands: [b for b in bands if b["from"] <= LAST and b.get("to", LAST) >= first]
     production, items = copy(NUMBERS["rules"]["production"]), []
     for i in production["items"]:
@@ -319,7 +322,7 @@ def write(uid, name, description, base, first, points, margins, notes=None):
     assert kinds <= set(rules["air"]["aircraft"]), kinds - set(rules["air"]["aircraft"])
     s.pop("noAces", None)  # the full campaign makes its own aces
     s.update({
-        "id": uid, "name": name, "description": description, "lastTurn": LAST, "reinforcements": coming, "withdrawals": out, "withdrawalHexes": {C: IN("Alexandria", "Cairo")},
+        "id": uid, "name": name, "description": description, "lastTurn": LAST, "reinforcements": race.landings(coming), "diversion": race.BENGHAZI, "withdrawals": out, "withdrawalHexes": {C: IN("Alexandria", "Cairo")},
         "ships": [x for x in (ships if first == 1 else copy(s["ships"]) + [x for x in ships if x["id"] not in {y["id"] for y in s["ships"]} and x.get("arrives", {"turn": 0})["turn"] > first])],
         "supplyBases": {A: [EDGE, *IN("Benghazi", "Tobruk")], C: IN("Alexandria", "Cairo", "Tobruk")},
         "offensives": [o for o in OFFENSIVES if o["toTurn"] >= first], "chariotsFromTurn": crusader.s["chariotsFromTurn"], "air": air,
