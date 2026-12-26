@@ -2,7 +2,9 @@
 
 A free game of the desert war in North Africa, 1940 to 1943, in the browser.
 You command the Axis or the Commonwealth, and the computer plays the other side
-and does all the bookkeeping.
+and does all the bookkeeping. Or play with others: one player for each side, or a
+team that shares out the posts of its staff. One player's browser hosts the game,
+and the others join with an invitation code sent by any chat or mail.
 
 **[Play it in the browser](https://endme777.github.io/desert-campaign-game/)**
 

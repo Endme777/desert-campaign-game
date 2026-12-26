@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Command, GameContent, GameEvent, GameState, HexId, OptionalRules, Side, Trucks } from "@desert/engine";
 import { startNotesFor } from "./startNotes.js";
@@ -43,6 +44,11 @@ import { TurnBar } from "./panels/TurnBar";
 import { Term } from "./panels/Term";
 import { Guard, WindowGuard } from "./panels/Guard";
 import { GuideView, openGuide } from "./panels/GuideView";
+import { Multiplayer } from "./multi/Multiplayer";
+import type { Table, TableView } from "./multi/table";
+import { meAt } from "./multi/table";
+import { mayAct, rolesOfDecision, whoseDecision } from "./multi/roles";
+import { WaitFor } from "./multi/WaitFor";
 import { APP_VERSION, downloadBugReport, makeBugReport, readBugReport } from "./bugReport";
 
 const DEFAULT_OPTIONS: Options = { ai: DEFAULT_AI_SETTINGS, animate: true, delayMs: 350, asks: TOPICS };
@@ -60,15 +66,44 @@ interface Running {
 export function App() {
   const [options, setOptions] = useState<Options>(() => loadOptions(DEFAULT_OPTIONS));
   const [game, setGame] = useState<Running | null>(null);
+  /** At a table with other players, or on the way to one. */
+  const [together, setTogether] = useState(false);
   useEffect(() => storeOptions(options), [options]);
   const [visuals, setVisuals] = useState(loadVisuals);
   /** The running game as it last stood, kept outside it so that an error on its screen cannot lose it. */
   const now = useRef<Pick<Session, "state" | "chronicle" | "turnStart"> | null>(null);
   useEffect(() => storeVisuals(visuals), [visuals]);
+  if (together) {
+    return (
+      <>
+        <Multiplayer
+          options={options}
+          onQuit={() => setTogether(false)}
+          screen={(content, table, view, tools, quit) => (
+            <Game
+              key={view.game!.key}
+              now={now}
+              id={0}
+              content={content}
+              human={meAt(view)!.side!}
+              start={view.game!.start}
+              options={options}
+              onOptions={setOptions}
+              visuals={visuals}
+              onVisuals={setVisuals}
+              onQuit={quit}
+              party={{ table, view, tools }}
+            />
+          )}
+        />
+      </>
+    );
+  }
   if (!game) {
     return (
       <>
       <StartScreen
+        onTogether={() => setTogether(true)}
         options={options}
         onOptions={setOptions}
         visuals={visuals}
@@ -137,6 +172,7 @@ function sourceLabel(c: GameContent): string {
 }
 
 function StartScreen({
+  onTogether,
   options,
   onOptions,
   visuals,
@@ -145,6 +181,7 @@ function StartScreen({
   onLoad,
   onReport,
 }: {
+  onTogether(): void;
   options: Options;
   onOptions(o: Options): void;
   visuals: Visuals;
@@ -179,6 +216,11 @@ function StartScreen({
       <p className="sub">{edition.intro}</p>
       <div className="start-columns">
       <div>
+      <h2>Play with others</h2>
+      <div className="panel scenario">
+        <p>One player on each side, or teams in which everyone takes a post: Commander-in-Chief, Front-Line, Rear Area, Logistics or Air Commander.</p>
+        <button onClick={onTogether}>Host or join a game</button>
+      </div>
       <h2>New game</h2>
       <div className="field side-choice">
         <span>Play as</span>
@@ -355,11 +397,12 @@ function StartScreen({
   );
 }
 
-function Game(props: { now: { current: Pick<Session, "state" | "chronicle" | "turnStart"> | null }; id: number; content: GameContent; human: Side; start: Running["start"]; options: Options; onOptions(o: Options): void; visuals: Visuals; onVisuals(v: Visuals): void; onQuit(): void }) {
+function Game(props: { now: { current: Pick<Session, "state" | "chronicle" | "turnStart"> | null }; id: number; content: GameContent; human: Side; start: Running["start"]; options: Options; onOptions(o: Options): void; visuals: Visuals; onVisuals(v: Visuals): void; onQuit(): void; party?: { readonly table: Table; readonly view: TableView; readonly tools: ReactNode } }) {
   const { content, options, visuals } = props;
   const HUMAN = props.human;
   const ai = useMemo(() => createAi(otherSide(HUMAN), options.ai, content), [options.ai, content, HUMAN]);
-  const session = useSession(content, props.start, HUMAN, ai, options.animate, options.delayMs, options.asks);
+  const { party } = props;
+  const session = useSession(content, props.start, HUMAN, ai, options.animate, options.delayMs, options.asks, party?.table, party?.view.game?.start.on);
   const { state } = session;
   const { now, id: gameId, start } = props;
   useEffect(() => {
@@ -367,8 +410,9 @@ function Game(props: { now: { current: Pick<Session, "state" | "chronicle" | "tu
   });
   // Every Game-Turn is saved as it begins; a new game only once something has been done in it.
   useEffect(() => {
-    if (session.turnStart && session.turnStart.state !== start.state) autoSave(content, HUMAN, session.turnStart, gameId);
-  }, [session.turnStart, start.state, content, HUMAN, gameId]);
+    // With other players the host keeps the game.
+    if (!party && session.turnStart && session.turnStart.state !== start.state) autoSave(content, HUMAN, session.turnStart, gameId);
+  }, [session.turnStart, start.state, content, HUMAN, gameId, party]);
   // The units picked, the first one leading; most of the time just one.
   const [picks, setPicks] = useState<readonly string[]>([]);
   const [showForces, setShowForces] = useState(false);
@@ -412,7 +456,12 @@ function Game(props: { now: { current: Pick<Session, "state" | "chronicle" | "tu
   }, [pages, read, free, visuals.diary]);
 
   const p = state.pending;
-  const myTurn = !session.busy && p.kind !== "gameOver" && p.side === HUMAN;
+  // In a team a decision waits for the player whose post it is; the Commander-in-Chief may step in.
+  const me = party ? meAt(party.view) : null;
+  const team = party?.view.room?.players ?? [];
+  const [stepIn, setStepIn] = useState<number | null>(null);
+  const theirs = !!me && p.kind !== "gameOver" && (p.side !== HUMAN || (!whoseDecision(team, HUMAN, p).includes(me.id) && !(stepIn === session.on && mayAct(team, me.id, rolesOfDecision(p)))));
+  const myTurn = !session.busy && p.kind !== "gameOver" && p.side === HUMAN && !theirs;
   const moving = myTurn && p.kind === "movement";
   const combat = myTurn && p.kind === "combat" ? p : null;
   const airPhase = myTurn && p.kind === "airMissions";
@@ -431,7 +480,7 @@ function Game(props: { now: { current: Pick<Session, "state" | "chronicle" | "tu
   // Fresh orders for each new decision.
   const decisionKey = `${state.clock.turn}.${state.clock.stage}.${state.clock.half}.${p.kind}`
     // Two of these can follow each other with nothing in between, each with units of its own.
-    + (p.kind === "reaction" || p.kind === "retreatBeforeAssault" || p.kind === "question" ? `.${session.log.at(-1)?.n ?? 0}.${state.resume?.answers.length ?? 0}` : "");
+    + (p.kind === "reaction" || p.kind === "retreatBeforeAssault" || p.kind === "question" ? `.${session.log.at(-1)?.n ?? 0}.${state.resume?.answers.length ?? 0}.${session.on}` : "");
   useEffect(() => {
     setOrders({});
     // Blowing up a dump goes on with the same decision: who did it has to leave, and the others stay chosen.
@@ -466,7 +515,7 @@ function Game(props: { now: { current: Pick<Session, "state" | "chronicle" | "tu
   const reading = !!session.report || !!session.fightDone;
   useEffect(() => {
     if (!queue) return;
-    const step = nextStep(queue, state, HUMAN, { busy: session.busy, reading, error: !!session.error });
+    const step = nextStep(queue, state, HUMAN, { busy: session.busy || session.sending, reading, error: !!session.error });
     if (step === "wait") return;
     if (step === "stop") {
       if (queue.left.length > 0) setNotice(`Stopped: ${queue.left.length} of the units did not carry out the order.`);
@@ -625,7 +674,8 @@ function Game(props: { now: { current: Pick<Session, "state" | "chronicle" | "tu
           {content.scenario.name} · {content.source === "local" ? (PLAYTEST ? `v${APP_VERSION}` : edition.dataShort) : "demo data"}
         </span>
         <span className="spacer" />
-        <button
+        {party?.tools}
+        {!party && <button
           className="secondary"
           disabled={!snap}
           title="Only the start of a Game-Turn can be saved."
@@ -639,7 +689,7 @@ function Game(props: { now: { current: Pick<Session, "state" | "chronicle" | "tu
             : !saved.result.kept
               ? "Not saved, no room here: use Save to file"
               : `Saved (Game-Turn ${snap.turn})${saved.result.dropped > 0 ? `, ${saved.result.dropped === 1 ? "the oldest save" : `the ${saved.result.dropped} oldest saves`} made room` : ""}`}
-        </button>
+        </button>}
         <button
           aria-pressed={showForces}
           title="All your units: find one, see how it is doing, go to it or manage it"
@@ -653,21 +703,21 @@ function Game(props: { now: { current: Pick<Session, "state" | "chronicle" | "tu
         <button className="secondary" onClick={() => setDiary({ kind: "page", index: pages - 1 })}>
           War diary
         </button>
-        <button
+        {!party && <button
           className="secondary"
           disabled={!snap}
           title="Writes the start of this Game-Turn to a file you keep, to open again from the start screen."
           onClick={() => snap && downloadSave(makeSave(content, HUMAN, snap))}
         >
           Save to file
-        </button>
+        </button>}
         <button className="secondary" onClick={() => setShowOptions(true)}>
           Options
         </button>
         <button className="secondary" onClick={() => openGuide()}>
           Rules guide
         </button>
-        <button
+        {!party && <button
           className="secondary"
           title="Writes a file with this game, the start of the Game-Turn and the recent log, to send with a description of the problem."
           onClick={() => {
@@ -677,8 +727,9 @@ function Game(props: { now: { current: Pick<Session, "state" | "chronicle" | "tu
           }}
         >
           Report a bug
-        </button>
+        </button>}
         <button className="secondary" onClick={() => {
+            if (party) return props.onQuit();
             const lost = state !== props.start.state && (state !== snap?.state || saved?.snap !== snap || !saved.result.kept);
             if (!lost || p.kind === "gameOver" || window.confirm("Leave this game? What has not been saved is lost.")) props.onQuit();
           }}>
@@ -776,6 +827,7 @@ function Game(props: { now: { current: Pick<Session, "state" | "chronicle" | "tu
           state={state}
           human={HUMAN}
           busy={session.busy}
+          {...(party && theirs ? { waitFor: <WaitFor decision={p} human={HUMAN} view={party.view} {...(me && p.side === HUMAN && mayAct(team, me.id, rolesOfDecision(p)) ? { onStepIn: () => setStepIn(session.on) } : {})} /> } : {})}
           target={combat || airPhase ? selectedHex : null}
           orders={orders}
           onOrders={setOrders}

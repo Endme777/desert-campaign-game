@@ -70,6 +70,8 @@ interface Props {
   state: GameState;
   human: Side;
   busy: boolean;
+  /** Shown in place of the decision while somebody else has to take it. */
+  waitFor?: React.ReactNode;
   /** Combat: the target picked on the map. */
   target: HexId | null;
   orders: OrdersDraft;
@@ -123,11 +125,11 @@ export function DecisionPanel(p: Props) {
       </section>
     );
   }
-  if (p.busy || d.side !== human) {
+  if (p.busy || d.side !== human || p.waitFor) {
     return (
       <section className="panel">
         {head}
-        <p className="hint">The computer ({SIDE_NAMES[d.side]}) is playing…</p>
+        {p.waitFor ?? <p className="hint">The computer ({SIDE_NAMES[d.side]}) is playing…</p>}
       </section>
     );
   }
