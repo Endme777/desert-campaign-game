@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Command, GameContent, GameEvent, GameState, HexId, Side, TravelOrder, UnitSetup } from "../src/index.js";
-import { airliftError, apply, coastersOf, constructionError, createGame, railDestinations, travelError, viewFor } from "../src/index.js";
+import { airliftError, apply, coastersOf, constructionError, createGame, heldBy, railDestinations, travelError, viewFor } from "../src/index.js";
 import { infantry, testContent } from "./fixture.js";
 
 const NONE = { ammo: 0, fuel: 0, stores: 0, water: 0 };
@@ -266,5 +266,29 @@ describe("Axis coastal ships (56.3)", () => {
     const second = finish(c, first).state;
     expect(second.logistics!.dumps.find((x) => x.hex === "C0806")?.stores).toBe(150);
     expect(second.logistics!.coasters![0]).toMatchObject({ at: "C0806", own: true });
+  });
+});
+
+describe("trains and enemy replacement points (20.42)", () => {
+  const pts = (type: string, hex: HexId) => ({ id: "rp1", side: "axis" as const, hex, type, toe: 2, unitId: null, trainingLeft: 0 });
+  it("do not stop where points that defend themselves hold the hex", () => {
+    const c = content([infantry("a", "commonwealth", "C0308")]);
+    const s: GameState = { ...start(c), replacements: [pts("rifles", "C0305")] };
+    expect(railDestinations(c, s, "commonwealth", "C0308")).not.toContain("C0305");
+    expect(travelError(c, s, "commonwealth", rail("C0305", "a"))).not.toBeNull();
+    // Nor do ships land in a port they hold.
+    expect(heldBy(c, { ...s, replacements: [pts("rifles", "C0806")] }, "commonwealth", "C0806")).toBe(false);
+    expect(heldBy(c, s, "commonwealth", "C0806")).toBe(true);
+  });
+
+  it("take points there that cannot defend themselves, as troops marching in would", () => {
+    const base = content([infantry("a", "commonwealth", "C0308")]);
+    const c: GameContent = { ...base, elementTypes: { ...base.elementTypes, "gun-crew": { ...base.elementTypes["field-gun"]!, id: "gun-crew", assaultOffense: 0, assaultDefense: 0 } } };
+    let s: GameState = { ...start(c), replacements: [pts("gun-crew", "C0305")] };
+    s = order(c, s, rail("C0305", "a"));
+    const { state, events } = finish(c, s);
+    expect(state.units.a!.hex).toBe("C0305");
+    expect(state.replacements.filter((r) => r.hex === "C0305" && r.side === "axis")).toEqual([]);
+    expect(events.some((e) => e.type === "ReplacementsLost")).toBe(true);
   });
 });

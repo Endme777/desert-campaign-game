@@ -22,7 +22,8 @@ import type { Draft, Mut } from "./draft.js";
 import type { HexId } from "./hex.js";
 import { hexDistance, parseHexId } from "./hex.js";
 import { mapIndex } from "./map-index.js";
-import { enemyCombatHexes, fitsStack, zocMap } from "./movement.js";
+import { enemyCombatHexes, fitsStack, heldHexes, zocMap } from "./movement.js";
+import { defends } from "./recruits.js";
 import type { GameState, TravelOrder, Unit } from "./state.js";
 import { KINDS, NO_SUPPLIES, availableAt, putInDump, takeAt } from "./logistics.js";
 import { portRoom, tonsOf, troopTons, usePort } from "./shipping.js";
@@ -49,6 +50,8 @@ export function wayOf(from: HexId, to: HexId): "west" | "east" {
 /** Does the side hold the hex: no enemy combat unit in it, and not marked as the enemy's? */
 export function heldBy(content: GameContent, state: GameState, side: Side, hex: HexId): boolean {
   if (state.control[hex] === otherSide(side)) return false;
+  // Enemy replacement points that defend themselves hold their hex like troops (20.42).
+  if (state.replacements.some((r) => r.side !== side && r.hex === hex && defends(content, state, r))) return false;
   return !Object.values(state.units).some((u) => u.side !== side && u.hex === hex && totalToe(u) > 0 && !u.raider);
 }
 
@@ -125,11 +128,13 @@ export function bringRollingStock(d: Draft, side: Side, hex: HexId) {
 /** Hexes the side's trains can use now, with the hexes next to the enemy left out. */
 export function railOpen(content: GameContent, state: GameState, side: Side, leaving: readonly string[] = []): (h: HexId) => boolean {
   const enemies = enemyCombatHexes(content, state, side);
+  // No train stops where the enemy holds the hex: troops, headquarters that defend themselves, replacement points that do (3.33, 20.42).
+  const held = heldHexes(content, state, side);
   const zoc = zocMap(content, state, otherSide(side));
   // A hex with other friendly combat units is no longer the enemy's; the travellers do not free their own.
   const friends = new Set(Object.values(state.units).filter((u) => u.side === side && !leaving.includes(u.id) && isCombatUnit(content, u)).map((u) => u.hex));
   const owner = railOwner(content);
-  const held = new Set(railHeld(state));
+  const taken = new Set(railHeld(state));
   // Nothing runs past an enemy on the line, on the side he came from (8.78).
   const west = side === "commonwealth";
   let limit: number | null = null;
@@ -139,8 +144,8 @@ export function railOpen(content: GameContent, state: GameState, side: Side, lea
     if (limit === null || (west ? col > limit : col < limit)) limit = col;
   }
   return (h) => {
-    if (enemies.has(h) || (zoc.has(h) && !friends.has(h)) || !railAt(content, state.works, h)) return false;
-    if (side !== owner && !held.has(h)) return false;
+    if (held.has(h) || (zoc.has(h) && !friends.has(h)) || !railAt(content, state.works, h)) return false;
+    if (side !== owner && !taken.has(h)) return false;
     if (limit === null) return true;
     const { col } = parseHexId(h);
     return west ? col >= limit : col <= limit;
