@@ -667,7 +667,7 @@ function Game(props: { now: { current: Pick<Session, "state" | "chronicle" | "tu
   useEffect(() => () => setSound({ effects: false, effectsVolume: 0, music: false, musicVolume: 0 }, null), []);
 
   return (
-    <div className="app">
+    <div className={`app plays-${HUMAN}`}>
       <header>
         <h1>{edition.name}</h1>
         <span className="sub">
