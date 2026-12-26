@@ -13,6 +13,7 @@
  */
 import type { Convoy, ConvoyOrder, GameContent, GameState, HexId, ProductionOption, Side, Supplies, SupplyKind, Trucks } from "@desert/engine";
 import {
+  aircraft,
   ammoCapacity,
   availableAt,
   convoyCpa,
@@ -82,6 +83,53 @@ function wantsByHex(content: GameContent, state: GameState, side: Side): Map<Hex
     need.water += Math.max(0, water - u.log.cargo.water);
     need.stores += Math.max(0, storesNeed(content, u) * 1.5 - u.log.cargo.stores);
     out.set(u.hex, need);
+  }
+  return out;
+}
+
+/** Game-Turns of upkeep and refits an airfield with squadrons is stocked for. */
+const AIRFIELD_TURNS = 2;
+/** Stores beyond a dump's cost brought to an airfield without one, so a unit there can build it. */
+const AIRFIELD_DUMP_MARGIN = 25;
+
+/** What the hexes squadrons are based in still need to keep them flying, after what lies there (38.3). */
+export function airfieldNeeds(content: GameContent, state: GameState, side: Side): Map<HexId, Need> {
+  const out = new Map<HexId, Need>();
+  if (!state.air || !state.logistics) return out;
+  const stages = content.rules.stagesPerTurn ?? 3;
+  for (const sq of state.air.squadrons) {
+    if (sq.side !== side || !content.map.hexes[sq.hex] || state.air.facilities.some((f) => f.hex === sq.hex && f.supplied)) continue;
+    const need = out.get(sq.hex) ?? zero();
+    // Only a dump keeps what trucks bring: without one only a little may be left lying about (24.9). First the
+    // stores to build one go there.
+    if (!realDumpAt(content, state, side, sq.hex)) {
+      need.stores = Math.max(need.stores, (content.rules.construction?.dump?.stores ?? 0) + AIRFIELD_DUMP_MARGIN);
+      out.set(sq.hex, need);
+      continue;
+    }
+    let planes = 0;
+    let fuel = 0;
+    for (const p of sq.planes) {
+      const n = p.ready + p.unready;
+      planes += n;
+      fuel += n * aircraft(content, sq.loads?.[p.type] ?? p.type).fuel;
+    }
+    // Upkeep each Stage, stores once a Game-Turn and for each refit, and fuel and ammunition for every plane once.
+    need.fuel += (stages + fuel) * AIRFIELD_TURNS;
+    need.water += stages * AIRFIELD_TURNS;
+    need.stores += (1 + stages) * AIRFIELD_TURNS;
+    need.ammo += (stages + planes) * AIRFIELD_TURNS;
+    out.set(sq.hex, need);
+  }
+  for (const [hex, need] of out) {
+    if (content.scenario.logistics?.unlimited?.[side]?.includes(hex)) {
+      out.delete(hex);
+      continue;
+    }
+    for (const x of state.logistics.dumps) {
+      if (x.hex !== hex || x.side !== side || x.dummy) continue;
+      for (const k of KINDS) need[k] = Math.max(0, need[k] - x[k]);
+    }
   }
   return out;
 }
@@ -292,6 +340,13 @@ function convoyPlan(content: GameContent, state: GameState, side: Side, stockpil
   };
   const wants = wantsByHex(content, state, side);
   const demand = demandByHex(content, state, side, wants);
+  // Airfields: a squadron readies its planes only with fuel, water, stores and ammunition in its own hex (38.3), so
+  // its base wants enough for two Game-Turns, after what lies there.
+  for (const [h, need] of airfieldNeeds(content, state, side)) {
+    const d = demand.get(h) ?? zero();
+    for (const k of KINDS) d[k] += need[k];
+    demand.set(h, d);
+  }
   // Building up for an offensive: the forward depot wants what is still short, after the troops' own needs.
   if (stockpile) {
     const s = offensiveStock(content, state, side);
