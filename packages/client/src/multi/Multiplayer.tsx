@@ -276,7 +276,8 @@ function Entrance({ options, onQuit, onJoined }: { options: Options; onQuit(): v
 function Reopen({ save, disabled, onOpen, onDelete }: { save: TableSave; disabled: boolean; onOpen(token: string): void; onDelete?: () => void }) {
   const { players, state } = save.table;
   const [who, setWho] = useState(() => {
-    const mine = knownTokens();
+    // Among the games this browser hosted it was the host's; somebody else's file is opened by one of the others.
+    const mine = onDelete ? [save.table.owner] : knownTokens();
     return players.find((p) => mine.includes(p.token))?.token ?? players[0]?.token ?? "";
   });
   return (

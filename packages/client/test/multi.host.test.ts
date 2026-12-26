@@ -1,137 +1,16 @@
 import { describe, expect, test } from "vitest";
 import type { Command, GameState, Side } from "@desert/engine";
-import { airAvailable, createGame, logisticsAvailable, TOPICS } from "@desert/engine";
+import { createGame, TOPICS } from "@desert/engine";
 import { availableContent } from "@desert/content";
-import { createAi, DEFAULT_AI_SETTINGS } from "@desert/ai";
 import type { SavedTable } from "../src/multi/host";
-import { Host, shownTo } from "../src/multi/host";
-import type { ToGuest, ToHost, Step, RoomInfo, TableSetup } from "../src/multi/protocol";
+import { shownTo } from "../src/multi/host";
+import { parseTableFile, tableFileText } from "../src/multi/keep";
+import type { ToGuest } from "../src/multi/protocol";
 import { PROTOCOL, readToHost } from "../src/multi/protocol";
-import type { Role } from "../src/multi/roles";
 import { mayAct, ORDER_TYPES, ROLES, rolesFor, whoseDecision } from "../src/multi/roles";
-
-const content = availableContent.find((c) => c.id === "italian-advance-1940")!;
-const setup: TableSetup = { contentId: content.id, source: content.source, logistics: false, air: false, optional: {}, setUp: false };
-const token = (name: string) => name.padEnd(16, "-");
-
-/** A table whose waiting work is done when the test says so. */
-function table(from: TableSetup | SavedTable = setup) {
-  const work: (() => void)[] = [];
-  const host = new Host({ content: (s) => availableContent.find((c) => c.id === s.contentId) ?? null, ai: DEFAULT_AI_SETTINGS, owner: token("host"), soon: (f) => work.push(f), seed: () => 7 }, from);
-  return { host, run: (most = Infinity) => { for (let i = 0; i < most && work.length > 0; i++) work.shift()!(); }, work };
-}
-
-function guest(host: Host, name: string, seq?: number) {
-  const got: ToGuest[] = [];
-  let closed = false;
-  // What crosses the wire is JSON: anything that would not survive it shows here.
-  const line = host.connect({ send: (m) => got.push(JSON.parse(JSON.stringify(m)) as ToGuest), close: () => (closed = true) });
-  const send = (m: ToHost) => line.receive(JSON.parse(JSON.stringify(m)));
-  send({ type: "hello", version: PROTOCOL, token: token(name), name, ...(seq === undefined ? {} : { seq }) });
-  let n = 0;
-  return {
-    got,
-    line,
-    send,
-    closed: () => closed,
-    sit: (side: Side | null, ...roles: Role[]) => send({ type: "sit", side, roles }),
-    step: () => (got.filter((m) => m.type === "step").at(-1) as { step: Step } | undefined)?.step,
-    steps: () => got.flatMap((m) => (m.type === "step" ? [m.step] : [])),
-    room: () => (got.filter((m) => m.type === "room").at(-1) as { room: RoomInfo }).room,
-    me: () => (got.find((m) => m.type === "welcome") as { you: string }).you,
-    /** Gives an order as this player's screen would, and returns why it was refused, or null. */
-    order(cmd: Command, on?: number): string | null {
-      send({ type: "order", n: ++n, on: on ?? this.step()!.on, cmd });
-      return (got.at(-1) as { error: string | null }).error;
-    },
-  };
-}
-type Guest = ReturnType<typeof guest>;
-
-/** The computer's judgement, on what this player sees. */
-function player(g: Guest, side: Side) {
-  const ai = createAi(side, DEFAULT_AI_SETTINGS, content);
-  return () => {
-    for (let i = 0; i < 12; i++) {
-      const state = g.step()!.state;
-      const cmd = ai.decide({ side, state });
-      if (!cmd) throw new Error(`no answer to ${state.pending.kind}`);
-      const err = g.order(cmd);
-      if (err === null) return;
-      ai.rejected?.(cmd, err);
-    }
-    if (g.order({ type: "EndMovement", side }) !== null) throw new Error("stuck");
-  };
-}
-
-describe("a game over the wire", () => {
-  test.each([[false], [true]])("two players, each seeing only their side's view, play a scenario to its end (all rules: %s)", (all) => {
-    const { host } = table({ ...setup, logistics: all && logisticsAvailable(content), air: all && airAvailable(content, true) });
-    const a = guest(host, "host");
-    const b = guest(host, "Ben");
-    a.sit("axis", ...ROLES);
-    b.sit("commonwealth", ...ROLES);
-    expect(host.start()).toBeNull();
-    const play = { axis: player(a, "axis"), commonwealth: player(b, "commonwealth") };
-    let commands = 0;
-    const most = all ? 400 : 20_000;
-    for (; commands < most; commands++) {
-      const p = a.step()!.state.pending;
-      expect(b.step()!.state.pending.kind).toBe(p.kind);
-      if (p.kind === "gameOver") break;
-      play[p.side]();
-    }
-    if (!all) expect(a.step()!.state.pending.kind).toBe("gameOver");
-    expect(commands).toBeGreaterThan(100);
-    for (const g of [a, b]) for (const s of g.steps()) expect(s.state.resume).toBeUndefined();
-  }, 240_000);
-
-  test("the computer plays the side nobody took, and hands it over to a player who joins", () => {
-    const { host, run } = table();
-    const a = guest(host, "host");
-    a.sit("axis", ...ROLES);
-    host.start();
-    const play = player(a, "axis");
-    for (let i = 0; i < 60 && a.steps().every((s) => s.side !== "commonwealth" || s.by !== null); i++) {
-      run();
-      play();
-    }
-    run();
-    expect(a.steps().some((s) => s.side === "commonwealth" && s.by === null)).toBe(true);
-    const b = guest(host, "Ben");
-    expect(b.step()).toBeUndefined();
-    b.sit("commonwealth", "chief");
-    expect(b.step()!.state.seenBy).toBe("commonwealth");
-    for (let i = 0; i < 300 && (a.step()!.state.pending as { side?: Side }).side !== "commonwealth"; i++) play();
-    const before = a.steps().length;
-    run();
-    expect(a.steps().length).toBe(before);
-  }, 60_000);
-});
-
-/** A game under way, the players seated as given; the first is the host. */
-function started(seats: readonly (readonly [string, Side, ...Role[]])[]) {
-  const t = table();
-  const players = seats.map(([name, side, ...roles]) => {
-    const g = guest(t.host, name);
-    g.sit(side, ...roles);
-    return g;
-  });
-  expect(t.host.start()).toBeNull();
-  return { ...t, players };
-}
-
-/** Plays on with the computer's judgement until the side has this decision to take. */
-function until(players: Partial<Record<Side, Guest>>, side: Side, kind: string) {
-  const play = Object.fromEntries(Object.entries(players).map(([s, g]) => [s, player(g, s as Side)]));
-  for (let i = 0; i < 2000; i++) {
-    const p = Object.values(players)[0]!.step()!.state.pending;
-    if (p.kind === "gameOver") break;
-    if (p.kind === kind && p.side === side) return;
-    play[p.side]!();
-  }
-  throw new Error(`never came to ${kind}`);
-}
+import { Table } from "../src/multi/table";
+import type { Guest } from "./multi.helper";
+import { guest, started, table, token, until } from "./multi.helper";
 
 describe("roles", () => {
   test("orders go to the role they belong to; the chief may give any", () => {
@@ -249,7 +128,8 @@ describe("coming back", () => {
     const { host, players } = started([["host", "axis", ...ROLES], ["Ben", "commonwealth", ...ROLES]]);
     const [a, b] = players as [Guest, Guest];
     until({ axis: a, commonwealth: b }, "commonwealth", "movement");
-    const save = JSON.parse(JSON.stringify(host.save())) as SavedTable;
+    const file = tableFileText({ code: "ABCDEF", savedAt: "2026-12-26T00:00:00Z", scenarioName: "x", table: host.save()! });
+    const save: SavedTable = parseTableFile(file).table;
     const next = table(save);
     const b2 = guest(next.host, "Ben", b.step()!.seq);
     expect(b2.me()).toBe(b.me());
@@ -257,6 +137,43 @@ describe("coming back", () => {
     expect(b2.step()!.state).toEqual(b.step()!.state);
     expect(b2.order({ type: "EndPhase", side: "commonwealth" })).toBeNull();
   }, 60_000);
+});
+
+describe("a player's own browser", () => {
+  test("keeps the seat over a lost connection, and gives up orders under way", async () => {
+    const { host, players } = started([["host", "axis", ...ROLES]]);
+    const mine = new Table(token("Ben"), "Ben");
+    const sit = () => {
+      let there: ReturnType<Table["attach"]> | null = null;
+      const early: ToGuest[] = [];
+      const line = host.connect({ send: (m) => (there ? there.receive(m) : early.push(m)), close: () => there?.lost() });
+      there = mine.attach((m) => line.receive(m));
+      for (const m of early) there.receive(m);
+      return { lost: () => { line.lost(); there!.lost(); } };
+    };
+    const first = sit();
+    mine.sit("commonwealth", ROLES);
+    const { game, you } = mine.now();
+    expect(game!.start.state.seenBy).toBe("commonwealth");
+    first.lost();
+    expect(mine.now().status).toBe("lost");
+    expect(await mine.order({ type: "EndPhase", side: "commonwealth" }, 0)).toMatch(/no connection/);
+    const steps: number[] = [];
+    mine.listen((s) => steps.push(s.seq));
+    players[0]!.order({ type: "SetAsks", side: "axis", topics: [] });
+    sit();
+    expect(mine.now()).toMatchObject({ status: "joined", you });
+    // The screen stays as it was and only hears the rest.
+    expect(mine.now().game).toBe(game);
+    expect(steps).toHaveLength(1);
+    // Orders of no consequence for the state are answered all the same.
+    expect(await mine.order({ type: "SetAsks", side: "commonwealth", topics: [] }, 0)).toBeNull();
+  });
+
+  test("a file of another kind is turned away with a reason", () => {
+    expect(() => parseTableFile("{")).toThrow(/damaged/);
+    expect(() => parseTableFile('{"kind":"desert-campaign-save"}')).toThrow(/several players/);
+  });
 });
 
 describe("messages from elsewhere", () => {

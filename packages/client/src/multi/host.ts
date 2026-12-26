@@ -41,6 +41,8 @@ interface Player {
 /** A game for several players as it is saved: everything another browser needs to go on as its host. */
 export interface SavedTable {
   readonly setup: TableSetup;
+  /** The token of the player who hosted it. */
+  readonly owner: string;
   readonly players: readonly { readonly id: string; readonly token: string; readonly name: string; readonly side: Side | null; readonly roles: readonly Role[]; readonly saw: Side | null }[];
   readonly state: GameState;
   /** How many steps had been told: the next host counts on from beyond them. */
@@ -204,7 +206,7 @@ export class Host {
 
   save(): SavedTable | null {
     if (!this.state) return null;
-    return { setup: this.setup, state: this.state, seq: this.seq, players: this.players.map(({ id, token, name, side, roles, saw }) => ({ id, token, name, side, roles, saw })) };
+    return { setup: this.setup, owner: this.options.owner, state: this.state, seq: this.seq, players: this.players.map(({ id, token, name, side, roles, saw }) => ({ id, token, name, side, roles, saw })) };
   }
 
   close() {
