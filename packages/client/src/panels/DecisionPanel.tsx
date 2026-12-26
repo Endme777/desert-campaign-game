@@ -1450,7 +1450,7 @@ function CombatPanel(p: Props & { head: React.ReactNode; targets: readonly HexId
             {duty.units.map((id) => state.units[id]?.short ?? id).join(", ")} must attack here, or fall back (<Term id="zoc">zone of control</Term>).{" "}
             {canShell(target) && (
               <>
-                Guns alone <Term id="holdingOff">hold the enemy off</Term> with {duty.holdOff || "any"} barrage point{duty.holdOff === 1 ? "" : "s"} or more; those chosen have {Math.round(holdingOff(content, state, cur.barrage) * 10) / 10}.{" "}
+                Guns alone <Term id="holdingOff">hold the enemy off</Term> {duty.holdOff > 0 ? `with ${count(duty.holdOff, "barrage point")} or more` : "with any barrage at all"}; those chosen have {Math.round(holdingOff(content, state, cur.barrage) * 10) / 10}.{" "}
               </>
             )}
             {cur.probe && preview !== null && targetKnown && preview < PROBE_COUNTS_FROM ? `A probe at worse than ${PROBE_COUNTS_FROM} does not count. ` : ""}
