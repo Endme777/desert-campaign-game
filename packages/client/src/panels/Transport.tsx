@@ -22,8 +22,9 @@ import {
   startOf,
   travelError,
 } from "@desert/engine";
+import { count, plurals } from "../plurals";
 import { Term } from "./Term";
-import { hexName, supplyText } from "../describe";
+import { hexName, supplyText, squadronName } from "../describe";
 
 const KINDS = ["ammo", "fuel", "stores"] as const;
 const NOTHING = { ammo: 0, fuel: 0, stores: 0, water: 0 };
@@ -44,7 +45,7 @@ function sorted(content: GameContent, hexes: readonly HexId[]): HexId[] {
 function cargoName(content: GameContent, state: GameState, o: TravelOrder): string {
   if (o.cargo) return supplyText(o.cargo);
   const parts = (o.units ?? []).map((id) => state.units[id]?.short ?? id);
-  const n = (list: readonly string[] | undefined, what: string) => void (list?.length && parts.push(`${list.length} ${what}`));
+  const n = (list: readonly string[] | undefined, what: string) => void (list?.length && parts.push(plurals(`${list.length} ${what}`)));
   n(o.replacements, "group(s) of replacements");
   n(o.squadrons, "squadron ground unit(s)");
   n(o.convoys, "column(s) of empty trucks");
@@ -68,8 +69,8 @@ export function TravelFromHere(p: Props & { hex: HexId }) {
   const units = Object.values(state.units).filter((u) => u.side === human && u.hex === hex && !u.garrison && !u.raider);
   const things: { id: string; list: "units" | "replacements" | "squadrons" | "convoys" | "supply"; label: string }[] = [
     ...units.map((u) => ({ id: u.id, list: "units" as const, label: u.name })),
-    ...state.replacements.filter((r) => r.side === human && r.hex === hex).map((r) => ({ id: r.id, list: "replacements" as const, label: `${r.toe} replacement points (${content.elementTypes[r.type]?.name ?? r.type})` })),
-    ...(state.air?.squadrons ?? []).filter((s) => s.side === human && s.hex === hex).map((s) => ({ id: s.id, list: "squadrons" as const, label: `Squadron ${s.id}` })),
+    ...state.replacements.filter((r) => r.side === human && r.hex === hex).map((r) => ({ id: r.id, list: "replacements" as const, label: `${count(r.toe, "replacement point")} (${content.elementTypes[r.type]?.name ?? r.type})` })),
+    ...(state.air?.squadrons ?? []).filter((s) => s.side === human && s.hex === hex).map((s) => ({ id: s.id, list: "squadrons" as const, label: `Squadron ${squadronName(s.id)}` })),
     ...(state.logistics?.convoys ?? []).filter((c) => c.side === human && c.hex === hex).map((c) => ({ id: c.id, list: "convoys" as const, label: `Trucks: ${c.trucks.light} light, ${c.trucks.medium} medium, ${c.trucks.heavy} heavy` })),
     ...(state.logistics ? [] : flights).map((s) => ({ id: s.id, list: "supply" as const, label: s.dummy ? "Dummy supply unit" : `${s.depot ? "Depot" : "Supply unit"} (${s.ammo} ammo, ${s.fuel} fuel)` })),
   ];

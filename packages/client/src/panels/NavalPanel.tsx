@@ -171,7 +171,7 @@ export function NavalPanel(p: Props) {
 
       {aboard > 0 && ports.length > 1 && (
         <label className="field">
-          The {aboard} <Term id="replacements">Replacement Points</Term> of that week sail to
+          <Term id="replacements">Replacement Points</Term> of that week: {aboard}. They sail to
           <select value={people ?? ""} onChange={(e) => setPeople(e.target.value === "" ? null : Number(e.target.value))}>
             <option value="">the port with the most tons</option>
             {ports.map((f) => (

@@ -3,6 +3,7 @@ import { useState } from "react";
 import type { Command, GameContent, GameState, HexId, Side, SupplyUnit, Unit } from "@desert/engine";
 import { destroySupplyError, freePoints, isCombatUnit, loadedTrucks, mapIndex, motorizeError, pool, rideNeed, shiftTrucksError, totalTrucks, truckCost, truckLeaveCost } from "@desert/engine";
 import { hexName, SIDE_NAMES } from "../describe";
+import { waitingSupply } from "../needs";
 import { Term } from "./Term";
 
 interface Props {
@@ -208,7 +209,7 @@ export function FirstLineTrucks({ content, state, human, unit, onCommand }: Prop
 }
 
 /** Supply on its way to a side of the Land Game, soonest first. */
-export function ComingSupply({ state, human }: Pick<Props, "state" | "human">) {
+export function ComingSupply({ content, state, human }: Pick<Props, "content" | "state" | "human">) {
   if (state.logistics) return null;
   const turns = new Map<number, { units: number; points: number; depots: number }>();
   for (const x of state.supplyDue ?? []) {
@@ -216,10 +217,18 @@ export function ComingSupply({ state, human }: Pick<Props, "state" | "human">) {
     const t = turns.get(x.turn) ?? { units: 0, points: 0, depots: 0 };
     turns.set(x.turn, { units: t.units + x.units, points: t.points + x.points, depots: t.depots + (x.depots ?? 0) });
   }
-  const road = (state.supplyRoad ?? []).filter((x) => x.side === human);
-  if (turns.size === 0 && road.length === 0) return null;
+  const quays = waitingSupply(content, state, human);
+  const road = (state.supplyRoad ?? []).filter((x) => x.side === human && !(x.stages <= 1 && quays.has(x.hex)));
+  const waiting = [...quays].map(([hex, n]) => (
+    <p key={hex} className="hint">
+      {n} supply unit{n === 1 ? " waits" : "s wait"} for room at {hexName(content, hex)}, which is full. Move supply units away from there to make room.
+    </p>
+  ));
+  if (turns.size === 0 && road.length === 0) return waiting.length > 0 ? <>{waiting}</> : null;
   return (
-    <p className="hint">
+    <>
+      {waiting}
+      <p className="hint">
       <Term id="supplyUnit">Supply units</Term> on their way to the {SIDE_NAMES[human]}:{" "}
       {[
         ...road.map((x) => `${x.units}${x.depots ? ` and ${x.depots} depots` : ""} on the road, ${x.stages} Stage${x.stages === 1 ? "" : "s"} away`),
@@ -227,5 +236,6 @@ export function ComingSupply({ state, human }: Pick<Props, "state" | "human">) {
       ].join("; ")}
       .
     </p>
+    </>
   );
 }

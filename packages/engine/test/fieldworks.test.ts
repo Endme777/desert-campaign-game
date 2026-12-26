@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { DumpSetup, GameContent, GameState, UnitSetup } from "../src/index.js";
-import { apply, createGame, freeWater, leastWellDraw, limitedWell, viewFor, wellAt } from "../src/index.js";
+import { apply, createGame, freeWater, leastWellDraw, legalDestinations, limitedWell, vehiclesCanDrink, viewFor, wellAt } from "../src/index.js";
 import { infantry, tanks, testContent } from "./fixture.js";
 
 function ok(r: ReturnType<typeof apply>): GameState {
@@ -101,6 +101,33 @@ describe("Logistics Game field works", () => {
     expect(s.units["a2"]!.log!.dryStages).toBe(0);
     expect(s.units["a3"]!.log!.dryStages).toBeGreaterThan(0);
     expect(apply(c, s, { type: "PoisonWell", side: "axis", unitId: "a2" }).ok).toBe(false);
+  });
+
+  it("keep the secret of a useless well until vehicles try it, which costs the CP but no refused order (52.14, 52.16)", () => {
+    const base = content([tanks("t", "axis", "C0303")], []);
+    const c: GameContent = { ...base, map: { ...base.map, wells: { C0303: "bir" } } };
+    const s0 = start(c);
+    const thirsty: GameState = { ...s0, units: { ...s0.units, t: { ...s0.units["t"]!, log: { ...s0.units["t"]!.log!, vehiclesWatered: false } } } };
+    const dry: GameState = { ...thirsty, logistics: { ...thirsty.logistics!, depleted: ["C0303"], depletedBy: [{ hex: "C0303", side: "commonwealth", revealed: false }] } };
+    const poisoned: GameState = { ...thirsty, logistics: { ...thirsty.logistics!, poisoned: [{ hex: "C0303", side: "commonwealth", revealed: false }] } };
+    const reach = (s: GameState) => [...legalDestinations(c, s, "t").cost.keys()].sort();
+    expect(reach(thirsty)).toContain("C0304");
+    for (const s of [dry, poisoned]) {
+      // Nothing gives it away beforehand, on the real map or in what its owner sees.
+      expect(reach(s)).toEqual(reach(thirsty));
+      expect(reach(viewFor(s, "axis", c).state)).toEqual(reach(thirsty));
+      const r = apply(c, s, { type: "MoveUnit", side: "axis", unitId: "t", to: "C0304" });
+      const after = ok(r);
+      expect(after.units["t"]).toMatchObject({ hex: "C0303", movedThisSegment: false, cpSpent: c.rules.logistics!.water.drawCp });
+      expect(r.ok && r.events.some((e) => e.type === "NoWater")).toBe(true);
+      // Now it is known, and the vehicles stand still.
+      expect(vehiclesCanDrink(c, viewFor(after, "axis", c).state, after.units["t"]!)).toBe(false);
+      expect(apply(c, after, { type: "MoveUnit", side: "axis", unitId: "t", to: "C0304" }).ok).toBe(false);
+    }
+    // At a good well the draw is part of the way's price.
+    const r = ok(apply(c, thirsty, { type: "MoveUnit", side: "axis", unitId: "t", to: "C0304" }));
+    expect(r.units["t"]!.hex).toBe("C0304");
+    expect(r.units["t"]!.cpSpent).toBe(legalDestinations(c, thirsty, "t").cost.get("C0304")! + c.rules.logistics!.water.drawCp);
   });
 
   it("blow up a dump by the demolition table (54.14)", () => {

@@ -1,4 +1,5 @@
 /** Malta's air facilities (44.1): which squadrons and AA Points are where, and how the first capacity is shared out. */
+import { squadronName } from "../describe";
 import { useState } from "react";
 import type { Command, GameContent, GameState, HexId, Side } from "@desert/engine";
 import { aaPlaces, maltaLayoutError, maltaLevelsOpen, placesAt } from "@desert/engine";
@@ -76,7 +77,7 @@ export function MaltaFields(p: Props) {
           .filter((s) => s.side === human && s.hex === p.hex)
           .map((s) => (
             <label key={s.id} className="field">
-              {s.id} at
+              {squadronName(s.id)} at
               <select value={s.field ?? ""} onChange={(e) => send({ squadrons: { [s.id]: e.target.value || null } })}>
                 <option value="">wherever there is room</option>
                 {fields

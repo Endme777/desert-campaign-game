@@ -109,6 +109,20 @@ describe("desert raiders in the Logistics and Air Games (27.35, 27.5)", () => {
     expect(apply(c, dry, { type: "MoveUnit", side: "axis", unitId: id, to: "C0203" }).ok).toBe(false);
   });
 
+  it("get no water from a dry or poisoned well, and find that out as they pass (27.35, 52.14, 52.16)", () => {
+    const { c: base, id, s } = game();
+    const c: GameContent = { ...base, rules: { ...base.rules, raiders: { ...base.rules.raiders!, needsWater: true } }, map: { ...base.map, wells: { ...base.map.wells, C0806: "bir" } } };
+    const thirsty: GameState = { ...s, units: { ...s.units, [id]: { ...s.units[id]!, raiderWaterTurn: 0 } } };
+    const go = (x: GameState) => ok(apply(c, x, { type: "MoveUnit", side: "axis", unitId: id, to: "C0806" })).state;
+    expect(go(thirsty).units[id]!.raiderWaterTurn).toBe(1);
+    const dry = go({ ...thirsty, logistics: { ...thirsty.logistics!, depleted: ["C0806"], depletedBy: [{ hex: "C0806", side: "commonwealth", revealed: false }] } });
+    expect(dry.units[id]!.raiderWaterTurn).toBe(0);
+    expect(dry.logistics!.depletedBy![0]!.revealed).toBe(true);
+    const bad = go({ ...thirsty, logistics: { ...thirsty.logistics!, poisoned: [{ hex: "C0806", side: "commonwealth", revealed: false }] } });
+    expect(bad.units[id]!.raiderWaterTurn).toBe(0);
+    expect(bad.logistics!.poisoned![0]!.revealed).toBe(true);
+  });
+
   it("raid dumps, pipelines, airfields, planes and convoys", () => {
     const { c, id, s } = game();
     expect(raidTargets(c, s, "axis", id).map((t) => t.what).sort()).toEqual(["airfield", "convoy", "dump", "pipeline", "planes"]);

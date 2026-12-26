@@ -52,6 +52,7 @@ import {
   unassignError,
   voluntaryWithdrawError,
 } from "@desert/engine";
+import { count } from "./plurals";
 
 export type OrderGroup = "readiness" | "organization" | "replacements" | "engineers" | "supplies" | "special";
 
@@ -198,7 +199,7 @@ export function unitOrders(content: GameContent, state: GameState, human: Side, 
       id: `refit:${rule.id}:${regimentId}`,
       group: "replacements",
       term: "refit",
-      label: going ? `${name} is being refitted: ${refitLeft(content, state, going)} Operations Stage(s) to go` : `Refit ${name} with ${guns} points`,
+      label: going ? `${name} is being refitted: ${count(refitLeft(content, state, going), "Operations Stage")} to go` : `Refit ${name} with ${guns} points`,
       command: { type: "StartRefit", side, ruleId: rule.id, regimentId },
       blocked: refitError(content, state, human, rule.id, regimentId) ?? closed,
     });

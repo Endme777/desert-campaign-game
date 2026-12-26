@@ -47,6 +47,8 @@ describe("combat results", () => {
   it("takes the combat of a command and nothing from the phases after it", () => {
     expect(fightEvents([barrage, lost("a"), { type: "PhaseEnded", side: "axis" }, lost("b")])).toEqual([barrage, lost("a")]);
     expect(fightEvents([lost("a")])).toEqual([]);
+    // A combat that stopped for a choice: who was lost before the next stop belongs to its report.
+    expect(fightEvents([lost("a"), { type: "PhaseEnded", side: "axis" }, lost("b")], true)).toEqual([lost("a")]);
   });
 
   it("gathers events by the hex fought over", () => {

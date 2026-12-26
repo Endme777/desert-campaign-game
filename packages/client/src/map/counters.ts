@@ -8,7 +8,7 @@
 import { Container, Graphics, Text } from "pixi.js";
 import type { GameContent, GameState, HexId, Side, Unit, UnitSize } from "@desert/engine";
 import { reportOf, combatToe, hiddenRaider, isMapHex, isMotorized, largestSize, leadUnit } from "@desert/engine";
-import { COUNTER, mainKind } from "./classic";
+import { COUNTER, mainKind, stackOrder } from "./classic";
 import { hexCenter } from "./layout";
 import { SIDE_COLOURS } from "./palette";
 import type { Shortage } from "./views";
@@ -256,7 +256,7 @@ export class CounterLayer {
     for (const [hex, units] of stacks) {
       const { x, y } = hexCenter(hex);
       // The selected unit on top of its stack, at most three counters drawn.
-      units.sort((a, b) => Number(p.selected.has(a.id)) - Number(p.selected.has(b.id)));
+      units.sort(stackOrder(p.content, p.selected, p.human));
       const lift = (Math.min(3, units.length) - 1) * 3;
       const badge = units.length > 1 ? 5 : 0;
       this.spots.push({ x: x - COUNTER / 2, y: y - COUNTER / 2 - lift - badge, w: COUNTER + lift + badge, h: COUNTER + lift + badge, hexes: [hex] });

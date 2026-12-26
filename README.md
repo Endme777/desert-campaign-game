@@ -2,7 +2,9 @@
 
 A free game of the desert war in North Africa, 1940 to 1943, in the browser.
 You command the Axis or the Commonwealth, and the computer plays the other side
-and does all the bookkeeping.
+and does all the bookkeeping. Or play with others: one player for each side, or a
+team that shares out the posts of its staff. One player's browser hosts the game,
+and the others join with an invitation code sent by any chat or mail.
 
 **[Play it in the browser](https://endme777.github.io/desert-campaign-game/)**
 
@@ -11,6 +13,9 @@ whole campaign up to February 1941, Rommel's race to Tobruk from March to June
 1941, Crusader, the relief of Tobruk in the winter of 1941, the battle of El
 Alamein in October 1942, the same battle with the long retreat after it, and the
 whole war up to December 1942, from September 1940 or from March 1941.
+
+New to it? **Start the tutorial** on the start page plays a small practice battle with
+you, step by step.
 
 ## Run it yourself
 

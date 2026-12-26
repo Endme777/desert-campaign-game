@@ -9,10 +9,13 @@
  * Saving: the session keeps a snapshot of the state at the start of each
  * Game-Turn, and only that snapshot can be saved, so a saved game always
  * starts a fresh turn. There is no undo.
+ *
+ * In a game for several players the host runs the game (see multi/): the session then sends the orders there and
+ * shows the steps that come back, each with the state as the player's side sees it.
  */
 import { edition } from "@desert/content";
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { CombatOrders, Command, GameContent, GameEvent, GameOptions, GameState, HexId, Side, Topic } from "@desert/engine";
+import type { Command, GameContent, GameEvent, GameOptions, GameState, HexId, Side, Topic } from "@desert/engine";
 import { apply, createGame, hiddenRaider, upgradeState, viewFor } from "@desert/engine";
 import type { Ai } from "@desert/ai";
 import { decideLegal } from "@desert/ai";
@@ -21,6 +24,10 @@ import { addBattles, addFrame, addPage, EMPTY, writePage } from "./chronicle";
 import { isPrivateToEnemy } from "./describe";
 import type { CombatReport, FightRecord } from "./combatReport";
 import { linkReports, reportsOf } from "./combatReport";
+import type { OrdersGiven } from "./combatOrders";
+import { ordersOf } from "./combatOrders";
+import type { Step } from "./multi/protocol";
+import type { Link } from "./multi/table";
 
 export interface LogEntry {
   readonly n: number;
@@ -47,6 +54,10 @@ export interface Session {
   readonly error: string | null;
   /** True while the computer is still playing (animated). */
   readonly busy: boolean;
+  /** An order is on its way to the host and not yet answered. */
+  readonly sending: boolean;
+  /** The number of the open decision in a game for several players; 0 otherwise. */
+  readonly on: number;
   /** The last unit move, for the map to highlight. */
   readonly lastMove: readonly HexId[] | null;
   readonly report: StageReport | null;
@@ -70,11 +81,14 @@ const MAX_LOG = 800;
 
 const FIGHT_EVENTS = new Set<GameEvent["type"]>(["Barrage", "RetreatedBeforeAssault", "AntiArmor", "CloseAssault", "Retreated", "ZocFallback", "UnitEliminated", "HeadquartersLeft", "BattalionsLost", "PrisonersTaken", "AmmoShort", "AmmoSpent"]);
 
-/** The combat events of one command: none if it held no combat, and nothing from the phases that follow it. */
-export function fightEvents(events: readonly GameEvent[]): GameEvent[] {
+/**
+ * The combat events of one command: none if it held no combat, and nothing from the phases that follow it.
+ * `midway`: the command is part of a combat that stops for somebody's choice, so whatever it tells belongs to that.
+ */
+export function fightEvents(events: readonly GameEvent[], midway = false): GameEvent[] {
   const end = events.findIndex((e) => e.type === "PhaseEnded" || e.type === "StageStarted");
   const own = (end < 0 ? events : events.slice(0, end)).filter((e) => FIGHT_EVENTS.has(e.type));
-  return own.some((e) => e.type !== "UnitEliminated" && e.type !== "HeadquartersLeft" && e.type !== "BattalionsLost" && e.type !== "PrisonersTaken" && e.type !== "AmmoSpent") ? own : [];
+  return midway || own.some((e) => e.type !== "UnitEliminated" && e.type !== "HeadquartersLeft" && e.type !== "BattalionsLost" && e.type !== "PrisonersTaken" && e.type !== "AmmoSpent") ? own : [];
 }
 
 interface Init {
@@ -89,7 +103,7 @@ export function newGame(content: GameContent, seed: number, options: GameOptions
   return createGame(content, seed, options);
 }
 
-export function useSession(content: GameContent, start: Init, human: Side, ai: Ai, animate: boolean, delayMs: number, asks: readonly Topic[] = []): Session {
+export function useSession(content: GameContent, start: Init, human: Side, ai: Ai, animate: boolean, delayMs: number, asks: readonly Topic[] = [], link?: Link, firstOn = 0): Session {
   const [state, setState] = useState<GameState>(start.state);
   const [log, setLog] = useState<LogEntry[]>(() => toLog([], start.events));
   const [error, setError] = useState<string | null>(null);
@@ -115,6 +129,10 @@ export function useSession(content: GameContent, start: Init, human: Side, ai: A
   const timer = useRef<number | null>(null);
   /** The state after the last command, which may be newer than the one on the screen. */
   const latest = useRef(start.state);
+  const [sending, setSending] = useState(false);
+  /** The same, known at once: a second click may come before the screen is redrawn. */
+  const underway = useRef(false);
+  const on = useRef(firstOn);
   const live = useRef({ ai, animate, delayMs, human, asks });
   live.current = { ai, animate, delayMs, human, asks };
   /** The state with the choices the player wants to make in it; a command waiting for an answer keeps its own. */
@@ -127,7 +145,7 @@ export function useSession(content: GameContent, start: Init, human: Side, ai: A
   useEffect(() => stop, []);
 
   /** Record the result of one command. */
-  const record = useCallback((prev: GameState, next: GameState, events: readonly GameEvent[], cmd: Command) => {
+  const record = useCallback((prev: GameState, next: GameState, events: readonly GameEvent[], { given, announced: known }: OrdersGiven) => {
     const me = live.current.human;
     latest.current = next;
     setState(next);
@@ -163,12 +181,7 @@ export function useSession(content: GameContent, start: Init, human: Side, ai: A
     }
     unseen.current.push(...events);
     // Units destroyed are gone from the new state, so the owner is looked up in the old one.
-    const fought = fightEvents(events.filter((e) => !isPrivateToEnemy(e, prev, me)));
-    // An answer goes on with the command it interrupted.
-    const orders = prev.resume ? prev.resume.start.pendingCombat : prev.pendingCombat;
-    const order = prev.resume?.cmd ?? cmd;
-    // Without a retreat before assault to wait for, the whole combat is this one command.
-    const given: CombatOrders | null = orders ?? (order.type === "SubmitCombat" ? order : null);
+    const fought = fightEvents(events.filter((e) => !isPrivateToEnemy(e, prev, me)), !!given && (!!fighting.current || midFight(prev) || midFight(next)));
     if (fought.length > 0) {
       setFight((old) => [...old, ...fought]);
       const old = fighting.current;
@@ -180,7 +193,7 @@ export function useSession(content: GameContent, start: Init, human: Side, ai: A
     }
     if (midFight(next) || (!given && !fighting.current)) return;
     // The player's own assaults, and those of the enemy that were announced, which came to nothing.
-    const announced = given && (orders || given.side === me) ? given : null;
+    const announced = given && (known || given.side === me) ? given : null;
     const off = (announced?.assaults ?? [])
       .map((a) => a.target)
       .filter((h) => !events.some((e) => e.type === "CloseAssault" && e.target === h) && Object.values(next.units).some((u) => u.hex === h && u.side !== announced!.side));
@@ -233,7 +246,7 @@ export function useSession(content: GameContent, start: Init, human: Side, ai: A
         const { cmd, result: r } = decideLegal(content, asking(s), comp);
         if (!cmd || !r) throw new Error(`The computer did not answer a ${p.kind} decision`);
         if (!r.ok) throw new Error(`The computer sent an illegal command: ${r.error}`);
-        record(s, r.state, r.events, cmd);
+        record(s, r.state, r.events, ordersOf(s, cmd));
         return r.state;
       };
       if (!anim) {
@@ -280,29 +293,81 @@ export function useSession(content: GameContent, start: Init, human: Side, ai: A
   // The computer may have the first decision.
   const started = useRef(false);
   useEffect(() => {
-    if (started.current) return;
+    if (started.current || link) return;
     started.current = true;
     runComputer(start.state);
-  }, [runComputer, start.state]);
+  }, [runComputer, start.state, link]);
+
+  // The host's steps, shown one after the other: the other side's at the pace of the computer's moves, one's own at once.
+  useEffect(() => {
+    if (!link) return;
+    const steps: Step[] = [];
+    let timer: number | null = null;
+    const wait = (ms: number) => {
+      setBusy(true);
+      timer = window.setTimeout(() => {
+        timer = null;
+        show();
+      }, ms);
+    };
+    const show = () => {
+      while (steps.length > 0) {
+        if (held.current) return wait(100);
+        const s = steps.shift()!;
+        const { human: me, animate: anim, delayMs: delay } = live.current;
+        const prev = latest.current;
+        // What was refused before belongs to a decision that is over.
+        if (s.on !== on.current && !underway.current) setError(null);
+        on.current = s.on;
+        record(prev, s.state, s.events, { given: s.given ?? null, announced: !!s.announced });
+        // A battle this has ended is on the screen with the next drawing, and holds up what follows.
+        if (steps.length > 0 && !midFight(s.state) && s.events.some((e) => FIGHT_EVENTS.has(e.type))) return wait(100);
+        if (anim && s.side !== me && s.state.pending.kind !== "gameOver" && s.state.pending.side !== me) return wait(prev.pending.kind === "movement" ? delay : delay / 3);
+      }
+      setBusy(false);
+      const p = latest.current.pending;
+      if (p.kind === "gameOver" || p.side === live.current.human) maybeReport(latest.current);
+    };
+    const stopListening = link.listen((step) => {
+      steps.push(step);
+      if (timer === null) show();
+    });
+    return () => {
+      stopListening();
+      if (timer !== null) window.clearTimeout(timer);
+    };
+  }, [link, record, maybeReport]);
 
   const dispatch = useCallback(
     (cmd: Command) => {
       // A second click before the screen is redrawn answers a decision that is already taken.
       if (busy || latest.current !== state) return;
+      if (link) {
+        if (underway.current) return;
+        underway.current = true;
+        setSending(true);
+        setError(null);
+        void link.order(cmd, on.current).then((refused) => {
+          underway.current = false;
+          setSending(false);
+          if (refused) setError(refused);
+        });
+        return;
+      }
       const r = apply(content, asking(state), cmd);
       if (!r.ok) {
         setError(r.error);
         return;
       }
       setError(null);
-      record(state, r.state, r.events, cmd);
+      record(state, r.state, r.events, ordersOf(state, cmd));
       runComputer(r.state);
       if (r.state.pending.kind !== "gameOver" && r.state.pending.side === live.current.human) maybeReport(r.state);
     },
-    [busy, content, state, record, runComputer, maybeReport],
+    [busy, content, state, record, runComputer, maybeReport, link],
   );
 
-  return { state, log, error, busy, lastMove, report, turnStart, fight, fightReports, fightDone, fightRecords, chronicle: chronicle.current, dispatch, dismissReport: () => setReport(null), dismissFight: () => {
+  return { state, log, error, busy, sending, on: on.current, lastMove, report, turnStart, fight, fightReports, fightDone, fightRecords, chronicle: chronicle.current, dispatch, dismissReport: () => setReport(null), dismissFight: () => {
       setFight([]);
       setFightReports([]);
       setFightRecords([]);
@@ -311,7 +376,7 @@ export function useSession(content: GameContent, start: Init, human: Side, ai: A
 }
 
 /** Is a combat waiting for somebody's choice? */
-const midFight = (s: GameState) => !!s.pendingCombat || !!s.resume;
+const midFight = (s: GameState) => !!s.pendingCombat || !!s.resume || s.pending.kind === "question";
 
 function toLog(old: readonly LogEntry[], events: readonly GameEvent[]): LogEntry[] {
   let n = old.length > 0 ? old[old.length - 1]!.n : 0;

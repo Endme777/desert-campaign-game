@@ -1,6 +1,7 @@
 /** Your units on the clicked hex, over the map: pick one or several of them, move onto the stack, or open one to manage it. */
 import type { GameContent, GameState, HexId, Unit } from "@desert/engine";
-import { combatToe, hexStackPoints, unitCpRemaining } from "@desert/engine";
+import { combatToe, hexStackPoints } from "@desert/engine";
+import { freeCpOf } from "./UnitSheet";
 import { hexName } from "../describe";
 import { Term } from "./Term";
 
@@ -36,7 +37,7 @@ export function StackBar(props: {
           <div className="stack-head">
             <strong>{hexName(content, hex)}</strong>
             <span className="hint">
-              {units.length} {units.length === 1 ? "unit" : "units"}, {hexStackPoints(content, state, hex, units[0]!.side)} <Term id="stacking">stacking points</Term>
+              {units.length} {units.length === 1 ? "unit" : "units"}, {hexStackPoints(content, state, hex, units[0]!.side)} <Term id="stacking">stacking {hexStackPoints(content, state, hex, units[0]!.side) === 1 ? "point" : "points"}</Term>
             </span>
           </div>
           <ul>
@@ -52,7 +53,7 @@ export function StackBar(props: {
                   {u.name}
                 </button>
                 <span className="hint">
-                  {combatToe(content, u)} TOE, {unitCpRemaining(content, state, u.id)} CP
+                  {combatToe(content, u)} TOE, {freeCpOf(content, state, u)} CP
                 </span>
                 <button className="jump" onClick={() => props.onManage(u.id)}>
                   Manage
@@ -63,12 +64,12 @@ export function StackBar(props: {
         </>
       )}
       {props.joinCost !== null && picked.length > 0 && (
-        <button onClick={props.onJoin}>
+        <button data-teach="join" onClick={props.onJoin}>
           Move {picked.length === 1 ? picked[0]!.name : `${picked.length} units`} here ({props.joinCost} CP)
         </button>
       )}
       {units.length > 1 && !allHere && (
-        <button className="secondary" onClick={() => props.onPick(units.map((u) => u.id))}>
+        <button className="secondary" data-teach="pickAll" onClick={() => props.onPick(units.map((u) => u.id))}>
           Pick all
         </button>
       )}

@@ -115,6 +115,8 @@ export function formGuards(d: Draft, side: Side, prisonersId: string, unitId: st
   }
   const own = guard.elements[0]!;
   own.toe += points;
+  // They have marched as far as their unit has, like the first guard of a camp.
+  guard.cpSpent = Math.max(guard.cpSpent, source.cpSpent);
   own.max = Math.max(own.max, own.toe);
   guard.startToe = own.max;
   guard.guardsFrom = { ...guard.guardsFrom, [unitId]: (guard.guardsFrom?.[unitId] ?? 0) + points };

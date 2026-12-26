@@ -45,4 +45,5 @@ not a constraint for the Commonwealth.
 
 **Upgrades.** Later in the war recce and armoured car units can be
 strengthened with light tanks, and some Commonwealth infantry can be
-upgraded. Neither applies in 1940.
+upgraded. British armoured cars take Stuarts from July 1941, the Greek
+brigade better weapons from July 1942.

@@ -32,7 +32,8 @@ import { Term, TermText } from "./Term";
 import { OffMapFromHere } from "./OffMap";
 import { TravelFromHere } from "./Transport";
 import { UnitFacts, UnitStrengths } from "./UnitSheet";
-import { hexName, SIDE_NAMES, SIZE_NAMES, supplyText } from "../describe";
+import { hexName, SIDE_NAMES, SIZE_NAMES, supplyText, squadronName, vehicleName } from "../describe";
+import { count, things } from "../plurals";
 
 const WEATHER_HERE: Record<WeatherKind, string> = {
   normal: "Normal weather",
@@ -164,11 +165,11 @@ export function UnitPanel(props: {
             Click one of your units to see its log sheet and where it can go, then click a highlighted hex to move. Double-click it to manage it. "Your forces" at the top lists them all.
           </p>
           <Motorization content={content} state={state} human={human} onCommand={props.onCommand} />
-          <ComingSupply state={state} human={human} />
+          <ComingSupply content={content} state={state} human={human} />
           </>
         )}
       </section>
-      <section className="panel hex-panel">
+      <section className="panel hex-panel" data-teach="hex">
         <h2>{tileSelected ? "Selected tile" : "Hex"} {infoHex ?? ""}</h2>
         {hex ? (
           <>
@@ -242,7 +243,7 @@ export function UnitPanel(props: {
               .filter((s) => s.hex === infoHex)
               .map((s) => (
                 <p key={s.id} className="hint">
-                  <Term id="aircraft">{s.side === human ? `Squadron ${s.id}` : "Enemy squadron"}</Term>
+                  <Term id="aircraft">{s.side === human ? `Squadron ${squadronName(s.id)}` : "Enemy squadron"}</Term>
                   {s.side === human
                     ? `: ${s.planes.map((x) => `${x.ready}/${x.ready + x.unready} ${content.rules.air?.aircraft[x.type]?.name ?? x.type}`).join(", ")} ready${pilotText(state, s.pilots)}`
                     : ""}
@@ -309,7 +310,7 @@ export function UnitPanel(props: {
                 <div key={p.id}>
                   <p className="hint">
                     <Term id="prisoners">{p.captor === null ? "Escaped prisoners" : "Prisoner camp"}</Term>
-                    {p.captor === human || (p.captor === null && p.side === human) ? `: ${p.points} point(s)` : ""}
+                    {p.captor === human || (p.captor === null && p.side === human) ? `: ${count(p.points, "point")}` : ""}
                     {p.captor !== null ? ` held by the ${SIDE_NAMES[p.captor]}` : ` (${SIDE_NAMES[p.side]})`}
                   </p>
                   {p.captor === human && tileSelected && <PrisonerCamp content={content} state={state} human={human} group={p} onCommand={props.onCommand} />}
@@ -319,7 +320,7 @@ export function UnitPanel(props: {
               .filter((p) => p.hex === infoHex && p.side === human)
               .map((p) => (
                 <p key={p.id} className="hint">
-                  Building a {p.kind === "dummyMinefield" ? "dummy minefield" : p.kind}: {p.stages} of {p.needed} Stage(s) done
+                  Building a {p.kind === "dummyMinefield" ? "dummy minefield" : p.kind}: {p.stages} of {count(p.needed, "Stage")} done
                 </p>
               ))}
             {facility && (
@@ -331,7 +332,7 @@ export function UnitPanel(props: {
               .filter((w) => w.hex === infoHex)
               .map((w) => (
                 <p key={w.id} className="hint">
-                  <Term id={w.destroyed ? "repair" : "breakdown"}>{w.abandoned ? "Left in the salt marsh" : w.destroyed ? "Destroyed" : "Broken down"}</Term>: {w.toe} {content.elementTypes[w.type]?.name ?? w.type.replace(/^truck\.(\w+)$/, "$1 Truck Points")}
+                  <Term id={w.destroyed ? "repair" : "breakdown"}>{w.abandoned ? "Left in the salt marsh" : w.destroyed ? "Destroyed" : "Broken down"}</Term>: {things(w.toe, vehicleName(content, w.type))}
                   {w.side !== w.origin ? ` (captured by the ${SIDE_NAMES[w.side]})` : w.side !== human ? " (enemy)" : ""}
                 </p>
               ))}
@@ -346,8 +347,8 @@ export function UnitPanel(props: {
               .filter((r) => r.hex === infoHex)
               .map((r) => (
                 <p key={r.id} className="hint">
-                  <Term id="replacements">Replacements</Term>: {r.toe} {content.elementTypes[r.type]?.name ?? r.type}
-                  {r.side === human && r.trainingLeft > 0 ? `, ${r.trainingLeft} Stage(s) of training left` : ""}
+                  <Term id="replacements">Replacements</Term>: {things(r.toe, vehicleName(content, r.type))}
+                  {r.side === human && r.trainingLeft > 0 ? `, ${count(r.trainingLeft, "Stage")} of training left` : ""}
                   {r.side === human && r.unitId ? ` for ${state.units[r.unitId]?.name ?? r.unitId}` : r.side !== human ? " (enemy)" : ""}
                   {r.side === human && (state.pending.kind === "movement" || state.pending.kind === "convoys") && state.pending.side === human && (
                     <ReplacementOrder key={`${r.id}|${r.order}|${r.ride}`} content={content} state={state} points={r} human={human} onCommand={props.onCommand} />
@@ -424,7 +425,7 @@ function OffMapBases(p: { content: GameContent; state: GameState; human: Side; o
             .filter((s) => s.side === human && s.hex === b)
             .map((s) => (
               <p key={s.id} className="hint">
-                Squadron {s.id}: {s.planes.map((x) => `${x.ready}/${x.ready + x.unready} ${content.rules.air?.aircraft[x.type]?.name ?? x.type}`).join(", ")} ready
+                Squadron {squadronName(s.id)}: {s.planes.map((x) => `${x.ready}/${x.ready + x.unready} ${content.rules.air?.aircraft[x.type]?.name ?? x.type}`).join(", ")} ready
                 {pilotText(state, s.pilots)}
               </p>
             ))}
@@ -450,7 +451,7 @@ function SquadronRepair(p: { content: GameContent; state: GameState; human: Side
     <div className="row">
       {options.map(({ s, k }) => (
         <button key={`${s.id}-${k}`} className="secondary" onClick={() => p.onCommand({ type: "StartConstruction", side: human, kind: k, units: [], squadronId: s.id })}>
-          {s.id}: {AIR_WORK_LABELS[k]}
+          {squadronName(s.id)}: {AIR_WORK_LABELS[k]}
         </button>
       ))}
     </div>

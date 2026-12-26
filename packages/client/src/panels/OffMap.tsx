@@ -1,6 +1,7 @@
 /** Marches to and between the boxes west of the map (8.8). */
 import type { Command, GameContent, GameState, HexId, Side } from "@desert/engine";
 import { MAP_EDGE, nameOf, offMapMarchError, offMapStages } from "@desert/engine";
+import { count } from "../plurals";
 
 interface Props {
   readonly content: GameContent;
@@ -49,7 +50,7 @@ export function OffMapUnits(p: Props) {
   const goals = [MAP_EDGE, ...content.scenario.offMap!.boxes.map((b) => b.id)];
   return (
     <details open>
-      <summary>Off the map: {away.length} unit(s)</summary>
+      <summary>Off the map: {count(away.length, "unit")}</summary>
       {away.map((o) => {
         const can = (to: string | null) => !offMapMarchError(content, state, human, o.unit.id, to);
         const go = (to: string | null) => p.onCommand({ type: "MarchOffMap", side: human, unitId: o.unit.id, to });

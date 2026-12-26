@@ -1,9 +1,10 @@
+import type { ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Command, GameContent, GameEvent, GameState, HexId, OptionalRules, Side, Trucks } from "@desert/engine";
 import { startNotesFor } from "./startNotes.js";
 import { airAvailable, battleGroupError, isMapHex, logisticsAvailable, otherSide, pathTo, pieceHex, setupAvailable, setupHexes, TOPICS, viewFor } from "@desert/engine";
 import { createAi, DEFAULT_AI_SETTINGS } from "@desert/ai";
-import { availableContent, edition } from "@desert/content";
+import { availableContent, edition, tutorialContent } from "@desert/content";
 import { MapView } from "./map/MapView";
 import { frontLines } from "./map/front";
 import { previewAttack, previewMove } from "./map/preview";
@@ -33,6 +34,7 @@ import type { DiaryView } from "./panels/Diary";
 import { Diary } from "./panels/Diary";
 import { NeedsPanel } from "./panels/NeedsPanel";
 import { needsOf } from "./needs";
+import { plurals } from "./plurals";
 import type { Chronicle } from "./chronicle";
 import { CombatReportWindow } from "./panels/CombatReport";
 import { STEPS, stepName } from "./panels/steps";
@@ -43,6 +45,12 @@ import { TurnBar } from "./panels/TurnBar";
 import { Term } from "./panels/Term";
 import { Guard, WindowGuard } from "./panels/Guard";
 import { GuideView, openGuide } from "./panels/GuideView";
+import { Multiplayer } from "./multi/Multiplayer";
+import type { Table, TableView } from "./multi/table";
+import { meAt } from "./multi/table";
+import { mayAct, ROLE_INFO, rolesFor, rolesOfDecision, whoseDecision } from "./multi/roles";
+import { WaitFor } from "./multi/WaitFor";
+import { Coach, useCoach } from "./panels/Coach";
 import { APP_VERSION, downloadBugReport, makeBugReport, readBugReport } from "./bugReport";
 
 const DEFAULT_OPTIONS: Options = { ai: DEFAULT_AI_SETTINGS, animate: true, delayMs: 350, asks: TOPICS };
@@ -55,20 +63,61 @@ interface Running {
   readonly key: number;
   /** Which game this is, for the saves it makes by itself; a game loaded from one of them goes on with it. */
   readonly id: number;
+  /** The practice battle, with the coach. */
+  readonly tutorial?: boolean;
 }
+
+/** In the tutorial the game settles the choices in the middle of a battle by itself. */
+const NO_QUESTIONS: Options["asks"] = [];
+
+/** A game of the tutorial: the same dice every time, so that it goes much the same for everybody. */
+const lesson = (): Running => ({ content: tutorialContent, human: "axis", start: newGame(tutorialContent, 1940), key: Date.now(), id: 0, tutorial: true });
+
+/** The scenario a save or bug report belongs to. */
+const contentOf = (id: string, source: GameContent["source"]) => [...availableContent, tutorialContent].find((c) => c.id === id && c.source === source);
 
 export function App() {
   const [options, setOptions] = useState<Options>(() => loadOptions(DEFAULT_OPTIONS));
   const [game, setGame] = useState<Running | null>(null);
+  /** At a table with other players, or on the way to one. */
+  const [together, setTogether] = useState(false);
   useEffect(() => storeOptions(options), [options]);
   const [visuals, setVisuals] = useState(loadVisuals);
   /** The running game as it last stood, kept outside it so that an error on its screen cannot lose it. */
   const now = useRef<Pick<Session, "state" | "chronicle" | "turnStart"> | null>(null);
   useEffect(() => storeVisuals(visuals), [visuals]);
+  if (together) {
+    return (
+      <>
+        <Multiplayer
+          options={options}
+          onQuit={() => setTogether(false)}
+          screen={(content, table, view, tools, quit) => (
+            <Game
+              key={view.game!.key}
+              now={now}
+              id={0}
+              content={content}
+              human={meAt(view)!.side!}
+              start={view.game!.start}
+              options={options}
+              onOptions={setOptions}
+              visuals={visuals}
+              onVisuals={setVisuals}
+              onQuit={quit}
+              party={{ table, view, tools }}
+            />
+          )}
+        />
+      </>
+    );
+  }
   if (!game) {
     return (
       <>
       <StartScreen
+        onTogether={() => setTogether(true)}
+        onTutorial={() => setGame(lesson())}
         options={options}
         onOptions={setOptions}
         visuals={visuals}
@@ -116,7 +165,7 @@ export function App() {
         );
       }}
     >
-      <Game now={now} id={game.id} content={game.content} human={game.human} start={game.start} options={options} onOptions={setOptions} visuals={visuals} onVisuals={setVisuals} onQuit={quit} />
+      <Game now={now} id={game.id} content={game.content} human={game.human} start={game.start} options={options} onOptions={setOptions} visuals={visuals} onVisuals={setVisuals} onQuit={quit} {...(game.tutorial ? { onLessonAgain: () => setGame(lesson()) } : {})} />
     </Guard>
   );
 }
@@ -137,6 +186,8 @@ function sourceLabel(c: GameContent): string {
 }
 
 function StartScreen({
+  onTogether,
+  onTutorial,
   options,
   onOptions,
   visuals,
@@ -145,6 +196,8 @@ function StartScreen({
   onLoad,
   onReport,
 }: {
+  onTogether(): void;
+  onTutorial(): void;
   options: Options;
   onOptions(o: Options): void;
   visuals: Visuals;
@@ -179,6 +232,16 @@ function StartScreen({
       <p className="sub">{edition.intro}</p>
       <div className="start-columns">
       <div>
+      <h2>New here?</h2>
+      <div className="panel scenario">
+        <p>Learn by playing: a small practice battle in which every step is explained. You move, attack, look after supply and send a patrol.</p>
+        <button onClick={onTutorial}>Start the tutorial</button>
+      </div>
+      <h2>Play with others</h2>
+      <div className="panel scenario">
+        <p>One player on each side, or teams in which everyone takes a post: Commander-in-Chief, Front-Line, Rear Area, Logistics or Air Commander.</p>
+        <button onClick={onTogether}>Host or join a game</button>
+      </div>
       <h2>New game</h2>
       <div className="field side-choice">
         <span>Play as</span>
@@ -312,7 +375,7 @@ function StartScreen({
             if (!file) return;
             try {
               const r = await readBugReport(file);
-              const content = availableContent.find((c) => c.id === r.contentId && c.source === r.contentSource);
+              const content = contentOf(r.contentId, r.contentSource);
               if (!content) throw new Error(`The scenario of this report (${r.scenarioName}) is not in this build.`);
               setReportError(null);
               onReport(content, r.human, r.state);
@@ -355,11 +418,13 @@ function StartScreen({
   );
 }
 
-function Game(props: { now: { current: Pick<Session, "state" | "chronicle" | "turnStart"> | null }; id: number; content: GameContent; human: Side; start: Running["start"]; options: Options; onOptions(o: Options): void; visuals: Visuals; onVisuals(v: Visuals): void; onQuit(): void }) {
+function Game(props: { now: { current: Pick<Session, "state" | "chronicle" | "turnStart"> | null }; id: number; content: GameContent; human: Side; start: Running["start"]; options: Options; onOptions(o: Options): void; visuals: Visuals; onVisuals(v: Visuals): void; onQuit(): void; /** Given in the tutorial: starts it over. */ onLessonAgain?(): void; party?: { readonly table: Table; readonly view: TableView; readonly tools: ReactNode } }) {
   const { content, options, visuals } = props;
   const HUMAN = props.human;
   const ai = useMemo(() => createAi(otherSide(HUMAN), options.ai, content), [options.ai, content, HUMAN]);
-  const session = useSession(content, props.start, HUMAN, ai, options.animate, options.delayMs, options.asks);
+  const { party } = props;
+  const tutorial = !!props.onLessonAgain;
+  const session = useSession(content, props.start, HUMAN, ai, options.animate, options.delayMs, tutorial ? NO_QUESTIONS : options.asks, party?.table, party?.view.game?.start.on);
   const { state } = session;
   const { now, id: gameId, start } = props;
   useEffect(() => {
@@ -367,8 +432,9 @@ function Game(props: { now: { current: Pick<Session, "state" | "chronicle" | "tu
   });
   // Every Game-Turn is saved as it begins; a new game only once something has been done in it.
   useEffect(() => {
-    if (session.turnStart && session.turnStart.state !== start.state) autoSave(content, HUMAN, session.turnStart, gameId);
-  }, [session.turnStart, start.state, content, HUMAN, gameId]);
+    // With other players the host keeps the game.
+    if (!party && !tutorial && session.turnStart && session.turnStart.state !== start.state) autoSave(content, HUMAN, session.turnStart, gameId);
+  }, [session.turnStart, start.state, content, HUMAN, gameId, party, tutorial]);
   // The units picked, the first one leading; most of the time just one.
   const [picks, setPicks] = useState<readonly string[]>([]);
   const [showForces, setShowForces] = useState(false);
@@ -408,12 +474,20 @@ function Game(props: { now: { current: Pick<Session, "state" | "chronicle" | "tu
   useEffect(() => {
     if (pages <= read || !free) return;
     setRead(pages);
-    if (visuals.diary) setDiary({ kind: "page", index: pages - 1 });
-  }, [pages, read, free, visuals.diary]);
+    if (visuals.diary && !tutorial) setDiary({ kind: "page", index: pages - 1 });
+  }, [pages, read, free, visuals.diary, tutorial]);
 
   const p = state.pending;
-  const myTurn = !session.busy && p.kind !== "gameOver" && p.side === HUMAN;
+  // In a team a decision waits for the player whose post it is; the Commander-in-Chief may step in.
+  const me = party ? meAt(party.view) : null;
+  const team = party?.view.room?.players ?? [];
+  const [stepIn, setStepIn] = useState<number | null>(null);
+  const theirs = !!me && p.kind !== "gameOver" && (p.side !== HUMAN || (!whoseDecision(team, HUMAN, p).includes(me.id) && !(stepIn === session.on && mayAct(team, me.id, rolesOfDecision(p)))));
+  const myTurn = !session.busy && p.kind !== "gameOver" && p.side === HUMAN && !theirs;
   const moving = myTurn && p.kind === "movement";
+  // Several posts order the movement side by side, but one of them ends it.
+  const ending = rolesFor({ type: "EndPhase", side: HUMAN }, state);
+  const endedBy = me && moving && !mayAct(team, me.id, ending) ? team.filter((x) => x.side === HUMAN && x.here && x.roles.some((r) => r === "chief" || ending.includes(r))).map((x) => `${x.name} (${x.roles.filter((r) => r === "chief" || ending.includes(r)).map((r) => ROLE_INFO[r].name).join(", ")})`).join(" or ") : "";
   const combat = myTurn && p.kind === "combat" ? p : null;
   const airPhase = myTurn && p.kind === "airMissions";
   const settingUp = myTurn && p.kind === "setup" ? p : null;
@@ -431,7 +505,7 @@ function Game(props: { now: { current: Pick<Session, "state" | "chronicle" | "tu
   // Fresh orders for each new decision.
   const decisionKey = `${state.clock.turn}.${state.clock.stage}.${state.clock.half}.${p.kind}`
     // Two of these can follow each other with nothing in between, each with units of its own.
-    + (p.kind === "reaction" || p.kind === "retreatBeforeAssault" || p.kind === "question" ? `.${session.log.at(-1)?.n ?? 0}.${state.resume?.answers.length ?? 0}` : "");
+    + (p.kind === "reaction" || p.kind === "retreatBeforeAssault" || p.kind === "question" ? `.${session.log.at(-1)?.n ?? 0}.${state.resume?.answers.length ?? 0}.${session.on}` : "");
   useEffect(() => {
     setOrders({});
     // Blowing up a dump goes on with the same decision: who did it has to leave, and the others stay chosen.
@@ -441,10 +515,12 @@ function Game(props: { now: { current: Pick<Session, "state" | "chronicle" | "tu
     // A hex selected while moving must not open a battle by itself.
     setSelectedHex(null);
   }, [decisionKey]);
+  const [viewId, setViewId] = useState<MapViewId>("none");
+  const coach = useCoach(tutorial ? { content, state, busy: session.busy, selected: picks[0] ?? null, selectedHex, orders, view: viewId, reading: session.fightDone ? "battle" : session.report ? "stage" : null } : null);
   const step = STEPS[p.kind];
   const ownWindow = myTurn && step.view === "window";
   const battle = !!combat && !!selectedHex && combat.targets.includes(selectedHex);
-  const large = (battle || (ownWindow && !aside)) && !session.report && !session.fightDone;
+  const large = (battle || (ownWindow && !aside && !coach?.needsMap)) && !session.report && !session.fightDone;
 
   // Units can be lost while they are picked, or join a formation: then its counter is picked.
   const picked = useMemo(() => [...new Set(picks.map((id) => counterFor(state, id)))].filter((u) => u?.side === HUMAN).map((u) => u!), [picks, state, HUMAN]);
@@ -466,7 +542,7 @@ function Game(props: { now: { current: Pick<Session, "state" | "chronicle" | "tu
   const reading = !!session.report || !!session.fightDone;
   useEffect(() => {
     if (!queue) return;
-    const step = nextStep(queue, state, HUMAN, { busy: session.busy, reading, error: !!session.error });
+    const step = nextStep(queue, state, HUMAN, { busy: session.busy || session.sending, reading, error: !!session.error });
     if (step === "wait") return;
     if (step === "stop") {
       if (queue.left.length > 0) setNotice(`Stopped: ${queue.left.length} of the units did not carry out the order.`);
@@ -591,9 +667,8 @@ function Game(props: { now: { current: Pick<Session, "state" | "chronicle" | "tu
   const snap = session.turnStart;
 
   // Everything drawn over the map comes from the player's own view, so it cannot show more than they may know.
-  const [viewId, setViewId] = useState<MapViewId>("none");
   const view = useMemo(() => viewFor(state, HUMAN, content).state, [state, content, HUMAN]);
-  const needs = useMemo(() => (visuals.needs ? needsOf(content, view, HUMAN) : []), [visuals.needs, content, view, HUMAN]);
+  const needs = useMemo(() => (visuals.needs ? needsOf(content, view, HUMAN, orders) : []), [visuals.needs, content, view, HUMAN, orders]);
   const unit = selected ? (view.units[selected] ?? null) : null;
   const colours = useMemo(() => mapView(content, view, HUMAN, viewId, unit), [content, view, HUMAN, viewId, unit]);
   const showEdge = visuals.supplyEdge && viewId === "none";
@@ -618,14 +693,15 @@ function Game(props: { now: { current: Pick<Session, "state" | "chronicle" | "tu
   useEffect(() => () => setSound({ effects: false, effectsVolume: 0, music: false, musicVolume: 0 }, null), []);
 
   return (
-    <div className="app">
+    <div className={`app plays-${HUMAN}${coach ? " taught" : ""}`}>
       <header>
         <h1>{edition.name}</h1>
         <span className="sub">
           {content.scenario.name} · {content.source === "local" ? (PLAYTEST ? `v${APP_VERSION}` : edition.dataShort) : "demo data"}
         </span>
         <span className="spacer" />
-        <button
+        {party?.tools}
+        {!party && !tutorial && <button
           className="secondary"
           disabled={!snap}
           title="Only the start of a Game-Turn can be saved."
@@ -639,7 +715,7 @@ function Game(props: { now: { current: Pick<Session, "state" | "chronicle" | "tu
             : !saved.result.kept
               ? "Not saved, no room here: use Save to file"
               : `Saved (Game-Turn ${snap.turn})${saved.result.dropped > 0 ? `, ${saved.result.dropped === 1 ? "the oldest save" : `the ${saved.result.dropped} oldest saves`} made room` : ""}`}
-        </button>
+        </button>}
         <button
           aria-pressed={showForces}
           title="All your units: find one, see how it is doing, go to it or manage it"
@@ -653,21 +729,21 @@ function Game(props: { now: { current: Pick<Session, "state" | "chronicle" | "tu
         <button className="secondary" onClick={() => setDiary({ kind: "page", index: pages - 1 })}>
           War diary
         </button>
-        <button
+        {!party && !tutorial && <button
           className="secondary"
           disabled={!snap}
           title="Writes the start of this Game-Turn to a file you keep, to open again from the start screen."
           onClick={() => snap && downloadSave(makeSave(content, HUMAN, snap))}
         >
           Save to file
-        </button>
+        </button>}
         <button className="secondary" onClick={() => setShowOptions(true)}>
           Options
         </button>
-        <button className="secondary" onClick={() => openGuide()}>
+        <button className="secondary" data-teach="guide" onClick={() => openGuide()}>
           Rules guide
         </button>
-        <button
+        {!party && <button
           className="secondary"
           title="Writes a file with this game, the start of the Game-Turn and the recent log, to send with a description of the problem."
           onClick={() => {
@@ -677,8 +753,13 @@ function Game(props: { now: { current: Pick<Session, "state" | "chronicle" | "tu
           }}
         >
           Report a bug
-        </button>
+        </button>}
         <button className="secondary" onClick={() => {
+            if (party) return props.onQuit();
+            if (tutorial) {
+              if (p.kind === "gameOver" || state === props.start.state || window.confirm("Leave the tutorial? It starts from the beginning next time.")) props.onQuit();
+              return;
+            }
             const lost = state !== props.start.state && (state !== snap?.state || saved?.snap !== snap || !saved.result.kept);
             if (!lost || p.kind === "gameOver" || window.confirm("Leave this game? What has not been saved is lost.")) props.onQuit();
           }}>
@@ -709,6 +790,7 @@ function Game(props: { now: { current: Pick<Session, "state" | "chronicle" | "tu
         obligations={combat?.obligations.map((o) => o.hex) ?? []}
         ordered={ordered}
         lastMove={session.lastMove}
+        pointed={coach?.hexes ?? []}
         onHexClick={onHexClick}
         onHexOpen={onHexOpen}
         onHexHover={setHoverHex}
@@ -763,7 +845,7 @@ function Game(props: { now: { current: Pick<Session, "state" | "chronicle" | "tu
         {/* One element for both places, so half-made plans survive looking at the map. */}
         <div className={large ? "step large" : "step"} role={large ? "dialog" : undefined} aria-label={large ? step.name : undefined}>
         <div className="step-box">
-        {(ownWindow || battle) && (
+        {((ownWindow && !coach?.needsMap) || battle) && (
           <div className="step-head">
             {large && <strong>{stepName(p)}</strong>}
             <button className="secondary" onClick={() => (battle ? setSelectedHex(null) : setAside(!aside))}>
@@ -776,6 +858,8 @@ function Game(props: { now: { current: Pick<Session, "state" | "chronicle" | "tu
           state={state}
           human={HUMAN}
           busy={session.busy}
+          {...(party && theirs ? { waitFor: <WaitFor decision={p} human={HUMAN} view={party.view} {...(me && p.side === HUMAN && mayAct(team, me.id, rolesOfDecision(p)) ? { onStepIn: () => setStepIn(session.on) } : {})} /> } : {})}
+          {...(endedBy ? { endedBy } : {})}
           target={combat || airPhase ? selectedHex : null}
           orders={orders}
           onOrders={setOrders}
@@ -797,7 +881,7 @@ function Game(props: { now: { current: Pick<Session, "state" | "chronicle" | "tu
             session.dispatch(cmd);
           }}
         />
-        {session.error && <p className="error">{session.error}</p>}
+        {session.error && <p className="error">{plurals(session.error)}</p>}
         </div>
         </div>
         {visuals.needs && p.kind !== "gameOver" && p.kind !== "setup" && (
@@ -824,6 +908,7 @@ function Game(props: { now: { current: Pick<Session, "state" | "chronicle" | "tu
         />
         <EventLog log={session.log} state={state} content={content} human={HUMAN} onReport={setOldReport} />
       </aside>
+      {coach && <Coach coach={coach} onShow={(hex) => setFocus({ hex, n: (focus?.n ?? 0) + 1 })} onAgain={props.onLessonAgain!} onQuit={props.onQuit} />}
       {showOptions && (
         <div className="modal-back" role="dialog" aria-modal="true" aria-label="Options" onClick={() => setShowOptions(false)}>
           <div className="modal" onClick={(e) => e.stopPropagation()}>

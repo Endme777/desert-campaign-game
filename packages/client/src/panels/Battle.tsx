@@ -84,7 +84,7 @@ function ownLosses(e: GameEvent, state: GameState, human: Side, names: ReadonlyM
         ? e.attacker === human ? e.attackerLosses : e.defenderLosses
         : [];
   if (losses.length === 0) return null;
-  return `Your losses: ${losses.map((l) => `${names.get(l.unitId) ?? state.units[l.unitId]?.name ?? l.unitId} ${l.toe} TOE`).join(", ")}.`;
+  return `Your losses: ${losses.map((l) => `${names.get(l.unitId) ?? state.units[l.unitId]?.name ?? (l.unitId.startsWith("points-") ? "replacements" : l.unitId)} ${l.toe} TOE`).join(", ")}.`;
 }
 
 export function FightLog({ content, state, human, events }: { content: GameContent; state: GameState; human: Side; events: readonly GameEvent[] }) {

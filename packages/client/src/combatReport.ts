@@ -10,7 +10,7 @@
  * left out and named as unknown.
  */
 import type { CombatOrders, DiceThrow, GameContent, GameEvent, GameState, HexId, Side, Unit } from "@desert/engine";
-import { assaultGround, combatToe, hexDistance, isCombatUnit, mapIndex, otherSide } from "@desert/engine";
+import { assaultGround, barrageTargets, combatToe, hexDistance, isCombatUnit, mapIndex, otherSide } from "@desert/engine";
 import { describe, hexName, SIDE_NAMES } from "./describe";
 
 export interface FightRecord {
@@ -160,6 +160,16 @@ export function reportsOf(content: GameContent, record: FightRecord, after: Game
   const wasPinned = (u: Unit) =>
     !!after?.units[u.id]?.pinnedThisStage && (!u.pinnedThisStage || record.events.some((e) => e.type === "Barrage" && !!e.pinned?.includes(u.id)));
 
+  /** Each barrage pins one battalion at most, so a formation is often pinned only in part. Guns never are. */
+  const pinText = (u: Unit) => {
+    const hits = record.events.filter((e) => e.type === "Barrage" && !!e.pinned?.includes(u.id)).length;
+    const at = barrageTargets(content, { ...before, units: { [u.id]: u } }, u.hex, otherSide(u.side));
+    const can = at.infantry + at.armor;
+    return hits > 0 && hits < can ? `${hits} of its battalions pinned`.replace("1 of its battalions", "one of its battalions") : "pinned";
+  };
+  /** A camp of new prisoners takes a guard from the infantry that made them. */
+  const guardsFrom = (u: Unit) => Object.values(after?.units ?? {}).some((g) => !before.units[g.id] && g.side === u.side && g.name === `Prisoner guards (${u.short})`);
+
   return battles.map((battle, index) => {
     const { hex, events } = battle;
     const cast = casts[index]!;
@@ -210,7 +220,8 @@ export function reportsOf(content: GameContent, record: FightRecord, after: Game
       // The unit itself knows best: a retreat can cost more, or break down vehicles.
       const has = gone.has(u.id) ? 0 : now && lastBattle.get(u.id) === index ? combatToe(content, now) : Math.max(0, had - (lost.get(u.id) ?? 0));
       strength.set(u.id, has);
-      if (wasPinned(u)) said.push("pinned");
+      if (wasPinned(u)) said.push(pinText(u));
+      if (has > 0 && has < had - (lost.get(u.id) ?? 0) && guardsFrom(u)) said.push("left a guard with the prisoners");
       if (has === 0 && had > 0 && !gone.has(u.id)) said.push("nothing left to fight with");
       return {
         name: u.name,
@@ -280,7 +291,7 @@ export function reportsOf(content: GameContent, record: FightRecord, after: Game
     const dry = own.filter((u) => u.side === attacker && (fate.get(u.id) ?? []).includes("out of ammunition")).map((u) => u.name);
     if (dry.length > 0) reasons.push(`${listed(dry)} had too little ammunition for everything ordered.`);
     const pinned = own.filter((u) => u.side === attacker && !assault && wasPinned(u)).map((u) => u.name);
-    if (pinned.length > 0) reasons.push(`${listed(pinned)} ${pinned.length === 1 ? "was" : "were"} pinned by fire and could not assault.`);
+    if (pinned.length > 0) reasons.push(`${listed(pinned)} ${pinned.length === 1 ? "was" : "were"} pinned by fire, in whole or in part, and no assault followed.`);
     if (off && dry.length + pinned.length === 0) reasons.push("The attackers were pinned or had no ammunition.");
     if (assault?.engaged) reasons.push("Both sides are now engaged: locked together in the fight.");
 

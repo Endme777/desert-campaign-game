@@ -7,11 +7,12 @@ import { useState } from "react";
 import type { DiceThrow, GameContent, GameState, Side } from "@desert/engine";
 import { victoryResult, viewFor } from "@desert/engine";
 import type { StageReport } from "../session";
-import { hexName, SIDE_NAMES } from "../describe";
+import { resultText, hexName, SIDE_NAMES } from "../describe";
 import { needsOf } from "../needs";
 import { DiceMark } from "./DiceMark";
 import { logLines } from "./EventLog";
 import { TermText } from "./Term";
+import { count } from "../plurals";
 
 /** Too small for a report. */
 const QUIET = new Set(["FuelDrawn"]);
@@ -27,17 +28,17 @@ export function ReportModal({ report, content, human, onClose, onReplay }: { rep
   const arrived = events.filter((e) => e.type === "SupplyArrived" && e.side === human);
 
   const overview: (string | { readonly text: string; readonly dice: readonly DiceThrow[] })[] = [];
-  if (assaults.length) overview.push({ text: `${assaults.length} close assault(s) were fought.`, dice: assaults.flatMap((e) => (e.dice ?? []).map((t) => (e.type === "CloseAssault" ? { ...t, what: hexName(content, e.target) } : t))) });
+  if (assaults.length) overview.push({ text: `${count(assaults.length, "close assault")} ${assaults.length === 1 ? "was" : "were"} fought.`, dice: assaults.flatMap((e) => (e.dice ?? []).map((t) => (e.type === "CloseAssault" ? { ...t, what: hexName(content, e.target) } : t))) });
   for (const s of [human, enemy] as Side[]) {
     const l = lost(s);
-    if (l.length) overview.push(`${SIDE_NAMES[s]} lost ${l.length} unit(s): ${l.map((e) => (e.type === "UnitEliminated" ? e.name : "")).join(", ")}.`);
+    if (l.length) overview.push(`${SIDE_NAMES[s]} lost ${count(l.length, "unit")}: ${l.map((e) => (e.type === "UnitEliminated" ? e.name : "")).join(", ")}.`);
   }
   for (const e of events) if (e.type === "UnitArrived") overview.push(`${e.name} (${SIDE_NAMES[e.side]}) arrived at ${hexName(content, e.hex)}.`);
   for (const e of control) if (e.type === "ControlChanged") overview.push(`${SIDE_NAMES[e.side]} took ${hexName(content, e.hex)}.`);
   const capBy = (s: Side) => captured.filter((e) => e.type === "SupplyCaptured" && e.by === s).length;
-  if (capBy(human)) overview.push(`You captured ${capBy(human)} enemy supply unit(s).`);
+  if (capBy(human)) overview.push(`You captured ${count(capBy(human), "enemy supply unit")}.`);
   if (capBy(enemy)) overview.push(`The enemy captured ${capBy(enemy)} of your supply units.`);
-  for (const e of arrived) if (e.type === "SupplyArrived") overview.push({ text: `${e.count} new supply unit(s) reached ${hexName(content, e.hex)}.`, dice: e.dice ?? [] });
+  for (const e of arrived) if (e.type === "SupplyArrived") overview.push({ text: `${count(e.count, "new supply unit")} reached ${hexName(content, e.hex)}.`, dice: e.dice ?? [] });
   for (const e of events) if (e.type === "NoSupplyArrived" && e.side === human) overview.push({ text: "No new supply units reached you.", dice: e.dice ?? [] });
   if (overview.length === 0) overview.push("A quiet Stage: no fighting and no ground changed hands.");
 
@@ -47,7 +48,7 @@ export function ReportModal({ report, content, human, onClose, onReplay }: { rep
     <div className="modal-back" role="dialog" aria-modal="true">
       <div className="modal">
         <h2>{report.title}</h2>
-        {report.final && <p className="result">{state.result?.winner ? `${SIDE_NAMES[state.result.winner]}, ` : ""}{state.result?.level ?? "Draw"}</p>}
+        {report.final && <p className="result">{state.result ? resultText(state.result) : "Draw"}</p>}
         <h3>What happened</h3>
         <ul>
           {overview.map((l, i) => (
@@ -67,7 +68,7 @@ export function ReportModal({ report, content, human, onClose, onReplay }: { rep
             </ul>
           </>
         )}
-        {standing && <p className="hint">If the game ended now: {standing.winner ? `${SIDE_NAMES[standing.winner]}, ` : ""}{standing.level}.</p>}
+        {standing && <p className="hint">If the game ended now: {resultText(standing)}.</p>}
         {full && (
           <ol className="full">
             {logLines(events.map((event, n) => ({ n, event })), state, content, human, Infinity, QUIET)

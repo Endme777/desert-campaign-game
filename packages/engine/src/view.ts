@@ -122,6 +122,8 @@ function scaled(content: GameContent, elements: Unit["elements"], belongs: (e: U
 }
 
 export function viewFor(state: GameState, side: Side, content?: GameContent): SideView {
+  // Seen a second time, estimates of the enemy would come out different.
+  if (state.seenBy === side) return { side, state };
   const units: Record<string, Unit> = {};
   for (const [id, u] of Object.entries(state.units)) {
     // Enemy desert raiders are not on the map until they show themselves (27.31).

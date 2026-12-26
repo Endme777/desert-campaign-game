@@ -14,7 +14,7 @@ import { linkAt } from "./works.js";
 import type { GameState, Ground, Unit } from "./state.js";
 import { bombed, bracketUse, combatToe, defendsItself, fuelPerBlock, isCombatUnit, moveClass, moverOf, noTroops, sizeOf, stackedPoints, stackPoints, tankSquad, unitCpa, unitStrength, unitsAt, unitsByHex } from "./units.js";
 import { fuelAvailable } from "./supply.js";
-import { availableAt, fuelLimitedBudget, heldToCpa, keepsOutOfZoc, outOfAmmo, vehiclesCanDrink } from "./logistics.js";
+import { availableAt, fuelLimitedBudget, heldToCpa, keepsOutOfZoc, outOfAmmo, vehiclesCanDrink, wellCp } from "./logistics.js";
 import { weatherAt } from "./weather.js";
 import { minefieldCost } from "./construction.js";
 import { raiderReach } from "./raiders.js";
@@ -171,6 +171,8 @@ export function cpBudget(content: GameContent, state: GameState, unit: Unit): nu
   if (state.logistics) {
     // Vehicles without water may not move (52.51).
     if (!vehiclesCanDrink(content, state, unit)) return 0;
+    // A draw on the well comes first (52.13).
+    budget -= wellCp(content, state, unit);
     // Without water, food or pasta a unit may not exceed its CPA (51.23, 52.52, 52.6); fuel comes from its hex and its tanks (49.16).
     if (heldToCpa(unit)) budget = Math.min(budget, cpa - unit.cpSpent);
     return Math.max(0, fuelLimitedBudget(content, state, unit, Math.max(0, budget)));
