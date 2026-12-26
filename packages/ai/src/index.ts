@@ -1093,6 +1093,13 @@ function planMoves(content: GameContent, state: GameState, side: Side, prof: Pro
       const over = Math.max(0, u.cpSpent + cost + fight - cpa) - Math.max(0, u.cpSpent - cpa);
       if (over > 0) score -= over * 0.5 + Math.max(0, COHESION_FLOOR - (u.cohesion - over)) * 6;
       score -= (claimed.get(h) ?? 0) * 1.5;
+      // Each enemy hex beside it has to be assaulted or held off, or the units there fall back and lose cohesion (10.31,
+      // 10.36): a hex beside more of them than units would stand in it is no place to go.
+      if (h !== u.hex && ed === 1) {
+        const sides = enemyHexes.filter((e) => hexDistance(e, h) === 1).length;
+        const there = 1 + (claimed.get(h) ?? 0) + Object.values(state.units).filter((x) => x.side === side && x.hex === h && isCombatUnit(content, x)).length;
+        if (sides > there) score -= prof.safetyWeight * 3 * (sides - there);
+      }
       if (need > 0 && foodAt(h) >= need) score += prof.objectiveWeight * FED_HEXES;
       if (h === u.hex) score += 0.5; // a small preference for not wasting CP
       if (score > bestScore) {
