@@ -103,6 +103,9 @@ comes(X, "ind-cih", T(1941, 9, 1))  # est.
 for uid in ("nz-4", "nz-5", "nz-6", "nz-28", "nz-cavalry", "nz-7-at", "nz-14-aa"):
     comes(X, uid, T(1941, 9, 3), new=f"{uid}-41")  # rebuilt after Crete, in the desert again in the autumn, est.
 goes(T(1941, 9, 3), "bri-1-rtr", "bri-4-rtr", "bri-7-rtr-d")
+comes(X, "bri-tds-a", T(1941, 10, 1))  # this and the next two est.
+comes(E, "bri-tds-b", T(1942, 2, 1))
+comes(E, "bri-tds-c", T(1942, 6, 1))
 comes(X, "bri-32-tank", T(1941, 9, 3))  # made of these three on 15 to 19 September [xx]
 # 70th Division for the 9th Australian and its guests in Tobruk, August to October [xx].
 goes(T(1941, 8, 4), "aus-18")
@@ -181,7 +184,7 @@ comes(E, "bri-2-armd", T(1942, 9, 4), new="bri-2-armd-sherman", swap={})  # est.
 comes(R, "ger-rommel", T(1941, 2, 3))  # Tripoli, 12 February [xx]; a week for the way to the map, here and below
 for uid, turn in (("ita-ariete", 20), ("ita-brescia", 20), ("ita-pavia", 21), ("ger-recce-3", 21), ("ger-pzjg-39", 21),  # 14 February; the Italians came forward with them [xx]
                   ("ger-mg-8", 23), ("ger-mg-2", 23), ("ger-pzjg-605", 24), ("ger-art-75", 24), ("ger-flak-33", 24), ("ger-flak-606", 24),  # est.
-                  ("ger-pz-5", T(1941, 3, 3)),  # 8 to 10 March [xx]
+                  ("ger-pz-5", T(1941, 3, 3)), ("ger-tank-repair", T(1941, 3, 3)),  # 8 to 10 March [xx]
                   ("ger-kradsch-15", 27), ("ger-pzjg-33", 27), ("ger-recce-33", 28), ("ita-trento", 28), ("ger-104", 30), ("ger-eng-33", 30), ("ita-bologna", 30), ("ita-corps-guns-41", 30), ("ger-art-33", 31), ("ger-flak-88", 31),
                   ("ger-pz-8-i", 32), ("ger-pz-8-ii", 33), ("ger-115", 34)):
     comes(R, uid, turn)
@@ -202,6 +205,10 @@ for uid in ("ger-iii-347", "ger-oasis-300", "ger-recce-580"):
     comes(X, uid, T(1941, 10, 3))  # with the division on 15 October [xx]
 comes(X, "ita-recam", T(1941, 10, 2))  # the Young Fascists were in Libya from 29 July [xx]; the group est.
 comes(X, "ger-pz-8-new", 63)
+# Two tank regiments came out with flails in October [OB of El Alamein].
+goes(T(1942, 8, 1), "bri-1-tank")
+for uid in ("bri-42-rtr", "bri-44-rtr"):
+    comes(E, uid, T(1942, 10, 1))
 comes(X, "ger-flak-new", 63)
 comes(E, "ger-flak-135", T(1942, 3, 1))  # est.
 comes(E, "ger-288", T(1942, 4, 1))  # est.
@@ -274,6 +281,10 @@ FITS = {**crusader.FITS, "ital-inf": ["ital-motor", "blackshirt", "libyan", "ber
         "m14": ["m13"], "pz-3h": ["pz-3e"], "pz-3l": ["pz-3h", "pz-3e"], "pz-4e": ["pz-4d"], "pz-4l": ["pz-4d"], "qf-6": ["qf-2"], "crusader-2": ["crusader-1"]}
 
 
+# Battalions sent home of the player's own accord count for the Commonwealth: a rule of the game.
+WITHDRAWALS = {"side": C, "hexes": IN("Alexandria", "Cairo"), "minShare": 0.75, "perTurn": 0.5, "maxPerUnit": 3, "returnPenalty": 2, "lockTurns": 26}
+
+
 def write(uid, name, description, base, first, points, margins, notes=None):
     s, coming = copy(base.s), [r for r in arrivals if r["turn"] > first or first == 1]
     here = {u["id"] for u in s["units"]}
@@ -315,11 +326,13 @@ def write(uid, name, description, base, first, points, margins, notes=None):
     air["offMapDistances"] = copy(alamein.air["offMapDistances"])
     air["reinforcements"] = [f for f in flights if f["turn"] > first]
     air["withdrawals"] = [w for w in squadrons_leave if w["turn"] > first]
-    air["basing"] = copy(race.air["basing"])
+    air["basing"], air["idleStages"] = copy(race.air["basing"]), copy(race.air["idleStages"])
     air["pilotArrivals"] = pilots.arrivals(first, LAST)
     air["malta"]["uses"] = [None, None, 6, 3]  # est.
     kinds = {p["type"] for q in air["squadrons"] for p in q["planes"]} | {r["type"] for r in air["reinforcements"]}
     assert kinds <= set(rules["air"]["aircraft"]), kinds - set(rules["air"]["aircraft"])
+    if base is full:
+        s["logistics"] = race.bizerta(s["logistics"])
     s.pop("noAces", None)  # the full campaign makes its own aces
     s.update({
         "id": uid, "name": name, "description": description, "lastTurn": LAST, "reinforcements": race.landings(coming), "diversion": race.BENGHAZI, "withdrawals": out, "withdrawalHexes": {C: IN("Alexandria", "Cairo")},
@@ -329,10 +342,14 @@ def write(uid, name, description, base, first, points, margins, notes=None):
         "abstractAntiAir": {"units": [i for i in ("ita-vii-aa", "bri-2-aa", "bri-gar-tobruk", "bri-gar-benghazi", "bri-4-aa", "ger-flak-606") if i in ids], "elements": [{"type": "bofors"}, {"type": "qf-37"}, {"type": "c76-aa"}]},
         "victory": [sep.goal(A, "Axis triumph", "Alexandria")],
         "victoryPoints": {**s["victoryPoints"], "wipeout": {"side": A, "name": "Commonwealth triumph: the Axis army in Africa destroyed", "supplyLine": 90},
-                          "margin": [{"atLeast": margins[0], "name": "Victory"}, {"atLeast": margins[1], "name": "Decisive victory"}], "locations": [full.worth(n, a, c) for n, a, c in points]},
+                          "voluntaryWithdrawal": WITHDRAWALS, "margin": [{"atLeast": margins[0], "name": "Victory"}, {"atLeast": margins[1], "name": "Decisive victory"}], "locations": [full.worth(n, a, c) for n, a, c in points]},
         **({"startNotes": notes} if notes else {}),
     })
-    used = present | {"guard", "ital-inf", "uk-inf", "lrdg"} | {i["type"] for i in items if "type" in i}
+    used = present | {"guard", "ital-inf", "uk-inf", "lrdg"} | {i["type"] for i in items if "type" in i} | {"bishop"}
+    used |= crusader.upgrades(rules, used, LAST)
+    # One regiment of horse artillery may change its guns for self-propelled ones in Cairo within a month: a rule of the game.
+    rules["organization"]["refits"] = [{"id": "horse", "side": C, "units": ["bri-107-rha"], "from": ["qf-25"], "to": "bishop", "place": "Cairo", "hexes": IN("Cairo"), "fromTurn": T(1942, 7, 2), "stages": 12, "free": True,
+                                        "notBefore": {"*": {"turn": 94, "stage": 3}}}]
     rules["training"]["costs"] = {k: v for k, v in NUMBERS["rules"]["training"]["costs"].items() if k in used}
     sep.write(f"{uid}.json", {"maps": ["map-west.json", "map-east.json", "rail-1941.json"], "rules": rules, "terrain": NUMBERS["terrain"], "hexsideTypes": NUMBERS["hexsideTypes"],
                               "elementTypes": {k: v for k, v in NUMBERS["elementTypes"].items() if k in used}, "places": full.places, "scenario": s})

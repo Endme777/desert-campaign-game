@@ -206,7 +206,8 @@ logistics = {
     "convoys": [lorries(A, "Tobruk", 20, 60, 30), lorries(A, "Bardia", 10, 40, 10), lorries(A, "Fort Capuzzo", 10, 35, 5),
                 lorries(C, "Cairo", 0, 40, 15), lorries(C, "Alexandria", 10, 25, 0), lorries(C, "Mersa Matruh", 10, 45, 5)],
     "unlimited": {C: [at["Alexandria"], at["Cairo"]]},
-    "ports": [port("Tobruk", 5, 1700, 1, 3), port("Bardia", 1, 400, "one", 1), port("Sollum", 1, 250, "one", 1), port("Mersa Matruh", 1, 250, 1, 2),
+    # Tobruk is hard to block and easy to clear: a rule of the game.
+    "ports": [{**port("Tobruk", 5, 1700, 1, 3), "blockCost": {"ammo": 50, "stores": 25}, "clearCost": {"ammo": 25, "stores": 10}}, port("Bardia", 1, 400, "one", 1), port("Sollum", 1, 250, "one", 1), port("Mersa Matruh", 1, 250, 1, 2),
               port("Alexandria", 10, 15000, 5, 10, noBlock=True)],
     # West about Sicily to Tripoli, and from there along the coast to Benghazi [OH ch. XI]; Tobruk was the lesser port [OH ch. VI].
     "lanes": [lane(1, "West of Sicily to Tripoli", "tripoli", [(13.4, 38.1), (11.5, 37.3), (11.5, 34.5), (13.2, 32.9)], [90, 72, 57]),

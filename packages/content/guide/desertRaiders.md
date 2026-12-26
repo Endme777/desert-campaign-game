@@ -32,5 +32,5 @@ them for their colour, and they can be a real nuisance.
 
 The commandos of the Commonwealth have a page of their own.
 
-The Commonwealth has long-range patrols in every scenario so far. The German
-group is in none of them yet.
+The Commonwealth has long-range patrols in every scenario. The German group
+can be formed in every scenario with German troops.

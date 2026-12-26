@@ -36,7 +36,7 @@ items = [{**i, "bands": running(i["bands"]), **({"fits": FITS[i["type"]]} if FIT
 rules["production"]["items"] = items
 rules["production"]["rolled"]["infantry"] = {"type": "uk-inf", "fits": ["uk-motor", "in-inf", "aus-inf", "pol-inf", "fr-inf"], "columns": running(production["rolled"]["infantry"])}
 rules["production"]["rolled"]["trucks"] = {k: running(v) for k, v in production["rolled"]["trucks"].items()}
-rules["raiders"]["nations"], rules["raiders"]["maxPerSide"] = {C: ["commonwealth"], A: []}, {C: 2, A: 0}
+rules["raiders"]["nations"], rules["raiders"]["maxPerSide"] = {C: ["commonwealth"], A: ["german"]}, {C: 2, A: 1}
 
 
 def later(turn, stage=1, others=()):
@@ -70,6 +70,7 @@ unit("ger-rommel", "General Rommel", "Rommel", A, "hq", "El Agheila", [("rommel"
 # 5th Light Division: 50 Pz I, 45 Pz II, 71 Pz III and 20 Pz IV on paper [SB], about 70 light and 80 medium in fact [OH ch. I].
 unit("ger-pz-5", "5th Panzer Regiment", "Pz 5", A, "brigade", "El Agheila",
      [("ger-hq", 1), ("pz-1", 3), ("pz-2", 4, True), ("pz-3e", 6, True), ("pz-4d", 2, True), ("pz-1", 2), ("pz-2", 5, True), ("pz-3e", 6, True), ("pz-4d", 2, True)], morale=3, trucks=(0, 10, 0), orgType="ger-panzer-regiment", **G)
+unit("ger-tank-repair", "Tank Workshop Company", "Workshop", A, "company", "El Agheila", [("ger-tank-repair", 1)], morale=2, **G)  # the regiment's own, strength for the rule of the game
 unit("ger-recce-3", "3rd Reconnaissance Unit", "Aufkl 3", A, "battalion", "A2508", [("ger-recce", 6)], morale=3, **G)
 for n, where in ((2, near(19.15, 30.12)), (8, "A2508")):  # each with its own engineers and anti-tank guns [OH ch. I]
     unit(f"ger-mg-{n}", f"{'2nd' if n == 2 else '8th'} Machine-Gun Battalion", f"MG {n}", A, "battalion", where, [("ger-mg", 8), ("pak-37", 2), ("ger-eng", 1)], morale=2, trucks=(0, 14, 0), **G)
@@ -187,8 +188,19 @@ rear["trucks"] = {"light": 20, "medium": 160, "heavy": 60}
 # One station only: the rear's lorries load at the nearest one that has anything left, so a small one at Sirte would hold up the rest.
 rear["stations"] = [{**rear["stations"][0], "stock": {"ammo": 1000, "fuel": 12000, "stores": 3500, "water": 0}}]
 
+
+
+def bizerta(logistics):
+    """A rule of the game: from June 1941 the Axis throws for leave to use the French port of Bizerta. In the war it never asked. All numbers est."""
+    lane = full.lane(4, "Palermo to Bizerta", "bizerta", [(13.4, 38.1), (11.6, 37.9), (9.87, 37.27)], [60, 45, 30, 15])
+    logistics["lanes"] = [{**l, "bases": {**l["bases"], "CRETE": full.from_crete[l["id"]]}} for l in [*logistics["lanes"], {**lane, "fromTurn": 35, "byDice": True}]]
+    logistics["rear"]["stations"].append({"id": "bizerta", "name": "Bizerta", "stock": {"ammo": 0, "fuel": 0, "stores": 0, "water": 0}, "truckStages": 4, "shipStages": 3, "opensLate": True,
+                                          "port": {"efficiency": 10, "tons": 4000}})  # twice as far by road as Tripoli
+    return logistics
+
+
 # --- In the air --------------------------------------------------------------------------------------------------------------
-OFF = {**full.OFF, "SIRTE": (16.95, 31.05)}
+OFF = {**full.OFF, "SIRTE": (16.95, 31.05), "CRETE": full.CRETE}
 air = copy(full.air)
 MORE = {"Marble Arch": (18.72, 30.25, "airfield"), "El Agheila": (19.20, 30.20, "strip"), "Antelat": (20.60, 31.10, "strip"), "Msus": (21.02, 31.58, "strip"), "Got es Sultan": (21.35, 32.15, "strip"), "Bu Amud": (24.12, 31.98, "strip"),
         "Gerawla": (27.40, 31.18, "strip"), "Burg el Arab": (29.50, 30.88, "airfield"), "Zimla": (27.95, 30.95, "strip")}
@@ -196,6 +208,7 @@ base = {**full.base, **{n: spot(x, y, sep.FIELD) for n, (x, y, _) in MORE.items(
 assert len({base[n] for n in MORE} | {f["hex"] for f in air["facilities"]}) == len(MORE) + len(air["facilities"]), {n: base[n] for n in MORE}
 air["facilities"] = [f for f in air["facilities"] if f["hex"] != base["Bir el Gobi"]] + [{"hex": base[n], "kind": k, "name": n} for n, (_, _, k) in MORE.items()]
 air["facilities"].append({"hex": "SIRTE", "kind": "airfield", "room": 8, "supplied": True, "name": "Sirte and Tamet", "side": A, "rear": True})
+air["facilities"].append({"hex": "CRETE", "kind": "airfield", "level": 30, "supplied": True, "name": "Crete", "side": A, "fromTurn": 35, "noCover": True, "rear": True})
 air["offMapDistances"] = {b: [{"hex": at[n], "distance": sep.hexes_between(p, q)} for n, q in full.ANCHORS.items()] for b, p in OFF.items()}
 sep.squadrons.clear()
 sep.base.update(base)
@@ -241,8 +254,11 @@ air["reinforcements"] = sorted([
     full.arrive(27, C, "HurricaneIIA", 12, base="MALTA"), full.arrive(30, C, "HurricaneIIA", 20, base="MALTA"), full.arrive(34, C, "HurricaneIIA", 16, base="MALTA"),
 ], key=lambda r: r["turn"])
 air["withdrawals"] = []
-# The bombers of the X Air Corps and most of its fighters stay on Sicily: a rule of the game.
-air["basing"] = [{"nation": "german", "types": ["He111", "Ju88D"], "share": 0.75, "bases": ["ITALY"], "name": "the Mediterranean"}, {"nation": "german", "share": 0.75, "bases": ["ITALY"], "name": "Italy and Sicily", "toTurn": 34}]
+# The bombers of the X Air Corps stay across the sea, from June on half of them on Crete, where the Suez Canal takes four Stages of every month: rules of the game.
+SEA_BOMBERS = {"nation": "german", "types": ["He111", "Ju88D"]}
+air["basing"] = [{**SEA_BOMBERS, "share": 0.75, "bases": ["ITALY", "CRETE"], "name": "the Mediterranean"}, {"nation": "german", "share": 0.75, "bases": ["ITALY"], "name": "Italy and Sicily", "toTurn": 34},
+                 {**SEA_BOMBERS, "share": 0.5, "bases": ["CRETE"], "name": "Crete", "fromTurn": 35, "sends": True}]
+air["idleStages"] = {"CRETE": 4}
 air["pilotArrivals"] = pilots.arrivals(FIRST, LAST)
 air["malta"]["buildFrom"], air["malta"]["uses"] = FIRST, [None, None, 2, 1]  # the weight of the German attack on the island until May [OH ch. III], est.
 
@@ -289,7 +305,7 @@ s.update({
                       "margin": [{"atLeast": 20, "name": "Victory"}, {"atLeast": 60, "name": "Decisive victory"}],
                       "locations": [worth("Mersa Matruh", 40, 0), worth("Sidi Barrani", 15, 5), worth("Sollum", 5, 5), worth("Bardia", 10, 15), worth("Tobruk", 60, 45), worth("Mechili", 5, 10),
                                     worth("Derna", 10, 15), worth("Benghazi", 15, 30), worth("Agedabia", 10, 20), worth("El Agheila", 0, 30)]},
-    "logistics": logistics, "air": air,
+    "logistics": bizerta(copy(logistics)), "air": air,
     "abstractAntiAir": {"units": ["bri-gar-benghazi", "bri-gar-tobruk", "bri-4-aa", "ger-flak-606"], "elements": [{"type": "bofors"}, {"type": "qf-37"}]},
     # About twenty tanks had gone back to the workshops at Tobruk [SB]; kinds est.
     "brokenDown": [{"side": C, "hex": at["Tobruk"], "type": t, "toe": n} for t, n in (("a13", 2), ("a10", 1), ("vickers-vi", 1))],

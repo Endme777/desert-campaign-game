@@ -21,5 +21,8 @@ builders of the army.
   airfields, workshops, minefields.
 - Some are specialists: New Zealand railway companies only lay track, and a
   South African unit only builds roads.
+- Two regiments of tanks with mine-clearing flails come in October 1942. While
+  one still has six strength points it counts as an engineer unit in
+  minefields, and for nothing else.
 - Engineers can't build bridges or alter escarpments.
 - Lost engineer units can be rebuilt with replacements.
