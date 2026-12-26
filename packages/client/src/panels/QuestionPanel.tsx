@@ -745,7 +745,10 @@ function Assignment(p: Of<"assignment">) {
   // Points of a unit that attack elsewhere count as well, and are not known here.
   const entry = (r: (typeof q.rows)[number]) => state.units[r.unitId]?.elements[r.at];
   const split = q.rows.some((r) => (entry(r)?.toe ?? r.toe) > r.toe);
-  const sent = sentIn(q.rows.map((r, i) => ({ toe: r.toe, goes: antiArmor[i]! + assault[i]!, optional: !!entry(r) && optionalInAssault(elementType(content, entry(r)!)) })));
+  // A unit of which nothing goes is not part of the assault.
+  const goes = (i: number) => antiArmor[i]! + assault[i]!;
+  const part = new Set(q.rows.filter((_, i) => goes(i) > 0).map((r) => r.unitId));
+  const sent = sentIn(q.rows.flatMap((r, i) => (part.has(r.unitId) ? [{ toe: r.toe, goes: goes(i), optional: !!entry(r) && optionalInAssault(elementType(content, entry(r)!)) }] : [])));
   const pinned = [...new Set(q.rows.map((r) => r.unitId))].flatMap((id) => state.units[id]?.elements.flatMap((e, i) => (e.pinned && e.toe > 0 && elementType(content, e).kind !== "hq" ? [elementName(content, state.units[id], i)] : [])) ?? []);
   return (
     <div className="battle">

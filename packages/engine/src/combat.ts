@@ -1595,7 +1595,7 @@ function chooseForces(d: Draft, order: AssaultOrder, units: readonly Unit[], att
   return { ...forces, roles };
 }
 
-/** TOE points of one entry in an assault: all of them, and how many go. */
+/** TOE points of one entry in an assault: all of them, and how many go, here or into another assault. */
 export interface Committed {
   readonly toe: number;
   readonly goes: number;
@@ -1606,16 +1606,16 @@ export interface Committed {
 /** Whether a weapon counts among the points an assault could have sent only when it goes (12.16, 15.13, 15.17). */
 export const optionalInAssault = (t: ElementType): boolean => isGun(t) || t.bracketedAssault === true;
 
-/** With less than half of the points that could go sent in, here or elsewhere, an assault is a probe (15.25, 15.91). */
-export function sentIn(list: readonly Committed[], elsewhere = 0): { readonly going: number; readonly able: number; readonly probe: boolean } {
+/** With less than half of the points that could go sent in, an assault is a probe (15.25, 15.91). */
+export function sentIn(list: readonly Committed[]): { readonly going: number; readonly able: number; readonly probe: boolean } {
   const guns = list.every((x) => x.optional);
   const able = list.reduce((n, x) => n + (x.optional && !guns ? x.goes : x.toe), 0);
-  const going = Math.min(able, list.reduce((n, x) => n + x.goes, 0) + elsewhere);
+  const going = list.reduce((n, x) => n + x.goes, 0);
   return { going, able, probe: going < able / 2 };
 }
 
 /** Resolves one assault; returns its differential before morale if there was a fight, minus infinity if nobody could attack. */
-function resolveAssault(d: Draft, order: AssaultOrder, side: Side, elsewhere: (id: string) => number = () => 0): number | undefined {
+function resolveAssault(d: Draft, order: AssaultOrder, side: Side, elsewhere: (id: string, at: number) => number = () => 0): number | undefined {
   const { content } = d;
   const targets = assaulted(order);
   const { rules } = content;
@@ -1687,10 +1687,10 @@ function resolveAssault(d: Draft, order: AssaultOrder, side: Side, elsewhere: (i
       if (e.toe <= 0 || t.kind === "hq" || e.pinned || e.airPinned || (barred && !isFootElement(content, e)) || idleHqTanks(content, u as Unit, e)) return [];
       const role = forces.roles?.get(u.id)?.[i];
       const goes = role ? role.antiArmor + role.assault : (forces.toe?.[u.id]?.[i] ?? e.toe);
-      return [{ toe: e.toe, goes: Math.min(e.toe, goes), optional: optionalInAssault(t) }];
+      return [{ toe: e.toe, goes: Math.min(e.toe, goes + elsewhere(u.id, i)), optional: optionalInAssault(t) }];
     });
   });
-  const probe = order.probe === true || sentIn(committed, attackers.reduce((n, u) => n + elsewhere(u.id), 0)).probe;
+  const probe = order.probe === true || sentIn(committed).probe;
   if (defenders.length > 0) {
     // Anti-armor fire, both ways at once. Nothing can fire, or be fired at, across some hexsides (14.34).
     const over = (hex: HexId, target: HexId): number | null => {
@@ -1939,7 +1939,7 @@ export function resolveAssaults(d: Draft, orders: CombatOrders) {
   const feeble = new Set<HexId>();
   for (const a of orders.assaults) {
     // What a unit sends into its other assaults this segment (15.16).
-    const elsewhere = (id: string) => orders.assaults.reduce((n, o) => n + (o !== a ? (o.toe?.[id] ?? []).reduce((x, y) => x + y, 0) : 0), 0);
+    const elsewhere = (id: string, at: number) => orders.assaults.reduce((n, o) => n + (o !== a ? (o.toe?.[id]?.[at] ?? 0) : 0), 0);
     const basic = resolveAssault(d, a, orders.side, elsewhere);
     if (basic === -Infinity || (a.probe && basic !== undefined && basic < PROBE_COUNTS_FROM)) for (const h of assaulted(a)) feeble.add(h);
   }

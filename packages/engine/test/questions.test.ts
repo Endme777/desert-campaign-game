@@ -207,6 +207,21 @@ describe("one unit against two hexes", () => {
   });
 });
 
+describe("a unit with guns against two hexes", () => {
+  it("counts the guns it sends elsewhere among the points that could go (15.25)", () => {
+    const NEXT = neighbourIds("C0504").find((h) => h !== "C0505" && hexDistance(h, "C0505") === 1)!;
+    const foot = infantry("a1", "axis", "C0504").elements[0]!;
+    const c = fixed(testContent([unit("a1", "axis", "C0504", [{ ...foot, toe: 10 }, { type: "field-gun", toe: 4 }]), infantry("c1", "commonwealth", "C0505", 12), infantry("c2", "commonwealth", NEXT, 12)], { supply: SUPPLY }), 0);
+    const at = (men: number) => {
+      const r = play(c, fight(c, {}), { type: "SubmitCombat", side: "axis", barrages: [], assaults: [{ target: "C0505", units: ["a1"], toe: { a1: [men, 0] } }, { target: NEXT, units: ["a1"], toe: { a1: [0, 4] } }] });
+      return (r.events.find((e) => e.type === "CloseAssault" && e.target === "C0505") as Extract<GameEvent, { type: "CloseAssault" }>).probe;
+    };
+    // 2 men and 4 guns of 14 points are less than half; 4 men and 4 guns are more.
+    expect(at(2)).toBe(true);
+    expect(at(4)).toBe(false);
+  });
+});
+
 describe("defensive barrage (12.1)", () => {
   const c = fixed(testContent([infantry("a1", "axis", "C0504", 12), infantry("a2", "axis", "C0504", 12), infantry("c1", "commonwealth", "C0505", 12), unit("g1", "commonwealth", "C0505", [{ type: "field-gun", toe: 6 }])], { supply: SUPPLY }), 0);
   const shots = (r: { events: GameEvent[] }) => r.events.filter((e) => e.type === "Barrage" && e.side === "commonwealth");
