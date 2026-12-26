@@ -22,7 +22,7 @@
 - Captured planes: the captor may also wreck them instead of flying them (35.27); there is no order for that yet, so they are always flown.
 - Air Game with simple supply: bombing supply units, flying supply forward, where to keep depots.
 - In an advance the whole stack stays in a scoring place while the enemy is within six hexes, so armour can sit in a town through an offensive. Letting all but the weakest unit go (d781dc1, taken back) left towns beside the enemy empty two to four times as often: who may leave has to depend on how strong the enemy around the place is.
-- Escorts (commandos riding with the long-range raiders, 27.88), recovering abandoned vehicles, blowing up supplies when falling back, setting up its own forces, diverting convoys.
+- Recovering abandoned vehicles, blowing up supplies when falling back, setting up its own forces, diverting convoys.
 
 ## Game
 - A unit whose vehicles have no water cannot leave a well that the enemy secretly drew dry or poisoned: the order is refused, which gives the secret away without the unit paying to try the well (52.14, 52.16).
