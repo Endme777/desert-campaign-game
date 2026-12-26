@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { GameContent, GameState, ReplacementPoints, Supplies, UnitSetup, VictoryPoints } from "@desert/engine";
 import { apply, createGame, diversionClosed, divertible, fuelAvailable, fuelPerBlock, hexDistance, productionCities, viewFor } from "@desert/engine";
-import { airfieldNeeds, campaignObjective, createAi, planDump, offensiveStock, planDivert, planSas, planSupplyOrders, productionCity, planAntiTankAddOn, planConvoys, planFormRaider, planProduction, planReserves, planSquadOrders, releaseReserves, trainingPlan, planTravel, planRaid, planRides, planSites, planUpgrade, raiderMoves, stockedForOffensive, strongEnoughToAttack } from "@desert/ai";
+import { airfieldNeeds, campaignObjective, createAi, offensiveStock, planDivert, planSas, planSupplyOrders, productionCity, planAntiTankAddOn, planConvoys, planFormRaider, planProduction, planReserves, planSquadOrders, releaseReserves, trainingPlan, planTravel, planRaid, planRides, planSites, planUpgrade, raiderMoves, stockedForOffensive, strongEnoughToAttack } from "@desert/ai";
 import { infantry, tanks, testContent } from "../../engine/test/fixture.js";
 import type { BrokenDown } from "@desert/engine";
 import { availableContent } from "../src/index.js";
@@ -646,19 +646,14 @@ describe("the computer's airfields in the Logistics Game (38.3)", () => {
     return { content, state: { ...start, logistics: { ...start.logistics!, dumps: loose } } as GameState };
   }
 
-  it("stocks an airfield that has a dump with what its planes need to be readied", () => {
-    const { content, state } = game([{ hex: "C0101", stores: 1 }]);
+  it("stocks an airfield with what its planes need to be readied, the field being a dump by itself (36.17)", () => {
+    const { content, state } = game([{ hex: "C0102", stores: 500 }]);
     const need = airfieldNeeds(content, state, "axis").get("C0101")!;
     for (const k of ["fuel", "water", "stores", "ammo"] as const) expect(need[k]).toBeGreaterThan(0);
     expect(airfieldNeeds(content, state, "commonwealth").size).toBe(0);
-  });
-
-  it("brings only the stores for a dump where there is none, and the unit there builds it, though another dump is near", () => {
-    const bare = game([{ hex: "C0102", stores: 500 }]);
-    expect(airfieldNeeds(bare.content, bare.state, "axis").get("C0101")).toMatchObject({ fuel: 0, water: 0, ammo: 0, stores: 45 });
-    const { content, state } = game([{ hex: "C0102", stores: 500 }, { hex: "C0101", stores: 50, loose: true }]);
-    const s = { ...state, pending: { kind: "movement", side: "axis" } } as GameState;
-    expect(planDump(content, s, "axis")).toEqual({ type: "BuildDump", side: "axis", unitId: "a1" });
+    // What lies there already counts against it.
+    const stocked = game([{ hex: "C0101", stores: 500 }]);
+    expect(airfieldNeeds(stocked.content, stocked.state, "axis").get("C0101")?.stores ?? 0).toBe(0);
   });
 });
 

@@ -89,8 +89,6 @@ function wantsByHex(content: GameContent, state: GameState, side: Side): Map<Hex
 
 /** Game-Turns of upkeep and refits an airfield with squadrons is stocked for. */
 const AIRFIELD_TURNS = 2;
-/** Stores beyond a dump's cost brought to an airfield without one, so a unit there can build it. */
-const AIRFIELD_DUMP_MARGIN = 25;
 
 /** What the hexes squadrons are based in still need to keep them flying, after what lies there (38.3). */
 export function airfieldNeeds(content: GameContent, state: GameState, side: Side): Map<HexId, Need> {
@@ -100,13 +98,6 @@ export function airfieldNeeds(content: GameContent, state: GameState, side: Side
   for (const sq of state.air.squadrons) {
     if (sq.side !== side || !content.map.hexes[sq.hex] || state.air.facilities.some((f) => f.hex === sq.hex && f.supplied)) continue;
     const need = out.get(sq.hex) ?? zero();
-    // Only a dump keeps what trucks bring: without one only a little may be left lying about (24.9). First the
-    // stores to build one go there.
-    if (!realDumpAt(content, state, side, sq.hex)) {
-      need.stores = Math.max(need.stores, (content.rules.construction?.dump?.stores ?? 0) + AIRFIELD_DUMP_MARGIN);
-      out.set(sq.hex, need);
-      continue;
-    }
     let planes = 0;
     let fuel = 0;
     for (const p of sq.planes) {

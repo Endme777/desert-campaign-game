@@ -222,14 +222,12 @@ const DUMP_MARGIN = 20;
 export function planDump(content: GameContent, state: GameState, side: Side): Command | null {
   if (!content.rules.construction?.dump || !state.logistics || state.pending.kind !== "movement") return null;
   const { dumps, convoys } = state.logistics;
-  // Squadrons ready their planes only from supplies in their own hex (38.3): their fields get a dump, however near another.
-  const fields = new Set((state.air?.squadrons ?? []).filter((s) => s.side === side && content.map.hexes[s.hex] && !state.air!.facilities.some((f) => f.hex === s.hex && f.supplied)).map((s) => s.hex));
-  const wanted = new Set([...dumps.filter((x) => x.side === side && x.loose).map((x) => x.hex), ...convoys.filter((c) => c.side === side && c.forTroops).map((c) => c.hex), ...fields]);
+  const wanted = new Set([...dumps.filter((x) => x.side === side && x.loose).map((x) => x.hex), ...convoys.filter((c) => c.side === side && c.forTroops).map((c) => c.hex)]);
   if (wanted.size === 0) return null;
   const real = dumps.filter((x) => x.side === side && !x.dummy && !x.loose);
   const enemy = positions(content, state, side).enemy;
   for (const hex of [...wanted].sort()) {
-    if ((real.some((x) => hexDistance(x.hex, hex) < DUMP_SPACING) && !(fields.has(hex) && !real.some((x) => x.hex === hex))) || within(enemy, hex, DUMP_THREAT) > 0) continue;
+    if (real.some((x) => hexDistance(x.hex, hex) < DUMP_SPACING) || within(enemy, hex, DUMP_THREAT) > 0) continue;
     // The stores a dump takes come out of the loads lying there, never out of the troops' own food.
     const spare = dumps.filter((x) => x.side === side && x.loose && x.hex === hex).reduce((n, x) => n + x.stores, 0) + convoys.filter((c) => c.side === side && c.forTroops && c.hex === hex).reduce((n, c) => n + c.cargo.stores, 0);
     if (spare < content.rules.construction.dump.stores + DUMP_MARGIN) continue;
