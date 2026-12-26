@@ -151,6 +151,7 @@ function AirBattle(p: Of<"airBattle">) {
   const [fight, setFight] = useState(q.suggested.fight);
   const answer: Answer = { ask: "airBattle", fight, abort, drop };
   const home = abort.reduce((n, x) => n + x, 0);
+  const canDrop = q.rows.some((r) => r.canDrop);
   return (
     <div className="battle">
       <h3>
@@ -158,7 +159,16 @@ function AirBattle(p: Of<"airBattle">) {
         {q.night ? " at night" : ""}
       </h3>
       <p>
-        The enemy has {planes(q.enemy.fighters)} on fighter missions and {q.enemy.others} on others. Before the <Term id="airCombat">air combat</Term> you may send planes home: they drop their mission, but are not shot at.
+        The enemy has {planes(q.enemy.fighters)} on fighter missions and {q.enemy.others} on others.{" "}
+        {q.rows.some((r) => r.mayAbort) ? (
+          <>
+            Before the <Term id="airCombat">air combat</Term> you may send planes home: they drop their mission, but are not shot at.
+          </>
+        ) : (
+          <>
+            None of your planes here can turn back before the <Term id="airCombat">air combat</Term>.
+          </>
+        )}
       </p>
       <table>
         <thead>
@@ -166,7 +176,7 @@ function AirBattle(p: Of<"airBattle">) {
             <th>Planes</th>
             <th>Mission</th>
             <th>Turn back</th>
-            <th>Drop</th>
+            {canDrop && <th>Drop</th>}
           </tr>
         </thead>
         <tbody>
@@ -188,14 +198,16 @@ function AirBattle(p: Of<"airBattle">) {
                     <span className="hint">{r.kind === "capOffensive" ? "has to fight" : "too slow to get away"}</span>
                   )}
                 </td>
-                <td>
-                  {r.canDrop && (
-                    <label className="check">
-                      <input type="checkbox" checked={drop[i]!} onChange={(e) => setDrop(put(drop, i, e.target.checked))} />
-                      {r.canDrop === "tanks" ? "fuel tanks: fight better, reach less far home" : "bombs: fight as fighters, no bombing"}
-                    </label>
-                  )}
-                </td>
+                {canDrop && (
+                  <td>
+                    {r.canDrop && (
+                      <label className="check">
+                        <input type="checkbox" checked={drop[i]!} onChange={(e) => setDrop(put(drop, i, e.target.checked))} />
+                        {r.canDrop === "tanks" ? "fuel tanks: fight better, reach less far home" : "bombs: fight as fighters, no bombing"}
+                      </label>
+                    )}
+                  </td>
+                )}
               </tr>
             );
           })}

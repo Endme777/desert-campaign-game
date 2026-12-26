@@ -1,5 +1,5 @@
 /** "1 unit", "3 units". */
-export const count = (n: number, thing: string): string => `${n} ${thing}${n === 1 ? "" : "s"}`;
+export const count = (n: number, thing: string, many = `${thing}s`): string => `${n} ${n === 1 ? thing : many}`;
 
 const SINGLE: Readonly<Record<string, string>> = { go: "goes", are: "is", were: "was", have: "has", carry: "carries" };
 

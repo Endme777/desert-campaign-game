@@ -64,7 +64,7 @@ export function UnitFacts({ content, state, unit, move }: { content: GameContent
             </dt>
             <dd>{supplyText(unit.log.cargo)}</dd>
             <dt>
-              In this hex (<Term id="supplyDumps">dumps</Term>)
+              Also in this hex (<Term id="supplyDumps">dumps</Term>, other trucks)
             </dt>
             <dd>
               {supplyText({

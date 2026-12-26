@@ -168,6 +168,19 @@ describe("who does what in an assault (14.26, 15.16)", () => {
     expect(probe([0, 5], [0, 5])).toBe(true);
     expect(probe([5, 5], [0, 12])).toBe(false);
   });
+  it("does not call it a probe because bombs or shells have pinned troops, or because guns stay back", () => {
+    const k = fixed(testContent([unit("a1", "axis", "C0504", [5, 12].map((toe) => ({ ...infantry("a1", "axis", "C0504").elements[0]!, toe }))), unit("g1", "axis", "C0504", [{ type: "field-gun", toe: 9 }]), infantry("c1", "commonwealth", "C0505", 12)], { supply: SUPPLY }), 0);
+    const s = fight(k, { axis: ["assignment"] });
+    const pinned: GameState = { ...s, units: { ...s.units, a1: { ...s.units["a1"]!, elements: s.units["a1"]!.elements.map((e, i) => (i === 1 ? { ...e, airPinned: true } : e)) } } };
+    const all: Command = { type: "SubmitCombat", side: "axis", assaults: [{ target: "C0505", units: ["a1", "g1"] }], barrages: [] };
+    const probe = (x: GameState, answer?: (q: Question) => Answer) => (play(k, x, all, answer).events.find((e) => e.type === "CloseAssault") as Extract<GameEvent, { type: "CloseAssault" }>).probe;
+    const copy = (q: Question): Answer => ({ ...q.suggested });
+    expect(probe({ ...pinned, asks: {} })).toBe(false);
+    expect(probe(pinned)).toBe(false);
+    // The page sends an answer of its own, also when the player changes nothing.
+    expect(probe(pinned, copy)).toBe(false);
+    expect(probe(s, (q) => (q.ask === "assignment" ? { ...q.suggested, assault: q.suggested.assault.map((n) => Math.floor(n / 3)) } : q.suggested))).toBe(true);
+  });
   it("runs from an assault when the defender holds everything back (15.29)", () => {
     const s = fight(c, { commonwealth: ["assignment"] });
     const r = play(c, s, attack, split([0, 0], [0, 0]));

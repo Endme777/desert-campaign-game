@@ -6,7 +6,7 @@
 import type { ReactNode } from "react";
 import { useState } from "react";
 import type { Answer, BarrageOrder, BarrageTarget, Command, GameContent, GameEvent, GameState, HexId, Question, Side, SiteKind, Unit } from "@desert/engine";
-import { absorbed, answerError, barrageTargets, elementType, knownTarget, landGuns, shoreGuns } from "@desert/engine";
+import { absorbed, answerError, barrageTargets, elementType, knownTarget, landGuns, optionalInAssault, sentIn, shoreGuns } from "@desert/engine";
 import { AIR_TARGETS, hexName, squadronName, vehicleName } from "../describe";
 import { things } from "../plurals";
 import { AirQuestion, isAirQuestion } from "./AirQuestions";
@@ -69,7 +69,7 @@ export function Buttons({ p, answer, label }: { p: Props; answer: Answer; label:
   return (
     <div className="actions">
       <button className="secondary" onClick={() => p.dispatch({ type: "Answer", side: p.human, answer: { ...p.question.suggested, rest: true } })}>
-        Decide this and the rest for me
+        Decide all questions like this for me
       </button>
       <button disabled={!!error} onClick={() => p.dispatch({ type: "Answer", side: p.human, answer })}>
         {label}
@@ -742,6 +742,10 @@ function Assignment(p: Of<"assignment">) {
   const [antiArmor, setAntiArmor] = useState<readonly number[]>(q.suggested.antiArmor);
   const [assault, setAssault] = useState<readonly number[]>(q.suggested.assault);
   const sum = (list: readonly number[], f: (r: (typeof q.rows)[number]) => number) => round(q.rows.reduce((n, r, i) => n + list[i]! * f(r), 0));
+  // Points of a unit that attack elsewhere count as well, and are not known here.
+  const entry = (r: (typeof q.rows)[number]) => state.units[r.unitId]?.elements[r.at];
+  const split = q.rows.some((r) => (entry(r)?.toe ?? r.toe) > r.toe);
+  const sent = sentIn(q.rows.map((r, i) => ({ toe: r.toe, goes: antiArmor[i]! + assault[i]!, optional: !!entry(r) && optionalInAssault(elementType(content, entry(r)!)) })));
   const pinned = [...new Set(q.rows.map((r) => r.unitId))].flatMap((id) => state.units[id]?.elements.flatMap((e, i) => (e.pinned && e.toe > 0 && elementType(content, e).kind !== "hq" ? [elementName(content, state.units[id], i)] : [])) ?? []);
   return (
     <div className="battle">
@@ -797,6 +801,11 @@ function Assignment(p: Of<"assignment">) {
       <p>
         In raw points: {sum(antiArmor, (r) => r.antiArmor)} at armor, {sum(assault, (r) => r.rating)} in the close assault.
       </p>
+      {q.attacking && !split && sent.probe && (
+        <p className="warn">
+          Only {sent.going} of the {sent.able} points that could go are sent in, less than half: this will be a <Term id="probe">probe</Term>.
+        </p>
+      )}
       {pinned.length > 0 && <p className="hint">Pinned by the barrage and out of this fight: {pinned.join(", ")}.</p>}
       <Buttons p={p} answer={{ ask: "assignment", antiArmor, assault }} label="Into battle" />
     </div>
