@@ -6,6 +6,7 @@ import type { CombatOrders, GameEvent, GameState } from "@desert/engine";
 import { createGame, neighbourIds, viewFor } from "@desert/engine";
 import { addBattles, EMPTY } from "../src/chronicle.js";
 import { battlesOf, reportsOf } from "../src/combatReport.js";
+import { calledOff } from "../src/session.js";
 import { CombatReportWindow } from "../src/panels/CombatReport.js";
 
 const { state } = createGame(demoContent, 1);
@@ -23,6 +24,12 @@ const make = (events: GameEvent[], human: "axis" | "commonwealth" = "axis", off:
   reportsOf(demoContent, { before: viewFor(before, human, demoContent).state, orders: [orders], events }, after, human, off, 1);
 
 describe("after-combat report", () => {
+  it("does not call an assault off that was fought before the combat stopped for a choice", () => {
+    expect(calledOff(orders, [assault(), spent], before)).toEqual([]);
+    expect(calledOff(orders, [spent], before)).toEqual([target]);
+    expect(calledOff(orders, [spent], state)).toEqual([]);
+  });
+
   it("names the winner, the price and the reasons", () => {
     const [r] = make([spent, assault(), retreat]);
     expect(r!.verdict).toContain("Axis victory");
