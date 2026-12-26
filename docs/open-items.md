@@ -21,7 +21,7 @@
 - Air war: bombing ports, mines, flak, strafing, parachute drops, new ground units, when to turn back; bombing roads and railways on purpose.
 - Captured planes: the captor may also wreck them instead of flying them (35.27); there is no order for that yet, so they are always flown.
 - Air Game with simple supply: bombing supply units, flying supply forward, where to keep depots.
-- In an advance the whole stack stays in a scoring place while the enemy is within six hexes, so armour can sit in a town through an offensive. Letting all but the weakest unit go (d781dc1, taken back) left towns beside the enemy empty two to four times as often: who may leave has to depend on how strong the enemy around the place is.
+- The Special Air Service rides with a desert raider only when one happens to stand in its hex. Sending a raider to fetch it was tried and set aside: next to an enemy airfield the commandos never get off to raid it, and on the way they are lost with the raider to spotting rolls or caught at the front; it needs a route clear of enemy zones of control while they are aboard.
 - Recovering abandoned vehicles, blowing up supplies when falling back, setting up its own forces, diverting convoys.
 
 ## Game
