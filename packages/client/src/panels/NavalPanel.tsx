@@ -98,7 +98,7 @@ export function NavalPanel(p: Props) {
           {now ? "This week's ships" : "Next week's ships"} (Game-Turn {turn}, {turnDate(turn)}).
         </strong>{" "}
         Decide what the <Term id="axisConvoyFull">supply ships</Term> from Europe carry and which African ports they sail to.{" "}
-        {now ? "These sail at once; next week's plan follows." : "This week's ships are already under way."} A good plan is filled in. If you are not sure,
+        {now ? `These sail at once${turn < content.scenario.lastTurn ? "; next week's plan follows" : ""}.` : "This week's ships are already under way."} A good plan is filled in. If you are not sure,
         accept it.
       </p>
 
@@ -199,7 +199,7 @@ export function NavalPanel(p: Props) {
             Back to the suggested plan
           </button>
         )}
-        <button disabled={over} onClick={send}>
+        <button data-teach="shipsGo" disabled={over} onClick={send}>
           {changed ? "Send my plan" : "Accept the suggested plan"}
         </button>
       </div>

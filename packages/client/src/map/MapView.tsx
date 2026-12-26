@@ -22,7 +22,7 @@ import { Geography } from "./geography";
 import type { Details, DetailTile } from "./ground";
 import { drawDetails, groundCanvas } from "./ground";
 import { hexAt, hexCenter, hexCorners, HEX_SIZE } from "./layout";
-import { drawLines, drawView } from "./lines";
+import { drawLines, drawView, outline, trace } from "./lines";
 import { Sky } from "./sky";
 import type { Layer, ViewData } from "./views";
 
@@ -377,6 +377,12 @@ function drawOverlay(g: Graphics, p: MapViewProps) {
   }
   if (p.reach) {
     for (const id of p.reach.cost.keys()) g.poly(hexCorners(id, 1.5)).fill(p.placing ? { color: 0x5fd06a, alpha: 0.35 } : { color: 0xffffff, alpha: 0.3 });
+    // Pale on pale sand, the colour alone does not show where the reach ends.
+    const edge = p.placing ? [] : outline(new Set(p.reach.cost.keys()));
+    for (const line of edge) trace(g, line);
+    if (edge.length > 0) g.stroke({ width: 5, color: 0xffffff, alpha: 0.7, join: "round" });
+    for (const line of edge) trace(g, line);
+    if (edge.length > 0) g.stroke({ width: 2.5, color: 0x1f4f8a, alpha: 0.9, join: "round" });
   }
   for (const id of p.targets) g.poly(hexCorners(id, 2)).stroke({ width: 2.5, color: 0xd0402a, alpha: 0.9 });
   for (const id of p.obligations) g.poly(hexCorners(id, 4)).stroke({ width: 2, color: 0xff9d00 });

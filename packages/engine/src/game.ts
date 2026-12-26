@@ -35,7 +35,7 @@ import { finishSetup, loadSetup, placeSetup, reorganizeSetup, resetSetup, setupD
 import type { HexId } from "./hex.js";
 import { neighbourIds, canonicalHexId, hexDistance, isMapHex } from "./hex.js";
 import { mapIndex } from "./map-index.js";
-import { canMove, cpBudget, endsOnRoad, enemyCombatHexes, fitsStack, legalDestinations, reachableHexes, pathTo, reactionCandidates, reactionHexes, retreatHexes, sharingMoveMaps, zocMap } from "./movement.js";
+import { canMove, cpBudget, enemyCombatHexes, fitsStack, legalDestinations, reachableHexes, pathTo, reactionCandidates, reactionHexes, noteRoad, retreatHexes, sharingMoveMaps, zocMap } from "./movement.js";
 import { giveUp, sendCaptured } from "./captured.js";
 import { captureConvoysAt, captureLoneConvoys, convoyOrderError, convoysReact, hasConvoys, moveConvoys, resetConvoys } from "./convoys.js";
 import { blowDump, blowError, destroyPipelinesAt, poisonError, poisonWell, siphon, siphonError } from "./fieldworks.js";
@@ -44,7 +44,7 @@ import { emergencyFlight, moveSquadron, moveSquadronError, transferError, transf
 import { assignStrategic, maltaLevels, maltaRaid, maltaRaidError, maltaRaidPossible, offMapRebuild, rebaseBombers, recoverStrategic, strategicCandidates, strategicError } from "./air.js";
 import { airAvailable, airMissionError, airReinforcements, airWithdrawals, pilotArrivals, assignAirMissions, createAir, flyMissions, maintainAircraft, overrunSquadrons, portsRecover, sandstormOnBases, squadronsReady } from "./air.js";
 import { airlift, airliftError, bringRollingStock, cancelTravel, carryOut, orderTravel, passRail, rollingStockError, travelError } from "./travel.js";
-import { coasterError, orderCoaster, sailCoasters, coastalShipping, openBizerta, openLanes, initShipping, navalPlanError, navalStage, planNaval, railHaul, rearDeliveries, resetPorts, unloadShips } from "./shipping.js";
+import { coasterError, orderCoaster, sailCoasters, coastalShipping, openBizerta, sailableLanes, initShipping, navalPlanError, navalStage, planNaval, railHaul, rearDeliveries, resetPorts, unloadShips } from "./shipping.js";
 import {
   abstractTruckLosses,
   captureDumpsAt,
@@ -1038,7 +1038,7 @@ function startTurn(d: Draft, arrivals: boolean) {
     offMapRebuild(d);
     rebaseBombers(d);
     maltaAaDiversion(d);
-    const lanes = openLanes(d.content, turn, d.s as GameState).map((l) => l.id);
+    const lanes = sailableLanes(d.content, turn, d.s as GameState).map((l) => l.id);
     const squadrons = strategicCandidates(d.content, d.s as GameState, lanes);
     if (squadrons.length > 0 && lanes.length > 0) {
       d.s.pending = { kind: "strategicAir", side: "commonwealth", squadrons, lanes };
@@ -1051,7 +1051,7 @@ function startTurn(d: Draft, arrivals: boolean) {
 /** The Axis may send fighters from Italy, Sicily and Crete to cover its convoys (40.24). */
 function axisStrategic(d: Draft) {
   if (d.s.air) {
-    const lanes = openLanes(d.content, d.s.clock.turn, d.s as GameState).map((l) => l.id);
+    const lanes = sailableLanes(d.content, d.s.clock.turn, d.s as GameState).map((l) => l.id);
     const squadrons = strategicCandidates(d.content, d.s as GameState, lanes, "axis");
     if (squadrons.length > 0 && lanes.length > 0) {
       d.s.pending = { kind: "strategicAir", side: "axis", squadrons, lanes };
@@ -1404,8 +1404,7 @@ function moveUnit(d: Draft, unitId: string, to: string, side: Side, reacting: bo
   m.hex = to;
   m.movedThisSegment = true;
   m.engaged = false;
-  if (endsOnRoad(content, state, unit, path[path.length - 2]!, to)) m.onRoad = true;
-  else delete m.onRoad;
+  noteRoad(content, state, m, unit, path[path.length - 2]!, to);
   d.events.push({ type: "UnitMoved", unitId, path, cpCost: cost, cohesionLoss });
   if (unit.raider) {
     afterRaiderMove(d, m, path, cost);

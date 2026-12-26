@@ -1,5 +1,6 @@
 /**
- * The tutorial: the practice battle played for real, with a coach who says what to do next and why.
+ * The first tutorial, and what all of them share: a practice battle played for real, with a coach who says what to do
+ * next and why. The other lessons are in tutorialSupply.ts and tutorialAir.ts; lessons.ts lists them all.
  *
  * The coach never holds the player back. It looks at the game after every change: a step is over when the player has
  * done what it asks, or when the game has gone past it. So whatever the player does, the coach catches up.
@@ -7,7 +8,7 @@
  * In the texts **bold** names something on the screen, and a link is a rule word with its hover bubble.
  */
 import type { GameContent, GameState, HexId } from "@desert/engine";
-import { hexDistance } from "@desert/engine";
+import { hexDistance, zocObligations } from "@desert/engine";
 import { TUTORIAL_HEXES } from "@desert/content";
 import type { MapViewId } from "./map/views";
 import type { OrdersDraft } from "./panels/DecisionPanel";
@@ -30,7 +31,7 @@ type Text = string | ((s: Scene) => string);
 
 export interface Step {
   readonly id: string;
-  readonly title: string;
+  readonly title: Text;
   readonly text: Text;
   /** Hexes ringed on the map. */
   readonly hexes?: (s: Scene) => readonly HexId[];
@@ -48,30 +49,47 @@ export interface Step {
   readonly about?: readonly string[];
 }
 
-const H = TUTORIAL_HEXES;
-const SIDE = "axis";
-const TANKS = "tut-tanks";
-const INFANTRY = "tut-infantry";
-const GUNS = "tut-guns";
+export const H = TUTORIAL_HEXES;
+export const SIDE = "axis";
+export const TANKS = "tut-tanks";
+export const INFANTRY = "tut-infantry";
+export const GUNS = "tut-guns";
 
-const mine = (s: Scene, kind: string) => !s.busy && s.state.pending.kind === kind && "side" in s.state.pending && s.state.pending.side === SIDE;
-const over = (s: Scene) => s.state.pending.kind === "gameOver";
-const after = (stage: number) => (s: Scene) => over(s) || s.state.clock.stage > stage;
+export const mine = (s: Scene, kind: string) => !s.busy && s.state.pending.kind === kind && "side" in s.state.pending && s.state.pending.side === SIDE;
+export const over = (s: Scene) => s.state.pending.kind === "gameOver";
+export const after = (stage: number) => (s: Scene) => over(s) || s.state.clock.stage > stage;
 /** The player's own movement and combat of a Stage are over. */
-const turnOver = (s: Scene) => {
+export const turnOver = (s: Scene) => {
   const { pending, clock } = s.state;
   return pending.kind === "gameOver" || (pending.kind === "patrol" && pending.side === SIDE) || (clock.half === 1 && clock.activeSide !== SIDE);
 };
-const past = (stage: number) => (s: Scene) => after(stage)(s) || (s.state.clock.stage === stage && turnOver(s));
+export const past = (stage: number) => (s: Scene) => after(stage)(s) || (s.state.clock.stage === stage && turnOver(s));
 
-const enemiesAt = (s: Scene, hex: HexId) => Object.values(s.state.units).filter((u) => u.side !== SIDE && u.hex === hex);
-const ownAt = (s: Scene, hex: HexId) => Object.values(s.state.units).filter((u) => u.side === SIDE && u.hex === hex);
+export const enemiesAt = (s: Scene, hex: HexId) => Object.values(s.state.units).filter((u) => u.side !== SIDE && u.hex === hex);
+export const ownAt = (s: Scene, hex: HexId) => Object.values(s.state.units).filter((u) => u.side === SIDE && u.hex === hex);
+/** Enemy hexes that units who have just moved up must attack in this round, or they fall back. */
+export const pressed = (s: Scene): HexId[] =>
+  s.state.pending.kind !== "gameOver" && Object.values(s.state.units).some((u) => u.side === SIDE && u.movedThisSegment) ? zocObligations(s.content, s.state, SIDE).map((o) => o.hex) : [];
+/** What to say about them at the end of a step on something else. */
+export const warned = (s: Scene): string => (pressed(s).length ? " Mind that you have moved up beside an enemy: attack him with **Go to combat** first, or your units there fall back." : "");
+/** The enemy stopped right beside the hex just won. */
+export const hold = (stage: number): Step => ({
+  id: "hold",
+  title: "Do not stop here",
+  text: "The enemy has stopped right beside you. A unit that moves up to an enemy has to attack him in the same round, or it falls back and leaves the village again. So press **Go to combat** once more, and attack the ringed hex with the units beside it. You may bring up the others first. If you want to save your strength, tick **Probe only**.",
+  hexes: pressed,
+  parts: ["fight", "keep", "resolve"],
+  about: ["movement", "combat", "battle"],
+  done: (s) => s.reading !== "battle" && pressed(s).length === 0,
+  gone: past(stage),
+});
+
 const taken = (s: Scene) => enemiesAt(s, H.village).length === 0;
-const near = (s: Scene, id: string, hex: HexId) => {
+export const near = (s: Scene, id: string, hex: HexId) => {
   const u = s.state.units[id];
   return !u || hexDistance(u.hex, hex) <= 1;
 };
-const hexOf = (s: Scene, id: string): HexId[] => (s.state.units[id] ? [s.state.units[id]!.hex] : []);
+export const hexOf = (s: Scene, id: string): HexId[] => (s.state.units[id] ? [s.state.units[id]!.hex] : []);
 /** The own supply unit furthest forward. */
 const supplyHex = (s: Scene): HexId | null =>
   Object.values(s.state.supply)
@@ -218,6 +236,7 @@ export const STEPS: readonly Step[] = [
     done: (s) => ownAt(s, H.village).length > 0,
     gone: past(1),
   },
+  hold(1),
   {
     id: "cohesion",
     title: "Bir Nuri is yours",
@@ -324,7 +343,8 @@ export const STEPS: readonly Step[] = [
   {
     id: "alone",
     title: "The last Stage is yours",
-    text: "Now do it without me. If you want more than Bir Nuri, go for **Ras Selim**, at the eastern end of the road. Move, **Go to combat**, click the target, tick your units, **Resolve combat**, and on to the next round. Do not leave Bir Nuri empty if the enemy is near. When you have done enough, press **Finish moving and fighting**.",
+    text: (s) =>
+      `Now do it without me. If you want more than Bir Nuri, go for **Ras Selim**, at the eastern end of the road. Move, **Go to combat**, click the target, tick your units, **Resolve combat**, and on to the next round. Do not leave Bir Nuri empty if the enemy is near. When you have done enough, press **Finish moving and fighting**.${warned(s)}`,
     hexes: () => [H.far],
     about: ["computer", "initiative", "movement", "combat", "battle", "stage"],
     done: over,
@@ -333,16 +353,16 @@ export const STEPS: readonly Step[] = [
     id: "end",
     title: "That was the tutorial",
     text: (s) =>
-      `${s.state.result?.winner === SIDE ? "Well done. " : "The enemy has Bir Nuri at the end, but you know how it works now. "}${s.state.result?.winner === SIDE ? `${s.state.result.level}. ` : ""}Good to play next is **The Italian Advance into Egypt**, with the button **Beginner**: the same rules, with whole divisions. The [Logistics Game](logisticsGame) and the [Air Game](airGame) can wait until you want more to look after.`,
+      `${s.state.result?.winner === SIDE ? "Well done. " : "The enemy has Bir Nuri at the end, but you know how it works now. "}${s.state.result?.winner === SIDE ? `${s.state.result.level}. ` : ""}Good to play next is **The Italian Advance into Egypt**, with the button **Beginner**: the same rules, with whole divisions. The [Logistics Game](logisticsGame) and the [Air Game](airGame) can wait until you want more to look after, and each has a tutorial of its own on the start page.`,
     about: ["battle", "stage"],
     done: () => false,
   },
 ];
 
 /** The first step from `from` on that is neither done nor out of date. Steps with a "Next" button wait for it. */
-export function advance(from: number, s: Scene): number {
+export function advance(steps: readonly Step[], from: number, s: Scene): number {
   let i = from;
-  while (i < STEPS.length - 1 && (STEPS[i]!.done?.(s) || STEPS[i]!.gone?.(s))) i++;
+  while (i < steps.length - 1 && (steps[i]!.done?.(s) || steps[i]!.gone?.(s))) i++;
   return i;
 }
 
@@ -361,6 +381,9 @@ const ASIDES: Readonly<Record<string, Word>> = {
   retreatBeforeAssault: { title: "You are being attacked", text: "The enemy is about to assault. You may [fall back](retreatBeforeAssault) and give up the ground, or stand and fight. To stand, tick nobody and press **Confirm**." },
   reserveRelease: { title: "Units in reserve", text: "Units you placed in [reserve](reserve) may be released now, to move and fight late in the Stage." },
   question: { title: "A choice of yours", text: "The rules leave this choice to you. The window tells you what it is about." },
+  navalConvoys: { title: "Ships for the army", text: "You decide what the [supply ships](axisConvoyFull) of the week carry. A good plan is filled in, so you may simply accept it." },
+  convoys: { title: "Truck convoys", text: "Your [truck convoys](truckConvoy) may load, drive and unload now. If you are not sure, press **Let the quartermaster drive**." },
+  airMissions: { title: "The planes", text: "Your planes may fly now, before the troops move. If you are not sure, press **Let the computer plan the air war**." },
   patrol: { title: "Patrols", text: "You made no assault in this Stage, so you may send [patrols](patrol) to find out what stands near you. Or press **No patrols**." },
   combat: { title: "Combat", text: "You are in the combat part of this round. Click an enemy hex with a red outline to attack it, or go on with the button at the right." },
 };
@@ -371,5 +394,6 @@ export function wordOf(step: Step, s: Scene): Word & { readonly aside: boolean }
   const now = s.reading ?? (p.kind === "gameOver" ? null : s.busy || p.side !== SIDE ? "computer" : p.kind);
   const aside = now && step.about && !step.about.includes(now) ? ASIDES[now] : undefined;
   if (aside) return { ...aside, aside: true };
-  return { title: step.title, text: typeof step.text === "string" ? step.text : step.text(s), aside: false };
+  const said = (t: Text) => (typeof t === "string" ? t : t(s));
+  return { title: said(step.title), text: said(step.text), aside: false };
 }

@@ -11,6 +11,9 @@ export const SIDE_NAMES: Record<Side, string> = { axis: "Axis", commonwealth: "C
 
 const BASE_NAMES: Readonly<Record<string, string>> = { airfield: "airfield", strip: "landing strip", basin: "flying boat basin", alighting: "alighting area" };
 
+/** The Availability Levels of a raid on Malta, as the page writes them. */
+export const RAID_LEVELS = ["none", "I", "II", "III", "IV"];
+
 /** Squadrons by the names of the time; those raised during the game have only a number. */
 export const squadronName = (id: string): string => id.replace(/^(?:ax|cw)-new-/, "New ").replace(/-/g, " ");
 
@@ -155,6 +158,40 @@ export const MISSION_NAMES: Record<AirMissionKind, string> = {
   drop: "supply drop",
 };
 
+/** What the result of an attack from the air means for its target. */
+export function strikeResult(target: AirTargetKind, mission: "bomb" | "strafe", n: number): string {
+  if (n <= 0) return "no effect";
+  const dice = `${n} ${n === 1 ? "die" : "dice"}`;
+  switch (target) {
+    case "units":
+      return mission === "bomb" ? `pins up to ${n} ${n === 1 ? "battalion" : "battalions"} (tanks and guns count double)` : `up to ${n} TOE of infantry lost`;
+    case "convoy":
+    case "trucks":
+      return `up to ${n} Truck ${n === 1 ? "Point" : "Points"} lost`;
+    case "dump":
+      return `${mission === "strafe" ? n * 10 : n}% destroyed`;
+    case "facility":
+      return `down ${n} ${n === 1 ? "level" : "levels"}`;
+    case "port":
+      return `works ${n} ${n === 1 ? "level" : "levels"} worse for now`;
+    case "planes":
+      return `${dice} of planes hit`;
+    case "tanks":
+      return `${dice} of armor points lost`;
+    case "flak":
+      return `up to ${n} ${n === 1 ? "point" : "points"} lost`;
+    case "fortification":
+      return "hit";
+    case "pipeline":
+      return n >= 2 ? "cut" : "no effect";
+    case "road":
+    case "railroad":
+      return "cut";
+    default:
+      return `result ${n}`;
+  }
+}
+
 /** What air missions are flown against, in words. */
 export const AIR_TARGETS: Readonly<Record<AirTargetKind, string>> = {
   units: "troops",
@@ -189,8 +226,8 @@ function aboardText(a: ConvoyMakeUp): string {
   const parts = [
     a.units ? `${a.units} supply unit(s)` : "",
     a.depots ? `${a.depots} depot(s)` : "",
-    a.points ? `${a.points} motorization points` : "",
-    ...(["tanks", "infantry", "guns", "cars"] as const).map((k) => (a.people[k] ? `${a.people[k]} ${people[k]} replacement points` : "")),
+    a.points ? `${a.points} motorization point(s)` : "",
+    ...(["tanks", "infantry", "guns", "cars"] as const).map((k) => (a.people[k] ? `${a.people[k]} ${people[k]} replacement point(s)` : "")),
   ].filter(Boolean);
   return parts.join(", ") || "empty";
 }
@@ -251,8 +288,8 @@ function wording(e: GameEvent, state: GameState, content: GameContent, human: Si
       return `${SIDE_NAMES[e.side]} supply for Game-Turn ${e.turn}: ${e.count} supply unit(s)${e.depots ? ` and ${e.depots} depot(s)` : ""}.`;
     case "SupplyConvoySailed": {
       const lane = content.scenario.logistics?.lanes?.find((l) => l.id === e.lane)?.name ?? `lane ${e.lane}`;
-      const load = [e.units > 0 ? `${e.units} supply unit(s)` : "", e.depots ? `${e.depots} depot(s)` : "", e.points > 0 ? `${e.points} motorization points` : ""].filter(Boolean).join(" and ") || "replacements";
-      const lost = [e.unitsLost > 0 ? `${e.unitsLost} supply unit(s)` : "", e.depotsLost ? `${e.depotsLost} depot(s)` : "", e.pointsLost > 0 ? `${e.pointsLost} motorization points` : ""].filter(Boolean).join(" and ");
+      const load = [e.units > 0 ? `${e.units} supply unit(s)` : "", e.depots ? `${e.depots} depot(s)` : "", e.points > 0 ? `${e.points} motorization point(s)` : ""].filter(Boolean).join(" and ") || "replacements";
+      const lost = [e.unitsLost > 0 ? `${e.unitsLost} supply unit(s)` : "", e.depotsLost ? `${e.depotsLost} depot(s)` : "", e.pointsLost > 0 ? `${e.pointsLost} motorization point(s)` : ""].filter(Boolean).join(" and ");
       return `The Axis convoy ${lane} sailed with ${load}${lost ? `; ${lost} were sunk` : e.lostPercent > 0 ? "; it was hit but lost none of these" : ""}.`;
     }
     case "ReplacementsSunk":
@@ -274,7 +311,7 @@ function wording(e: GameEvent, state: GameState, content: GameContent, human: Si
     case "ConvoyRecon":
       return `Commonwealth reconnaissance over convoy lane ${e.lane} (${e.planes} plane(s), roll ${e.roll}) ${e.located ? `found a convoy${e.aboard ? `: ${aboardText(e.aboard)}` : ""}` : "found nothing"}.`;
     case "ConvoyStrike":
-      return `Commonwealth bombers struck the convoy on lane ${e.lane}: ${e.flakDestroyed} of ${e.bombers} shot down, ${e.bombPoints} bomb points (roll ${e.roll}), ${e.lostPercent}% of the cargo lost.`;
+      return `Commonwealth bombers struck the convoy on lane ${e.lane}: ${e.flakDestroyed} of ${e.bombers} shot down, ${e.bombPoints} bomb point(s) (roll ${e.roll}), ${e.lostPercent}% of the cargo lost.`;
     case "SquadronMoved":
       return `${SIDE_NAMES[e.side]} squadron ${squadronName(e.squadronId)} moved from ${at(e.from)} to ${at(e.to)}.`;
     case "PlanesTransferred":
@@ -287,9 +324,9 @@ function wording(e: GameEvent, state: GameState, content: GameContent, human: Si
     case "EmergencyFlight":
       return `${SIDE_NAMES[e.side]} squadron ${squadronName(e.squadronId)}: ${e.escaped} plane(s) escaped by emergency flight.`;
     case "MaltaRaid":
-      if (e.cancelled) return `The Axis called off its raid on Malta (Availability Level ${e.level}, roll ${e.roll}).`;
-      if (e.bombers + e.fighters === 0) return `Axis raid on Malta (Availability Level ${e.level}, roll ${e.roll}): no planes available.`;
-      return `Axis raid on ${e.at && e.at.length > 0 && e.at[0] !== "Malta" ? `${e.at.join(", ")} on Malta` : "Malta"} (Availability Level ${e.level}, roll ${e.roll}): ${e.bombers} bombers and ${e.fighters} fighters, ${e.actualShare}% of them from the planes in play; ${e.lost} shot down (${e.lostInPlay} of those in play), ${e.levelsLost} air facility level(s) knocked out.`;
+      if (e.cancelled) return `The Axis called off its raid on Malta (Availability Level ${RAID_LEVELS[e.level] ?? e.level}, roll ${e.roll}).`;
+      if (e.bombers + e.fighters === 0) return `Axis raid on Malta (Availability Level ${RAID_LEVELS[e.level] ?? e.level}, roll ${e.roll}): no planes available.`;
+      return `Axis raid on ${e.at && e.at.length > 0 && e.at[0] !== "Malta" ? `${e.at.join(", ")} on Malta` : "Malta"} (Availability Level ${RAID_LEVELS[e.level] ?? e.level}, roll ${e.roll}): ${e.bombers} bombers and ${e.fighters} fighters, ${e.actualShare}% of them from the planes in play; ${e.lost} shot down (${e.lostInPlay} of those in play), ${e.levelsLost} air facility level(s) knocked out.`;
     case "MaltaAaDiverted":
       return `One ${vehicleName(content, e.elementType)} replacement point diverted to Malta: ${e.points} AA Point(s), ${e.total} on the island.`;
     case "MaltaAaLost":
@@ -302,7 +339,10 @@ function wording(e: GameEvent, state: GameState, content: GameContent, human: Si
     case "SquadronWithdrawn":
       return `${SIDE_NAMES[e.side]} squadron ${squadronName(e.squadronId)} (${e.planes} planes, ${e.pilots} pilots) is withdrawn from the theatre.`;
     case "PilotsArrived":
-      return e.ratings.length ? `${SIDE_NAMES[e.side]} ${e.nation} pilots arrive, rated ${e.ratings.join(", ")}.` : `No new ${e.nation} pilots this month (roll ${e.roll}).`;
+      {
+      const nation = e.nation.charAt(0).toUpperCase() + e.nation.slice(1);
+      return e.ratings.length ? `${nation} pilots arrive, rated ${e.ratings.join(", ")}.` : `No new ${nation} pilots this month (roll ${e.roll}).`;
+    }
     case "AirReinforcements":
       return `${e.count} ${SIDE_NAMES[e.side]} ${content.rules.air?.aircraft[e.type_]?.name ?? e.type_} arrived.`;
     case "RommelRaid":
@@ -336,11 +376,11 @@ function wording(e: GameEvent, state: GameState, content: GameContent, human: Si
     case "AirCombat":
       return `Air combat over ${at(e.hex)}: Axis lost ${e.lost.axis} plane(s), Commonwealth ${e.lost.commonwealth}.`;
     case "Flak":
-      return `${SIDE_NAMES[e.side]} flak at ${at(e.hex)} (${e.points} points): ${e.destroyed} plane(s) shot down, ${e.aborted} turned back.`;
+      return `${SIDE_NAMES[e.side]} flak at ${at(e.hex)} (${e.points} point(s)): ${e.destroyed} plane(s) shot down, ${e.aborted} turned back.`;
     case "AirStrike":
-      return `${SIDE_NAMES[e.side]} ${e.mission === "bomb" ? "bombed" : "strafed"} ${AIR_TARGETS[e.targetKind]} at ${at(e.hex)} (${e.strength} ${e.mission === "bomb" ? "bomb" : "TacAir"} points, roll ${e.roll}): result ${e.result}.`;
+      return `${SIDE_NAMES[e.side]} ${e.mission === "bomb" ? "bombed" : "strafed"} ${AIR_TARGETS[e.targetKind]} at ${at(e.hex)} (${e.strength} ${e.mission === "bomb" ? "bomb" : "TacAir"} point(s), roll ${e.roll}): ${strikeResult(e.targetKind, e.mission, e.result)}.`;
     case "SiteShelled":
-      return `${e.ship ? (state.ships.find((s) => s.id === e.ship)?.name ?? e.ship) : `${SIDE_NAMES[e.side]} guns`} fired at ${AIR_TARGETS[e.site]} at ${at(e.hex)} (${e.strength} points, roll ${e.roll}): ${e.result <= 0 ? "no effect" : e.site === "dump" ? `${e.result}% destroyed` : e.site === "facility" ? `down ${e.result} ${e.result === 1 ? "level" : "levels"}` : e.site === "fortification" ? "hit" : "destroyed"}.`;
+      return `${e.ship ? (state.ships.find((s) => s.id === e.ship)?.name ?? e.ship) : `${SIDE_NAMES[e.side]} guns`} fired at ${AIR_TARGETS[e.site]} at ${at(e.hex)} (${e.strength} point(s), roll ${e.roll}): ${e.result <= 0 ? "no effect" : e.site === "dump" ? `${e.result}% destroyed` : e.site === "facility" ? `down ${e.result} ${e.result === 1 ? "level" : "levels"}` : e.site === "fortification" ? "hit" : "destroyed"}.`;
     case "AirRecon":
       return `${SIDE_NAMES[e.side]} air reconnaissance over ${at(e.hex)} found ${e.revealed} unit(s).`;
     case "AirRefit":
@@ -560,15 +600,15 @@ function wording(e: GameEvent, state: GameState, content: GameContent, human: Si
     case "WreckDestroyed":
       return `${SIDE_NAMES[e.by]} destroyed ${e.toe} captured ${content.elementTypes[e.elementType]?.name ?? "vehicle"} point(s) at ${at(e.hex)}.`;
     case "ReserveSent":
-      return `${e.toe} ${content.elementTypes[e.elementType]?.name ?? "tank"} points go to ${name(e.unitId)}.`;
+      return `${e.toe} ${content.elementTypes[e.elementType]?.name ?? "tank"} point(s) go to ${name(e.unitId)}.`;
     case "UpgradeSent":
-      return `${e.toe} replacement points are on their way to upgrade ${part(e.unitId, e.memberId)}.`;
+      return `${e.toe} replacement point(s) are on their way to upgrade ${part(e.unitId, e.memberId)}.`;
     case "UnitUpgraded":
       return `${part(e.unitId, e.memberId)}: ${e.toe} TOE point(s) upgraded.`;
     case "RefitStarted":
-      return `${part(e.unitId, e.memberId)} begins to refit with ${e.toe} ${content.elementTypes[e.elementType]?.name ?? "gun"} points.`;
+      return `${part(e.unitId, e.memberId)} begins to refit with ${e.toe} ${content.elementTypes[e.elementType]?.name ?? "gun"} point(s).`;
     case "RefitEnded":
-      return e.toe > 0 ? `${part(e.unitId, e.memberId)} has its ${e.toe} new ${content.elementTypes[e.elementType]?.name ?? "gun"} points.` : `The refit of ${part(e.unitId, e.memberId)} is broken off.`;
+      return e.toe > 0 ? `${part(e.unitId, e.memberId)} has its ${e.toe} new ${content.elementTypes[e.elementType]?.name ?? "gun"} point(s).` : `The refit of ${part(e.unitId, e.memberId)} is broken off.`;
     case "MakeUpShrank":
       return `The make-up of ${name(e.unitId)} has changed: it gives up ${e.excess} unit${e.excess === 1 ? "" : "s"} before the Commonwealth moves.`;
     case "Unassigned":
@@ -609,8 +649,8 @@ function wording(e: GameEvent, state: GameState, content: GameContent, human: Si
     case "OnFoot":
       return `${name(e.unitId)} has lost trucks it needs and goes on on foot.`;
     case "BreakdownCheck":
-      if (e.trucks) return e.toeLost > 0 ? `${name(e.unitId)}: ${e.toeLost} of its own truck point(s) broke down (${e.points} breakdown points, roll ${e.roll}).` : `The trucks of ${name(e.unitId)} drove on without a breakdown (${e.points} breakdown points, roll ${e.roll}).`;
-      return e.toeLost > 0 ? `${name(e.unitId)}: ${e.toeLost} vehicle TOE point(s) broke down (${e.points} breakdown points, roll ${e.roll}).` : `${name(e.unitId)} drove on without a breakdown (${e.points} breakdown points, roll ${e.roll}).`;
+      if (e.trucks) return e.toeLost > 0 ? `${name(e.unitId)}: ${e.toeLost} of its own truck point(s) broke down (${e.points} breakdown point(s), roll ${e.roll}).` : `The trucks of ${name(e.unitId)} drove on without a breakdown (${e.points} breakdown point(s), roll ${e.roll}).`;
+      return e.toeLost > 0 ? `${name(e.unitId)}: ${e.toeLost} vehicle TOE point(s) broke down (${e.points} breakdown point(s), roll ${e.roll}).` : `${name(e.unitId)} drove on without a breakdown (${e.points} breakdown point(s), roll ${e.roll}).`;
     case "VehiclesAbandoned":
       return `${name(e.unitId)} left ${e.toe} vehicle and gun point(s)${e.trucks ? ` and ${e.trucks} truck point(s)` : ""} in the salt marsh at ${at(e.hex)} and went on on foot.`;
     case "VehiclesRecovered":

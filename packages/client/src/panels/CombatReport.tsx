@@ -63,7 +63,7 @@ function Rows({ rows, own }: { rows: readonly ReportRow[]; own: boolean }) {
 
 function Report({ content, report: r, human }: { content: GameContent; report: CombatReport; human: Side }) {
   const enemy = otherSide(human);
-  const part = (side: Side) => (side === r.attacker ? "attacking" : "defending");
+  const part = (side: Side) => (r.roles ?? ["attacking", "defending"])[side === r.attacker ? 0 : 1];
   return (
     <article className={`combat-report ${r.tone}`} aria-label={hexName(content, r.hex)}>
       <h3>{r.verdict}</h3>

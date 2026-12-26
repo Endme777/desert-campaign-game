@@ -42,10 +42,10 @@ const WEATHER_HERE: Record<WeatherKind, string> = {
   rainstorm: "Rainstorm: roads count as tracks, wadis and rivers flooded",
 };
 
-/** What we know of an enemy unit: nothing but its designation until a patrol reports. */
+/** What we know of an enemy unit: nothing but its designation until a patrol or a plane reports. */
 export function intelText(r: IntelReport | undefined): string {
   if (!r) return "strength unknown";
-  return `patrol report, Game-Turn ${r.turn} Stage ${r.stage}: ${r.kind}${r.motorized ? ", motorized" : ""}, about ${r.toe} TOE`;
+  return `scouting report, Game-Turn ${r.turn} Stage ${r.stage}: ${r.kind}${r.motorized ? ", motorized" : ""}, about ${r.toe} TOE`;
 }
 
 /** Compass names in the order of DIRECTIONS. */

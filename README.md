@@ -15,7 +15,8 @@ Alamein in October 1942, the same battle with the long retreat after it, and the
 whole war up to December 1942, from September 1940 or from March 1941.
 
 New to it? **Start the tutorial** on the start page plays a small practice battle with
-you, step by step.
+you, step by step. Two more teach supply (the Logistics Game) and the air war (the Air
+Game).
 
 ## Run it yourself
 

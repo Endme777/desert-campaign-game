@@ -4,7 +4,7 @@ import type { Command, GameContent, GameEvent, GameState, HexId, OptionalRules, 
 import { startNotesFor } from "./startNotes.js";
 import { airAvailable, battleGroupError, isMapHex, logisticsAvailable, otherSide, pathTo, pieceHex, setupAvailable, setupHexes, TOPICS, viewFor } from "@desert/engine";
 import { createAi, DEFAULT_AI_SETTINGS } from "@desert/ai";
-import { availableContent, edition, tutorialContent } from "@desert/content";
+import { availableContent, edition } from "@desert/content";
 import { MapView } from "./map/MapView";
 import { frontLines } from "./map/front";
 import { previewAttack, previewMove } from "./map/preview";
@@ -51,6 +51,8 @@ import { meAt } from "./multi/table";
 import { mayAct, ROLE_INFO, rolesFor, rolesOfDecision, whoseDecision } from "./multi/roles";
 import { WaitFor } from "./multi/WaitFor";
 import { Coach, useCoach } from "./panels/Coach";
+import type { Lesson } from "./lessons";
+import { LESSONS } from "./lessons";
 import { APP_VERSION, downloadBugReport, makeBugReport, readBugReport } from "./bugReport";
 
 const DEFAULT_OPTIONS: Options = { ai: DEFAULT_AI_SETTINGS, animate: true, delayMs: 350, asks: TOPICS };
@@ -63,18 +65,17 @@ interface Running {
   readonly key: number;
   /** Which game this is, for the saves it makes by itself; a game loaded from one of them goes on with it. */
   readonly id: number;
-  /** The practice battle, with the coach. */
-  readonly tutorial?: boolean;
+  /** A practice battle, with the coach. */
+  readonly lesson?: Lesson;
 }
 
 /** In the tutorial the game settles the choices in the middle of a battle by itself. */
 const NO_QUESTIONS: Options["asks"] = [];
 
-/** A game of the tutorial: the same dice every time, so that it goes much the same for everybody. */
-const lesson = (): Running => ({ content: tutorialContent, human: "axis", start: newGame(tutorialContent, 1940), key: Date.now(), id: 0, tutorial: true });
+const start = (lesson: Lesson): Running => ({ content: lesson.content, human: "axis", start: newGame(lesson.content, lesson.seed, lesson.rules), key: Date.now(), id: 0, lesson });
 
 /** The scenario a save or bug report belongs to. */
-const contentOf = (id: string, source: GameContent["source"]) => [...availableContent, tutorialContent].find((c) => c.id === id && c.source === source);
+const contentOf = (id: string, source: GameContent["source"]) => [...availableContent, ...LESSONS.map((l) => l.content)].find((c) => c.id === id && c.source === source);
 
 export function App() {
   const [options, setOptions] = useState<Options>(() => loadOptions(DEFAULT_OPTIONS));
@@ -117,7 +118,7 @@ export function App() {
       <>
       <StartScreen
         onTogether={() => setTogether(true)}
-        onTutorial={() => setGame(lesson())}
+        onTutorial={(lesson) => setGame(start(lesson))}
         options={options}
         onOptions={setOptions}
         visuals={visuals}
@@ -165,7 +166,7 @@ export function App() {
         );
       }}
     >
-      <Game now={now} id={game.id} content={game.content} human={game.human} start={game.start} options={options} onOptions={setOptions} visuals={visuals} onVisuals={setVisuals} onQuit={quit} {...(game.tutorial ? { onLessonAgain: () => setGame(lesson()) } : {})} />
+      <Game now={now} id={game.id} content={game.content} human={game.human} start={game.start} options={options} onOptions={setOptions} visuals={visuals} onVisuals={setVisuals} onQuit={quit} {...(game.lesson ? { lesson: game.lesson, onLessonAgain: () => setGame(start(game.lesson!)) } : {})} />
     </Guard>
   );
 }
@@ -197,7 +198,7 @@ function StartScreen({
   onReport,
 }: {
   onTogether(): void;
-  onTutorial(): void;
+  onTutorial(lesson: Lesson): void;
   options: Options;
   onOptions(o: Options): void;
   visuals: Visuals;
@@ -234,8 +235,17 @@ function StartScreen({
       <div>
       <h2>New here?</h2>
       <div className="panel scenario">
-        <p>Learn by playing: a small practice battle in which every step is explained. You move, attack, look after supply and send a patrol.</p>
-        <button onClick={onTutorial}>Start the tutorial</button>
+        <p>Learn by playing: small practice battles in which every step is explained.</p>
+        <ul className="lessons">
+          {LESSONS.map((l) => (
+            <li key={l.id}>
+              <button className={l.id === "first" ? "" : "secondary"} onClick={() => onTutorial(l)}>
+                {l.id === "first" ? "Start the tutorial" : `Tutorial: ${l.name}`}
+              </button>
+              <span>{l.about}</span>
+            </li>
+          ))}
+        </ul>
       </div>
       <h2>Play with others</h2>
       <div className="panel scenario">
@@ -418,12 +428,12 @@ function StartScreen({
   );
 }
 
-function Game(props: { now: { current: Pick<Session, "state" | "chronicle" | "turnStart"> | null }; id: number; content: GameContent; human: Side; start: Running["start"]; options: Options; onOptions(o: Options): void; visuals: Visuals; onVisuals(v: Visuals): void; onQuit(): void; /** Given in the tutorial: starts it over. */ onLessonAgain?(): void; party?: { readonly table: Table; readonly view: TableView; readonly tools: ReactNode } }) {
+function Game(props: { now: { current: Pick<Session, "state" | "chronicle" | "turnStart"> | null }; id: number; content: GameContent; human: Side; start: Running["start"]; options: Options; onOptions(o: Options): void; visuals: Visuals; onVisuals(v: Visuals): void; onQuit(): void; /** Given in a tutorial, with the way to start it over. */ lesson?: Lesson; onLessonAgain?(): void; party?: { readonly table: Table; readonly view: TableView; readonly tools: ReactNode } }) {
   const { content, options, visuals } = props;
   const HUMAN = props.human;
   const ai = useMemo(() => createAi(otherSide(HUMAN), options.ai, content), [options.ai, content, HUMAN]);
   const { party } = props;
-  const tutorial = !!props.onLessonAgain;
+  const tutorial = !!props.lesson;
   const session = useSession(content, props.start, HUMAN, ai, options.animate, options.delayMs, tutorial ? NO_QUESTIONS : options.asks, party?.table, party?.view.game?.start.on);
   const { state } = session;
   const { now, id: gameId, start } = props;
@@ -516,7 +526,7 @@ function Game(props: { now: { current: Pick<Session, "state" | "chronicle" | "tu
     setSelectedHex(null);
   }, [decisionKey]);
   const [viewId, setViewId] = useState<MapViewId>("none");
-  const coach = useCoach(tutorial ? { content, state, busy: session.busy, selected: picks[0] ?? null, selectedHex, orders, view: viewId, reading: session.fightDone ? "battle" : session.report ? "stage" : null } : null);
+  const coach = useCoach(props.lesson?.steps ?? [], tutorial ? { content, state, busy: session.busy, selected: picks[0] ?? null, selectedHex, orders, view: viewId, reading: session.fightDone ? "battle" : session.report ? "stage" : null } : null);
   const step = STEPS[p.kind];
   const ownWindow = myTurn && step.view === "window";
   const battle = !!combat && !!selectedHex && combat.targets.includes(selectedHex);

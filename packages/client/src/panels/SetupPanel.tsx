@@ -7,7 +7,7 @@ import { useState } from "react";
 import type { Command, GameContent, GameState, HexId, SetupPiece, Side, Supplies, Trucks } from "@desert/engine";
 import { aircraft, attachError, detachError, forReorganizing, loadFraction, mapIndex, mayShareTrucks, pieceHex, setupGroup, setupHexes, setupProblems, setupSwap, setupUnits, totalTrucks } from "@desert/engine";
 import { SquadronControls } from "./Squadrons";
-import { hexName, supplyText } from "../describe";
+import { hexName, squadronName, supplyText } from "../describe";
 import { Term } from "./Term";
 
 const KINDS = ["light", "medium", "heavy"] as const;
@@ -49,7 +49,7 @@ export function pieceName(content: GameContent, state: GameState, piece: SetupPi
     case "squadron": {
       const s = state.air!.squadrons.find((o) => o.id === id)!;
       const planes = s.planes.map((p) => `${p.ready + p.unready} ${aircraft(content, p.type).name} (${p.ready} ready)`).join(", ");
-      return s.pilots.length > 0 ? `${planes}, rated pilots ${s.pilots.join(", ")}` : planes;
+      return `${squadronName(s.id)}: ${planes}${s.pilots.length > 0 ? `, rated pilots ${s.pilots.join(", ")}` : ""}`;
     }
     case "points":
       return `1 point: ${content.elementTypes[setupGroup(content, piece.group).points!.type]!.name}`;

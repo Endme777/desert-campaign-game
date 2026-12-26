@@ -333,7 +333,7 @@ export function searchBack(content: GameContent, goals: readonly HexId[], opt: P
 const ROAD_LIMIT = 5;
 
 /** Hexes where the friends standing on the road keep this unit off it (9.33). Units on foot march around them. */
-function crowdedRoads(content: GameContent, state: GameState, unit: Unit): (hex: HexId) => boolean {
+export function crowdedRoads(content: GameContent, state: GameState, unit: Unit): (hex: HexId) => boolean {
   // With the simple supply rules the roads have no limit, with or without the Air Game (32.9, 47.81).
   if (!state.logistics || moveClass(content, unit) !== "vehicle") return () => false;
   const own = stackPoints(content, unit, null);
@@ -347,6 +347,12 @@ function crowdedRoads(content: GameContent, state: GameState, unit: Unit): (hex:
 export function endsOnRoad(content: GameContent, state: GameState, unit: Unit, from: HexId, to: HexId): boolean {
   const link = linkAt(content, state.works, from, to);
   return !!link && (link.road || link.track) && !crowdedRoads(content, state, unit)(to);
+}
+
+/** Notes whether a unit that has gone from `from` to `to` stands on the road or track there now (9.33). */
+export function noteRoad(content: GameContent, state: GameState, u: { onRoad?: boolean }, unit: Unit, from: HexId, to: HexId) {
+  if (endsOnRoad(content, state, unit, from, to)) u.onRoad = true;
+  else delete u.onRoad;
 }
 
 /** Hexes the enemy left through combat, reaction or falling back before an assault in the last round, which `side` may step into from one zone of control to the next (10.24). */

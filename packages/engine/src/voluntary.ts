@@ -88,6 +88,7 @@ export function returnWithdrawn(d: Draft, side: Side, unitId: string, hex: HexId
   v.lockedUntil[unitId] = d.s.clock.turn + r.lockTurns;
   const at = canonicalHexId(hex);
   d.s.units[unitId] = { ...o.unit, hex: at, cpSpent: 0, fuelPaidTo: 0, movedThisSegment: false, breakdownPoints: 0, breakdownColumn: -1, sandstormCp: 0 };
+  delete d.s.units[unitId]!.onRoad;
   d.events.push({ type: "WithdrawnReturned", unitId, name: o.unit.name, side, hex: at });
 }
 

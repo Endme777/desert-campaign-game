@@ -191,6 +191,7 @@ function deliver(d: Draft, planes: Plane[]) {
       }
       if (share > 0) {
         u.hex = m.target;
+        delete u.onRoad;
         // Dropped, they may move and fight this Stage (42.47); landed, their CPA is used up (42.34).
         if (m.kind === "drop") {
           u.jumped = stageIndex(d.s);

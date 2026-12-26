@@ -98,6 +98,16 @@ describe("the railroad (24.6)", () => {
     expect(constructionError(c, s, "commonwealth", "railroad", ["rr1"])).toMatch(/C0306/);
   });
 
+  it("does not send trains to a hex without troops in front of the enemy", () => {
+    const c = content([infantry("i", "commonwealth", "C0303")]);
+    const s: GameState = { ...start(c), works: { ...start(c).works, rails: ["C0305", "C0306"] } as NonNullable<GameState["works"]> };
+    const at = (...there: [string, HexId][]) => railheadOf(c, { ...s, units: { ...s.units, ...Object.fromEntries(there.map(([id, hex]) => [id, { ...s.units[id]!, hex }])) } }, "commonwealth", () => true);
+    expect(at()).toBe("C0306");
+    expect(at(["far", "C0308"])).toBe("C0305");
+    expect(at(["far", "C0307"])).toBe("C0304");
+    expect(at(["far", "C0307"], ["i", "C0305"])).toBe("C0305");
+  });
+
   it("can be destroyed and mended, and the old separate line never runs", () => {
     const c = content([infantry("i", "commonwealth", "C0303"), sappers("e", "C0304")]);
     let s = start(c);

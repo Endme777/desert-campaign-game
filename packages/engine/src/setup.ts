@@ -350,6 +350,7 @@ function put(d: Draft, piece: SetupPiece, hex: HexId, swap = false) {
       const u = d.s.units[id]!;
       u.hex = hex;
       u.homeHex = hex;
+      delete u.onRoad;
     } else if (piece.what === "supply") d.s.supply[id]!.hex = hex;
     else if (piece.what === "dump") d.s.logistics!.dumps.find((x) => x.id === id)!.hex = hex;
     else if (piece.what === "convoy") d.s.logistics!.convoys.find((x) => x.id === id)!.hex = hex;

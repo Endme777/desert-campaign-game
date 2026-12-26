@@ -1,6 +1,6 @@
 /** What needs the player's attention now, worst first, each with the units or places to jump to. */
 import type { GameContent, GameState, HexId, Side, Unit } from "@desert/engine";
-import { combatToe, comingWithdrawals, headquartersInDanger, hexDistance, isAnyWithdrawal, isCombatUnit, isMapHex, mustUnassign, rebuildTargets, supplyRoom } from "@desert/engine";
+import { availableAt, combatToe, comingWithdrawals, headquartersInDanger, hexDistance, isAnyWithdrawal, isCombatUnit, isMapHex, mustUnassign, rebuildTargets, supplyRoom } from "@desert/engine";
 import { hexName } from "./describe";
 import type { OrdersDraft } from "./panels/DecisionPanel";
 import { dutyMet } from "./duty";
@@ -75,6 +75,13 @@ export function needsOf(content: GameContent, state: GameState, human: Side, ord
 
   add("quays", false, "Full, and supplies wait for room there: move supply units away", [...waitingSupply(content, state, human).keys()].map(spot));
   for (const kind of ["water", "stores", "fuel"] as const) add(kind, kind !== "fuel", SHORT_TEXT[kind], short(kind).map(at));
+  // Ground crews live on what lies in their own hex; without it no plane there gets ready again (35.14, 38.36).
+  if (state.logistics && state.air) {
+    const { squadrons, facilities } = state.air;
+    const bases = [...new Set(squadrons.filter((q) => q.side === human && isMapHex(q.hex) && q.planes.some((x) => x.unready > 0)).map((q) => q.hex))];
+    const lacking = bases.filter((h) => !facilities.some((f) => f.hex === h && f.supplied) && ([["fuel", 1], ["water", 1], ["stores", 2], ["ammo", 1]] as const).some(([k, n]) => availableAt(content, state, human, h, k) < n));
+    add("airfields", false, "Airfield short of fuel, water, stores or ammunition: planes there are not made ready again", lacking.map(spot));
+  }
   add("shaken", false, "Worn out (cohesion \u221210 or worse): let them rest", mine.filter((u) => u.cohesion <= SHAKEN).map(at));
   add("wrecks", false, "Broken-down vehicles, enemy within 2 hexes", [...new Set(state.brokenDown.filter((b) => b.side === human).map((b) => b.hex))].filter((h) => isMapHex(h) && near(h, 2)).map(spot));
   if (p.kind === "movement" && p.side === human) {
