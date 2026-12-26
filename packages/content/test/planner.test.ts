@@ -621,7 +621,7 @@ describe("the computer's guards in scoring places", () => {
 });
 
 describe("the computer's airfields in the Logistics Game (38.3)", () => {
-  function game(dumps: { hex: string; stores: number; loose?: boolean }[]) {
+  function game(dumps: { hex: string; stores: number; ammo?: number; fuel?: number; water?: number; loose?: boolean }[], convoys: { hex: string; medium: number }[] = []) {
     const c = testContent([infantry("a1", "axis", "C0101"), infantry("c1", "commonwealth", "C1010")]);
     const content: GameContent = {
       ...c,
@@ -634,7 +634,10 @@ describe("the computer's airfields in the Logistics Game (38.3)", () => {
       },
       scenario: {
         ...c.scenario,
-        logistics: { dumps: dumps.map((x) => ({ side: "axis" as const, hex: x.hex, ammo: 0, fuel: 0, stores: x.stores, water: 0 })), convoys: [] },
+        logistics: {
+          dumps: dumps.map((x) => ({ side: "axis" as const, hex: x.hex, ammo: x.ammo ?? 0, fuel: x.fuel ?? 0, stores: x.stores, water: x.water ?? 0 })),
+          convoys: convoys.map((x) => ({ side: "axis" as const, hex: x.hex, trucks: { light: 0, medium: x.medium, heavy: 0 } })),
+        },
         air: {
           facilities: [{ hex: "C0101", kind: "airfield" }, { hex: "C1010", kind: "airfield" }],
           squadrons: [{ id: "ax-b", side: "axis", nation: "italian", hex: "C0101", planes: [{ type: "demo-bomber", count: 8, ready: 2 }] }],
@@ -654,6 +657,25 @@ describe("the computer's airfields in the Logistics Game (38.3)", () => {
     // What lies there already counts against it.
     const stocked = game([{ hex: "C0101", stores: 500 }]);
     expect(airfieldNeeds(stocked.content, stocked.state, "axis").get("C0101")?.stores ?? 0).toBe(0);
+  });
+
+  it("loads all that an airfield wants when it fits on the trucks", () => {
+    const g = game([{ hex: "C0102", stores: 1000, ammo: 1000, fuel: 1000, water: 1000 }], [{ hex: "C0102", medium: 40 }]);
+    // The troops there have all the ammunition they want: what is loaded is the airfield's.
+    const a1 = g.state.units["a1"]!;
+    const state = { ...g.state, units: { ...g.state.units, a1: { ...a1, log: { ...a1.log!, ammo: 999 } } } } as GameState;
+    const need = airfieldNeeds(g.content, state, "axis").get("C0101")!;
+    const load = planConvoys(g.content, state, "axis").find((o) => o.load)!.load as Supplies;
+    expect(need.ammo).toBeGreaterThan(0);
+    expect(load.ammo).toBe(need.ammo);
+  });
+
+  it("does not load at an airfield what the airfield itself is short of", () => {
+    // Fuel for less than two Game-Turns of its planes, and plenty of the rest.
+    const { content, state } = game([{ hex: "C0101", stores: 500, ammo: 100, fuel: 20, water: 400 }], [{ hex: "C0101", medium: 4 }]);
+    expect(airfieldNeeds(content, state, "axis").get("C0101")!.fuel).toBeGreaterThan(0);
+    const orders = planConvoys(content, state, "axis");
+    expect(orders.some((o) => (o.load?.fuel ?? 0) > 0)).toBe(false);
   });
 });
 
