@@ -719,4 +719,13 @@ describe("the computer's attacks on weak points", () => {
     const together = moved([unit("a1", "axis", "C0505", 2), unit("c1", "commonwealth", "C0508", 3), unit("c2", "commonwealth", "C0507", 8)], []);
     expect(["c1", "c2"].map((id) => hexDistance(together.units[id]!.hex, "C0505"))).toEqual([1, 1]);
   });
+
+  it("does not step beside more enemy hexes than units will stand there to answer them (10.31, 10.36)", () => {
+    // Alone, it could answer only one of the two: it closes in beside one of them.
+    for (const [a2, c1] of [["C0605", "C0508"], ["C0705", "C0508"]]) {
+      const s = moved([unit("a1", "axis", "C0505", 2), unit("a2", "axis", a2!, 2), unit("c1", "commonwealth", c1!, 8)], []);
+      const h = s.units["c1"]!.hex;
+      expect(["C0505", a2!].filter((e) => hexDistance(e, h) === 1)).toHaveLength(1);
+    }
+  });
 });
