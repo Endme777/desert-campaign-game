@@ -196,8 +196,8 @@ export function planStrategicAir(content: GameContent, state: GameState, side: S
 
 /**
  * The Commonwealth hunts the Axis convoys (42.53, 41.66) without knowing which lanes they sail: every lane in reach is
- * searched, with as many planes as the search table rewards, those that bombers can reach first, and of them the lanes
- * to the biggest ports, since a convoy found where no bomber can follow sails on unharmed; the long-ranged
+ * searched, with as many planes as the search table rewards, first the lanes where the most bombs can follow to the
+ * biggest ports, since a convoy found where no bomber can follow sails on unharmed; the long-ranged
  * bombers are shared out by how likely each lane is to be found and how much its port can take, less what is already
  * sent there, since bombers fly only once a convoy is found and more bomb points than the table's top column add nothing.
  */
@@ -222,9 +222,19 @@ function planConvoyHunt(content: GameContent, state: GameState, side: Side, squa
     const t = aircraft(content, p.type);
     return canStrikeConvoy(t) && p.ready > 0 && t.range >= 120;
   };
-  const inReach = new Set(
-    lanes.filter((l) => air.squadrons.some((sq) => squadrons.includes(sq.id) && sq.planes.some((p) => strikes(p) && laneDistance(content, sq.hex, l) <= aircraft(content, p.type).range))),
-  );
+  const top = Math.max(1, ...(cs?.bombing.columns ?? [1]));
+  const load = (t: ReturnType<typeof aircraft>) => Math.max(t.bomb, t.torpedo ?? 0);
+  // What could follow to a lane: the bomb points in reach of it, from squadrons that do not scout themselves.
+  const follow = new Map<number, number>();
+  for (const l of lanes) {
+    let n = 0;
+    for (const sq of air.squadrons) {
+      if (!squadrons.includes(sq.id) || sq.planes.some((p) => p.ready > 0 && aircraft(content, p.type).recon)) continue;
+      for (const p of sq.planes) if (strikes(p) && laneDistance(content, sq.hex, l) <= aircraft(content, p.type).range) n += p.ready * load(aircraft(content, p.type));
+    }
+    follow.set(l, Math.min(n, top) * size(l));
+  }
+  const barren = (l: number) => Number(follow.get(l) === 0);
   const scouts = new Map<number, number>();
   for (const id of squadrons) {
     const sq = air.squadrons.find((s) => s.id === id)!;
@@ -234,9 +244,9 @@ function planConvoyHunt(content: GameContent, state: GameState, side: Side, squa
       const t = aircraft(content, p.type);
       let left = Math.min(p.ready, room);
       if (!t.recon || left <= 0) continue;
-      // The lane in reach with the fewest planes searching it, those bombers can reach and then the bigger port first.
+      // The lane in reach with the fewest planes searching it, those bombers can reach and then the most promising first.
       for (;;) {
-        const lane = order.filter((l) => laneDistance(content, sq.hex, l) <= t.range && (scouts.get(l) ?? 0) < most).sort((a, b) => Number(inReach.has(b)) - Number(inReach.has(a)) || (scouts.get(a) ?? 0) - (scouts.get(b) ?? 0))[0];
+        const lane = order.filter((l) => laneDistance(content, sq.hex, l) <= t.range && (scouts.get(l) ?? 0) < most).sort((a, b) => barren(a) - barren(b) || (scouts.get(a) ?? 0) - (scouts.get(b) ?? 0) || follow.get(b)! - follow.get(a)!)[0];
         if (lane === undefined || left <= 0) break;
         const n = Math.min(left, most - (scouts.get(lane) ?? 0));
         out.push({ squadronId: id, type: p.type, planes: n, lane, role: "recon" });
@@ -247,7 +257,6 @@ function planConvoyHunt(content: GameContent, state: GameState, side: Side, squa
     }
   }
   const found = (l: number) => (search[Math.min(scouts.get(l) ?? 0, most) - 1] ?? 0) / 100;
-  const top = Math.max(1, ...(cs?.bombing.columns ?? [1]));
   const points = new Map<number, number>();
   for (const id of squadrons) {
     const sq = air.squadrons.find((s) => s.id === id)!;
@@ -262,7 +271,7 @@ function planConvoyHunt(content: GameContent, state: GameState, side: Side, squa
       if (lane === undefined) continue;
       out.push({ squadronId: id, type: p.type, planes: n, lane, role: "bomb" });
       room -= n;
-      points.set(lane, (points.get(lane) ?? 0) + n * Math.max(t.bomb, t.torpedo ?? 0));
+      points.set(lane, (points.get(lane) ?? 0) + n * load(t));
     }
   }
   const plain = strategicError(content, state, side, out) === null ? [...out] : [];

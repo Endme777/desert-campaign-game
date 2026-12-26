@@ -55,5 +55,12 @@ describe("the Commonwealth's hunt for the Axis convoys (41.6, 42.53)", () => {
     const plan = planStrategicAir(content, s, "commonwealth", some, p.lanes);
     expect(plan.find((x) => x.role === "recon")!.lane).toBe(near[0]);
     expect(plan.some((x) => x.role === "bomb" && x.lane === near[0])).toBe(true);
+    // A lone bomber that could follow to the other lane does not draw the search there.
+    const other = p.lanes.find((l) => l !== near[0])!;
+    const lone = p.squadrons.find((id) => { const q = s.air!.squadrons.find((x) => x.id === id)!; return q.hex === "MALTA" && q.planes.some((x) => x.ready > 0 && aircraft(content, x.type).bomb > 0 && aircraft(content, x.type).range >= 120) && !q.planes.some((x) => x.ready > 0 && aircraft(content, x.type).recon); })!;
+    const one: GameState = { ...s, air: { ...s.air!, squadrons: s.air!.squadrons.map((q) => (q.id === lone ? { ...q, planes: q.planes.slice(0, 1).map((x) => ({ ...x, count: 1, ready: 1 })) } : q)) } };
+    const again = planStrategicAir(content, one, "commonwealth", [...some, lone], p.lanes);
+    expect(laneDistance(content, "MALTA", other)).toBeLessThan(120);
+    expect(again.find((x) => x.role === "recon")!.lane).toBe(near[0]);
   });
 });
