@@ -655,6 +655,11 @@ function AirPanel(p: Props & { head: React.ReactNode; squadrons: readonly string
     const key = editing.current;
     if (p.target && key) setPlan((old) => (old[key] ? { ...old, [key]: { ...old[key], target: p.target! } } : old));
   }, [p.target]);
+  /** Missions that lack a hex, or what to hit there. */
+  const unaimed = rows.flatMap(({ sq, key }) => {
+    const o = plan[key];
+    return o && o.kind && o.planes > 0 && o.kind !== "scramble" && (!o.target || ((o.kind === "bomb" || o.kind === "strafe") && !o.targetKind)) ? [{ sq, key, o }] : [];
+  });
   const missions = () =>
     rows.flatMap(({ sq, type, key }) => {
       const o = plan[key];
@@ -806,7 +811,12 @@ function AirPanel(p: Props & { head: React.ReactNode; squadrons: readonly string
           </div>
         );
       })}
-      <button data-teach="airFly" onClick={() => p.dispatch({ type: "AssignAirMissions", side: human, missions: missions() })}>Fly the missions</button>
+      {unaimed.map(({ sq, key, o }) => (
+        <p key={key} className="warn">
+          Squadron {squadronName(sq.id)} still needs {!o.target ? `a hex: click it on the map${(o.kind === "bomb" || o.kind === "strafe") && !o.targetKind ? ", and choose a target" : ""}` : "a target"}.
+        </p>
+      ))}
+      <button data-teach="airFly" disabled={unaimed.length > 0} onClick={() => p.dispatch({ type: "AssignAirMissions", side: human, missions: missions() })}>Fly the missions</button>
     </section>
   );
 }
