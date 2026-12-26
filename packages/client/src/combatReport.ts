@@ -44,6 +44,8 @@ export interface CombatReport {
   readonly stage: number;
   readonly hex: HexId;
   readonly attacker: Side;
+  /** What the two sides did, where nobody attacked: first the one named attacker. */
+  readonly roles?: readonly [string, string];
   readonly verdict: string;
   /** How it went for the player. */
   readonly tone: "good" | "bad" | "even";
@@ -317,6 +319,7 @@ export function reportsOf(content: GameContent, record: FightRecord, after: Game
       stage: before.clock.stage,
       hex,
       attacker,
+      ...(cast.gaveWay ? { roles: ["next to them", "giving way"] as const } : answering ? { roles: ["firing", "under fire"] as const } : {}),
       verdict,
       tone: winner === null ? "even" : winner === human ? "good" : "bad",
       reasons,

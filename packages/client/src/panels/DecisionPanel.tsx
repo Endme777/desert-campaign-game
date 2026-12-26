@@ -556,7 +556,7 @@ function ConvoyPanel(p: Props & { head: React.ReactNode; convoys: readonly strin
           .sort((a, b) => hexDistance(cv.hex, a) - hexDistance(cv.hex, b));
         return (
           <div key={id} className="choice">
-            <strong>Convoy at {hexName(content, cv.hex)}</strong>: {cv.trucks.light}/{cv.trucks.medium}/{cv.trucks.heavy} light/medium/heavy trucks, carrying{" "}
+            <strong>Convoy at {hexName(content, cv.hex)}</strong>: {(["light", "medium", "heavy"] as const).filter((k) => cv.trucks[k] > 0).map((k) => `${cv.trucks[k]} ${k}`).join(", ")} {cv.trucks.light + cv.trucks.medium + cv.trucks.heavy === 1 ? "Truck Point" : "Truck Points"}, carrying{" "}
             {supplyText(cv.cargo)}.{cv.forTroops ? " It found no dump here and keeps its load for the troops in this hex, who take it at the next distribution, unless you give it another order." : ""}
             {canLoad && (
               <div className="stack">

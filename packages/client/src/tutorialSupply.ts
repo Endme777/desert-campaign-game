@@ -11,6 +11,8 @@ const shells = (s: Scene) => Math.floor(s.state.units[GUNS]?.log?.ammo ?? 0);
 /** The road up to Ras Selim: next to it, where an attack starts. */
 const upFront = (s: Scene) => [TANKS, INFANTRY, GUNS].every((id) => near(s, id, H.far));
 const begun = (s: Scene) => s.state.pending.kind !== "navalConvoys";
+/** Too late for a look round: the fight for the road has begun. */
+const early = (s: Scene) => past(1)(s) || mine(s, "combat") || secondRound(s);
 /** The convoys of a Stage have driven, or it is too late for them. */
 const driven = (stage: number) => (s: Scene) => past(stage)(s) && !mine(s, "convoys");
 const secondRound = (s: Scene) => s.state.clock.stage === 1 && s.state.clock.segment > 1;
@@ -55,7 +57,7 @@ export const SUPPLY_STEPS: readonly Step[] = [
     hexes: () => [PORT],
     about: ["movement"],
     done: (s) => s.selectedHex === PORT,
-    gone: past(1),
+    gone: early,
   },
   {
     id: "portDump",
@@ -64,7 +66,7 @@ export const SUPPLY_STEPS: readonly Step[] = [
     parts: ["hex"],
     hexes: () => [PORT],
     about: ["movement"],
-    gone: past(1),
+    gone: early,
   },
   {
     id: "front",
@@ -73,7 +75,7 @@ export const SUPPLY_STEPS: readonly Step[] = [
     hexes: () => [VILLAGE],
     about: ["movement"],
     done: (s) => s.selectedHex === VILLAGE,
-    gone: past(1),
+    gone: early,
   },
   {
     id: "frontDump",
@@ -82,7 +84,7 @@ export const SUPPLY_STEPS: readonly Step[] = [
     parts: ["hex"],
     hexes: () => [VILLAGE],
     about: ["movement"],
-    gone: past(1),
+    gone: early,
   },
   {
     id: "toCombat",
@@ -140,7 +142,7 @@ export const SUPPLY_STEPS: readonly Step[] = [
   {
     id: "convoy",
     title: "Send a convoy to Bir Nuri",
-    text: "Your convoy stands at Port Halim. At **Load**, enter **80** for ammo. At **Drive to**, choose **Bir Nuri**. Below that, tick **unload everything there**, and press **Send convoys**. The fuel, stores and water it already carries go along. Loading and unloading cost [CP](cp) too, so a convoy cannot drive as far as an empty lorry could.",
+    text: "Your convoy stands at Port Halim. At **Load**, enter **80** for ammo. At **Drive to**, choose **Bir Nuri**. Then tick **unload everything there**, and press **Send convoys**. The fuel, stores and water it already carries go along. Loading and unloading cost [CP](cp) too, so a convoy cannot drive as far as an empty lorry could.",
     parts: ["convoysGo"],
     about: ["convoys"],
     done: driven(1),
@@ -174,7 +176,7 @@ export const SUPPLY_STEPS: readonly Step[] = [
     id: "refilled",
     title: (s) => (shells(s) >= 20 ? "The guns can fire again" : "The guns are still short"),
     text: (s) =>
-      `${shells(s) >= 20 ? `The artillery has ${shells(s)} ammunition again` : `The artillery has only ${shells(s)} ammunition, because the dump had too little for it`}, and the dump in Bir Nuri now holds ${stock(s, VILLAGE, "ammo")} ammunition, ${stock(s, VILLAGE, "fuel")} fuel and ${stock(s, VILLAGE, "water")} water. Every Stage your men drink from it.`,
+      `${shells(s) >= 20 ? `The artillery has ${shells(s)} ammunition again` : `The artillery has only ${shells(s)} ammunition, because the dump had too little for it`}, and the dump in Bir Nuri now holds ${stock(s, VILLAGE, "ammo")} ammunition, ${stock(s, VILLAGE, "fuel")} fuel and ${stock(s, VILLAGE, "water")} water. Every Stage your men drink from it. Click the village to see it all in the box at the right.`,
     parts: ["hex"],
     hexes: () => [VILLAGE],
     about: ["movement"],
