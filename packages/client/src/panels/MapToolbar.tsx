@@ -70,7 +70,7 @@ export function MapToolbar(props: { view: MapViewId; data: ViewData | null; onVi
     <>
       <div className="map-bar" role="toolbar" aria-label="Map views">
         {MAP_VIEWS.map((v) => (
-          <button key={v.id} className={v.id === props.view ? "on" : ""} aria-pressed={v.id === props.view} onClick={() => props.onView(v.id)}>
+          <button key={v.id} data-teach={`view-${v.id}`} className={v.id === props.view ? "on" : ""} aria-pressed={v.id === props.view} onClick={() => props.onView(v.id)}>
             {v.label}
           </button>
         ))}

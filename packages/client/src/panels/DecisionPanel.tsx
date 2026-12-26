@@ -142,7 +142,7 @@ export function DecisionPanel(p: Props) {
             You hold the <Term id="initiative">initiative</Term>. Move first or second this Stage?
           </p>
           <div className="row">
-            <button onClick={() => p.dispatch({ type: "ChooseOrder", side: human, goFirst: true })}>Go first</button>
+            <button data-teach="goFirst" onClick={() => p.dispatch({ type: "ChooseOrder", side: human, goFirst: true })}>Go first</button>
             <button onClick={() => p.dispatch({ type: "ChooseOrder", side: human, goFirst: false })}>Go second</button>
           </div>
         </section>
@@ -960,10 +960,10 @@ function MovementPanel(p: Props & { head: React.ReactNode; movable: readonly str
         </p>
       )}
       <div className="row">
-        <button className={done ? "secondary" : ""} onClick={() => p.dispatch({ type: "EndMovement", side: human, fight: true })}>
+        <button data-teach="fight" className={done ? "secondary" : ""} onClick={() => p.dispatch({ type: "EndMovement", side: human, fight: true })}>
           Go to combat
         </button>
-        <button className={done ? "" : "secondary"} onClick={() => p.dispatch({ type: "EndPhase", side: human })}>
+        <button data-teach="finish" className={done ? "" : "secondary"} onClick={() => p.dispatch({ type: "EndPhase", side: human })}>
           Finish moving and fighting
         </button>
       </div>
@@ -1233,7 +1233,7 @@ function PatrolPanel(p: Props & { head: React.ReactNode; sources: readonly { hex
         </div>
       ))}
       <div className="row">
-        <button onClick={() => p.dispatch({ type: "SubmitPatrols", side: p.human, patrols: orders() })}>Send patrols</button>
+        <button data-teach="patrols" onClick={() => p.dispatch({ type: "SubmitPatrols", side: p.human, patrols: orders() })}>Send patrols</button>
         <button className="secondary" onClick={() => p.dispatch({ type: "SubmitPatrols", side: p.human, patrols: [] })}>
           No patrols
         </button>
@@ -1571,7 +1571,7 @@ function CombatPanel(p: Props & { head: React.ReactNode; targets: readonly HexId
           <button className="secondary" onClick={() => p.onOrders(Object.fromEntries(Object.entries(orders).filter(([h]) => h !== target)))}>
             Clear this battle
           </button>
-          <button onClick={() => p.onTarget(null)}>Keep these orders, back to the map</button>
+          <button data-teach="keep" onClick={() => p.onTarget(null)}>Keep these orders, back to the map</button>
         </div>
       </section>
     );
@@ -1624,7 +1624,7 @@ function CombatPanel(p: Props & { head: React.ReactNode; targets: readonly HexId
       <div className="row">
         {planned ? (
           <>
-            <button onClick={() => p.dispatch(submit())}>Resolve combat</button>
+            <button data-teach="resolve" onClick={() => p.dispatch(submit())}>Resolve combat</button>
             <button
               className="secondary"
               onClick={() => {
@@ -1642,7 +1642,7 @@ function CombatPanel(p: Props & { head: React.ReactNode; targets: readonly HexId
             <button className={moved ? "" : "secondary"} onClick={() => p.dispatch(ordersToCommand(human, {}))}>
               No attack, on to round {state.clock.segment + 1}
             </button>
-            <button className={moved ? "secondary" : ""} onClick={() => p.dispatch({ type: "EndPhase", side: human })}>
+            <button data-teach="finish" className={moved ? "secondary" : ""} onClick={() => p.dispatch({ type: "EndPhase", side: human })}>
               Finish moving and fighting
             </button>
           </>

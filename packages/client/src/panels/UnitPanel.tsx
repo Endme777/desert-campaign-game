@@ -168,7 +168,7 @@ export function UnitPanel(props: {
           </>
         )}
       </section>
-      <section className="panel hex-panel">
+      <section className="panel hex-panel" data-teach="hex">
         <h2>{tileSelected ? "Selected tile" : "Hex"} {infoHex ?? ""}</h2>
         {hex ? (
           <>

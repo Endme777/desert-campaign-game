@@ -63,12 +63,12 @@ export function StackBar(props: {
         </>
       )}
       {props.joinCost !== null && picked.length > 0 && (
-        <button onClick={props.onJoin}>
+        <button data-teach="join" onClick={props.onJoin}>
           Move {picked.length === 1 ? picked[0]!.name : `${picked.length} units`} here ({props.joinCost} CP)
         </button>
       )}
       {units.length > 1 && !allHere && (
-        <button className="secondary" onClick={() => props.onPick(units.map((u) => u.id))}>
+        <button className="secondary" data-teach="pickAll" onClick={() => props.onPick(units.map((u) => u.id))}>
           Pick all
         </button>
       )}
