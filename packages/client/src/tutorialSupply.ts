@@ -11,8 +11,10 @@ const shells = (s: Scene) => Math.floor(s.state.units[GUNS]?.log?.ammo ?? 0);
 /** The road up to Ras Selim: next to it, where an attack starts. */
 const upFront = (s: Scene) => [TANKS, INFANTRY, GUNS].every((id) => near(s, id, H.far));
 const begun = (s: Scene) => s.state.pending.kind !== "navalConvoys";
+/** The first Stage's fighting is over, with or without a fight. */
+const fought = (s: Scene) => past(1)(s) || (s.state.clock.stage === 1 && mine(s, "convoys"));
 /** Too late for a look round: the fight for the road has begun. */
-const early = (s: Scene) => past(1)(s) || mine(s, "combat") || secondRound(s);
+const early = (s: Scene) => fought(s) || mine(s, "combat") || secondRound(s);
 /** The convoys of a Stage have driven, or it is too late for them. */
 const driven = (stage: number) => (s: Scene) => past(stage)(s) && !mine(s, "convoys");
 const secondRound = (s: Scene) => s.state.clock.stage === 1 && s.state.clock.segment > 1;
@@ -94,7 +96,7 @@ export const SUPPLY_STEPS: readonly Step[] = [
     parts: ["fight"],
     about: ["movement"],
     done: (s) => mine(s, "combat"),
-    gone: (s) => secondRound(s) || past(1)(s),
+    gone: (s) => secondRound(s) || fought(s),
   },
   {
     id: "attack",
@@ -111,7 +113,7 @@ export const SUPPLY_STEPS: readonly Step[] = [
     parts: ["keep", "resolve"],
     about: ["combat"],
     done: (s) => s.reading === "battle",
-    gone: (s) => secondRound(s) || past(1)(s),
+    gone: (s) => secondRound(s) || fought(s),
   },
   {
     id: "report",
@@ -119,7 +121,7 @@ export const SUPPLY_STEPS: readonly Step[] = [
     text: "Look through the report and close it. If the enemy slipped away before the assault, that is well too: the road is open. What matters now is the column **Ammunition used**: every barrage and every assault costs shells.",
     about: ["combat", "battle"],
     done: (s) => s.reading !== "battle" && (s.state.clock.segment > 1 || past(1)(s)),
-    gone: past(1),
+    gone: fought,
   },
   {
     id: "empty",
@@ -128,7 +130,7 @@ export const SUPPLY_STEPS: readonly Step[] = [
     parts: ["view-supply"],
     about: ["movement"],
     done: (s) => s.view === "supply",
-    gone: past(1),
+    gone: fought,
   },
   {
     id: "finish",

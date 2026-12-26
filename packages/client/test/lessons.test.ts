@@ -130,6 +130,22 @@ describe("the tutorials on supply and the air", () => {
     }
   });
 
+  it("supply: goes on to the attack, or to the convoy, with a player in a hurry", () => {
+    const start = () => {
+      const p = new Pupil(lesson("supply"));
+      p.give({ type: "PlanNavalConvoys", side, lanes: [] });
+      p.give(go);
+      expect(p.step).toBe("port");
+      return p;
+    };
+    const eager = start();
+    eager.give(fight);
+    expect(eager.step).toBe("attack");
+    const shy = start();
+    shy.give(finish);
+    expect(shy.step).toBe("convoy");
+  });
+
   it.each(["supply", "air"] as const)("%s: catches up with a player who does not listen", { timeout: 60_000 }, (id) => {
     const idle = new Pupil(lesson(id));
     const nothing: Partial<Record<string, () => Command>> = {
