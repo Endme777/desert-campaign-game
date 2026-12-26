@@ -7,7 +7,7 @@ import type { ReactNode } from "react";
 import { useState } from "react";
 import type { Answer, BarrageOrder, BarrageTarget, Command, GameContent, GameEvent, GameState, HexId, Question, Side, SiteKind, Unit } from "@desert/engine";
 import { absorbed, answerError, barrageTargets, elementType, knownTarget, landGuns, shoreGuns } from "@desert/engine";
-import { AIR_TARGETS, hexName, vehicleName } from "../describe";
+import { AIR_TARGETS, hexName, squadronName, vehicleName } from "../describe";
 import { things } from "../plurals";
 import { AirQuestion, isAirQuestion } from "./AirQuestions";
 import { FightLog, UnitLine } from "./Battle";
@@ -276,7 +276,7 @@ function Pick(p: Of<"pick">) {
           title: `The enemy drives into the hex of your raiders at ${where}`,
           body: (
             <>
-              Your <Term id="desertRaiders">desert raiders</Term> may slip away before he looks for them. If they stay, he finds them on a 6.
+              Your <Term id="desertRaiders">desert raiders</Term> may slip away before the enemy looks for them. If they stay, a 6 finds them.
             </>
           ),
           option: (o) => (o.hex === q.hex ? "They stay" : `They go to ${hexName(content, o.hex!)}`),
@@ -412,7 +412,7 @@ function Withdraw(p: Of<"withdraw">) {
   const planes = q.what === "squadrons";
   return (
     <div className="battle">
-      <h3>{q.instead ? `${q.instead} is due to go home` : `${q.count} ${planes ? (one ? "squadron" : "squadrons") : one ? "unit" : "units"} have to go home`}</h3>
+      <h3>{q.instead ? `${planes ? squadronName(q.instead) : q.instead} is due to go home` : `${q.count} ${planes ? (one ? "squadron" : "squadrons") : one ? "unit" : "units"} ${one ? "has" : "have"} to go home`}</h3>
       <p>
         {q.instead ? (
           <>
@@ -439,12 +439,12 @@ function Withdraw(p: Of<"withdraw">) {
               <td>
                 <input
                   type={one ? "radio" : "checkbox"}
-                  aria-label={o.name}
+                  aria-label={planes ? squadronName(o.name) : o.name}
                   checked={ids.includes(o.id)}
                   onChange={(e) => setIds(one ? [o.id] : e.target.checked ? [...ids, o.id] : ids.filter((x) => x !== o.id))}
                 />
               </td>
-              <td>{o.name}</td>
+              <td>{planes ? squadronName(o.name) : o.name}</td>
               <td>
                 {o.toe} of {o.max}
               </td>

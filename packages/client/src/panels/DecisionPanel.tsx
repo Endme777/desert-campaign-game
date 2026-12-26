@@ -17,7 +17,7 @@ import { OffMapUnits } from "./OffMap";
 import { TransportOverview } from "./Transport";
 import { Term } from "./Term";
 import { BattleGround, EnemyLine, FightLog, signed, UnitLine } from "./Battle";
-import { resultText, AIR_TARGETS, hexName, SIDE_NAMES, supplyText, weatherText, squadronName } from "../describe";
+import { resultText, AIR_TARGETS, hexName, SIDE_NAMES, supplyText, weatherText, squadronName, RAID_LEVELS } from "../describe";
 import { DiceMark } from "./DiceMark";
 import { count } from "../plurals";
 
@@ -164,7 +164,7 @@ export function DecisionPanel(p: Props) {
     case "convoys":
       return <ConvoyPanel {...p} head={head} convoys={d.convoys} />;
     case "maltaRaid": {
-      const names = ["none", "I", "II", "III", "IV"];
+      const names = RAID_LEVELS;
       return (
         <section className="panel">
           {head}

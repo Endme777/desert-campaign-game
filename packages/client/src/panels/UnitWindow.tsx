@@ -9,7 +9,7 @@ import type { OrderGroup, UnitOrder } from "../orders";
 import { battleGroupMates, counterFor, notMyMovement, unitOrders } from "../orders";
 import { Term } from "./Term";
 import { UnitFacts, UnitStrengths } from "./UnitSheet";
-import { count, things } from "../plurals";
+import { count, plannedPoints, things } from "../plurals";
 
 interface Props {
   content: GameContent;
@@ -351,14 +351,14 @@ function Replacements({ content, state, human, unit, orders }: { content: GameCo
       </p>
       {coming.map((r) => (
         <p key={r.id}>
-          On their way: {r.toe} {name(r.type)} {where(r.hex)}
+          On their way: {things(r.toe, name(r.type))} {where(r.hex)}
           {r.trainingLeft > 0 ? `, ${count(r.trainingLeft, "Stage")} of training left` : ""}.
         </p>
       ))}
       {missing.size > 0 && (
         <p className="hint">
           <Term id="replacements">Replacement points</Term> go to the nearest unit with room for them by themselves.
-          {due.length > 0 && ` Planned for the army: ${due.map((d) => `${d.points} ${d.label} in Game-Turn ${d.turn}`).join(", ")}.`}
+          {due.length > 0 && ` Planned for the army: ${plannedPoints(due)}.`}
         </p>
       )}
       {orders}

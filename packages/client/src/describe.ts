@@ -11,6 +11,9 @@ export const SIDE_NAMES: Record<Side, string> = { axis: "Axis", commonwealth: "C
 
 const BASE_NAMES: Readonly<Record<string, string>> = { airfield: "airfield", strip: "landing strip", basin: "flying boat basin", alighting: "alighting area" };
 
+/** The Availability Levels of a raid on Malta, as the page writes them. */
+export const RAID_LEVELS = ["none", "I", "II", "III", "IV"];
+
 /** Squadrons by the names of the time; those raised during the game have only a number. */
 export const squadronName = (id: string): string => id.replace(/^(?:ax|cw)-new-/, "New ").replace(/-/g, " ");
 
@@ -287,9 +290,9 @@ function wording(e: GameEvent, state: GameState, content: GameContent, human: Si
     case "EmergencyFlight":
       return `${SIDE_NAMES[e.side]} squadron ${squadronName(e.squadronId)}: ${e.escaped} plane(s) escaped by emergency flight.`;
     case "MaltaRaid":
-      if (e.cancelled) return `The Axis called off its raid on Malta (Availability Level ${e.level}, roll ${e.roll}).`;
-      if (e.bombers + e.fighters === 0) return `Axis raid on Malta (Availability Level ${e.level}, roll ${e.roll}): no planes available.`;
-      return `Axis raid on ${e.at && e.at.length > 0 && e.at[0] !== "Malta" ? `${e.at.join(", ")} on Malta` : "Malta"} (Availability Level ${e.level}, roll ${e.roll}): ${e.bombers} bombers and ${e.fighters} fighters, ${e.actualShare}% of them from the planes in play; ${e.lost} shot down (${e.lostInPlay} of those in play), ${e.levelsLost} air facility level(s) knocked out.`;
+      if (e.cancelled) return `The Axis called off its raid on Malta (Availability Level ${RAID_LEVELS[e.level] ?? e.level}, roll ${e.roll}).`;
+      if (e.bombers + e.fighters === 0) return `Axis raid on Malta (Availability Level ${RAID_LEVELS[e.level] ?? e.level}, roll ${e.roll}): no planes available.`;
+      return `Axis raid on ${e.at && e.at.length > 0 && e.at[0] !== "Malta" ? `${e.at.join(", ")} on Malta` : "Malta"} (Availability Level ${RAID_LEVELS[e.level] ?? e.level}, roll ${e.roll}): ${e.bombers} bombers and ${e.fighters} fighters, ${e.actualShare}% of them from the planes in play; ${e.lost} shot down (${e.lostInPlay} of those in play), ${e.levelsLost} air facility level(s) knocked out.`;
     case "MaltaAaDiverted":
       return `One ${vehicleName(content, e.elementType)} replacement point diverted to Malta: ${e.points} AA Point(s), ${e.total} on the island.`;
     case "MaltaAaLost":
@@ -302,7 +305,10 @@ function wording(e: GameEvent, state: GameState, content: GameContent, human: Si
     case "SquadronWithdrawn":
       return `${SIDE_NAMES[e.side]} squadron ${squadronName(e.squadronId)} (${e.planes} planes, ${e.pilots} pilots) is withdrawn from the theatre.`;
     case "PilotsArrived":
-      return e.ratings.length ? `${SIDE_NAMES[e.side]} ${e.nation} pilots arrive, rated ${e.ratings.join(", ")}.` : `No new ${e.nation} pilots this month (roll ${e.roll}).`;
+      {
+      const nation = e.nation.charAt(0).toUpperCase() + e.nation.slice(1);
+      return e.ratings.length ? `${nation} pilots arrive, rated ${e.ratings.join(", ")}.` : `No new ${nation} pilots this month (roll ${e.roll}).`;
+    }
     case "AirReinforcements":
       return `${e.count} ${SIDE_NAMES[e.side]} ${content.rules.air?.aircraft[e.type_]?.name ?? e.type_} arrived.`;
     case "RommelRaid":

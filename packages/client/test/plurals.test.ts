@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { squadronName } from "../src/describe";
-import { plurals, things } from "../src/plurals";
+import { andList, plannedPoints, plurals, things } from "../src/plurals";
 
 describe("plurals", () => {
   it.each([
@@ -23,6 +23,24 @@ describe("vehicles and guns by their number", () => {
     expect(things(3, "75/27 field gun")).toBe("3 × 75/27 field gun");
     expect(things(4, "British infantry")).toBe("4 British infantry");
     expect(things(9, "broken-down medium truck")).toBe("9 broken-down medium trucks");
+  });
+
+  it("sets one gun apart from its calibre too", () => {
+    expect(things(1, "4.7 cm Panzerjäger I")).toBe("1 × 4.7 cm Panzerjäger I");
+  });
+
+  it("joins a list with commas and one and", () => {
+    expect(["C", "B C", "B C D"].map((x) => andList(x.split(" ")))).toEqual(["C", "B and C", "B, C and D"]);
+  });
+
+  it("adds up planned replacements of one kind and Game-Turn", () => {
+    const due = [
+      { label: "Infantry", points: 1, turn: 106 },
+      { label: "Infantry", points: 1, turn: 106 },
+      { label: "L3 tankette", points: 5, turn: 14 },
+      { label: "Infantry", points: 1, turn: 107 },
+    ];
+    expect(plannedPoints(due)).toBe("5 L3 tankettes in Game-Turn 14, 2 infantry points in Game-Turn 106, 1 infantry point in Game-Turn 107");
   });
 
   it("gives squadrons raised during the game a readable name", () => {

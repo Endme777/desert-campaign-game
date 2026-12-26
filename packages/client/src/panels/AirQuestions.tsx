@@ -260,7 +260,7 @@ function GroundUnit(p: Of<"groundUnit">) {
     <div className="battle">
       <h3>The enemy is next to the field at {hexName(content, q.hex)}</h3>
       <p>
-        No troops of yours stand between him and the ground crews of squadron {squadronName(q.squadronId)}. They have to leave now. Planes that are still on the field stay behind, and are the enemy's if he gets there.
+        No troops of yours stand between the enemy and the ground crews of squadron {squadronName(q.squadronId)}. They have to leave now. Planes that are still on the field stay behind, and are captured if the enemy gets there.
       </p>
       <select aria-label="Where they drive" value={to ?? ""} onChange={(e) => setTo(e.target.value || null)}>
         {q.options.map((h) => (
