@@ -158,7 +158,7 @@ const MIN_SOURCE_TONS = 60;
  * out before it drives, and the drive burns from its own load first (49.18), so one CPA's fuel goes on the way out and
  * the other is left to bring it back; with only one it arrived dry and stayed where it stopped.
  */
-function reserve(content: GameContent, c: { readonly trucks: Trucks }): Need {
+export function reserve(content: GameContent, c: { readonly trucks: Trucks }): Need {
   const r = content.rules.logistics!;
   const blocks = Math.ceil(convoyCpa(content, c) / r.fuelBlockCp);
   return { ammo: 0, fuel: convoyFuelRate(content, c) * blocks * 2, stores: 0, water: totalTrucks(c.trucks) * r.water.vehicleToe * r.water.hotFactor * 2 };
@@ -456,6 +456,19 @@ function convoyPlan(content: GameContent, state: GameState, side: Side, stockpil
     }
   }
   for (const c of fleet) if (!used.has(c.id)) orders.push(...planTrip(c, convoyCpa(content, c) - c.cpSpent));
+  // Trucks with nothing to do at a source fill their own tanks and water cans, and so do trucks that carry men to the
+  // front (20.44): with nothing aboard they would get no further than the first hex without fuel, and stand there.
+  const riding = state.logistics.convoys.filter((c) => c.side === side && busy.has(c.id) && c.cpSpent === 0);
+  for (const c of [...fleet, ...riding]) {
+    if (orders.some((o) => o.convoyId === c.id)) continue;
+    const here = stock.get(c.hex);
+    if (!here) continue;
+    const keep = reserve(content, c);
+    const load = { ammo: 0, stores: 0, fuel: Math.max(0, Math.min(keep.fuel - c.cargo.fuel, here.fuel)), water: Math.max(0, Math.min(keep.water - c.cargo.water, here.water)) };
+    if (load.fuel + load.water < 1) continue;
+    take(c.hex, load);
+    orders.push({ convoyId: c.id, load });
+  }
   // Trucks without water for their own next drive cannot move (52.51): where none is to hand, they first fill up at
   // the town well or bir they stand at, before anything else they are told (and before a split, so both parts share it).
   const thirst = (c: Convoy) => totalTrucks(c.trucks) * r.water.vehicleToe * (state.weather?.kind === "hot" ? r.water.hotFactor : 1);

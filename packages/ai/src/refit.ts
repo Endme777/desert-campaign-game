@@ -7,7 +7,8 @@
  * their unit ride in an empty convoy (20.44).
  */
 import type { Command, GameContent, GameState, Side, Trucks } from "@desert/engine";
-import { footToe, hexDistance, inReorganization, mayRide, motorizationPoints, rideError, shiftTrucksError } from "@desert/engine";
+import { footToe, hexDistance, inReorganization, mayRide, motorizationPoints, rideError, shiftTrucksError, totalTrucks } from "@desert/engine";
+import { reserve } from "./quartermaster.js";
 
 /** A unit is refitted when it still has this share of the trucks it needs to ride. */
 const NEARLY_MOTORIZED = 0.75;
@@ -36,11 +37,19 @@ export function planRefitTrucks(content: GameContent, state: GameState, side: Si
 /** Replacement points this far from their unit ride in an idle convoy rather than walk (20.44). */
 const RIDE_FROM = 8;
 
-/** Trained men on foot far from their unit get a lift in an empty convoy standing with them. */
+/**
+ * Trained men on foot far from their unit get a lift in a convoy standing with them that carries nothing but at least
+ * half its own fuel and water: men are not taken out in trucks that would stop at the first hex without fuel. The
+ * fewest trucks that seat them go.
+ */
 export function planRides(content: GameContent, state: GameState, side: Side): Command | null {
   const logi = state.logistics;
   if (!logi || state.pending.kind !== "movement") return null;
-  const idle = logi.convoys.filter((c) => c.side === side && c.cpSpent === 0 && c.cargo.ammo + c.cargo.fuel + c.cargo.stores + c.cargo.water === 0);
+  const idle = logi.convoys.filter((c) => {
+    if (c.side !== side || c.cpSpent !== 0 || c.cargo.ammo + c.cargo.stores > 0) return false;
+    const keep = reserve(content, c);
+    return c.cargo.fuel >= keep.fuel / 2 && c.cargo.water >= keep.water / 2 && c.cargo.fuel <= keep.fuel + 1e-6 && c.cargo.water <= keep.water + 1e-6;
+  });
   if (idle.length === 0) return null;
   for (const r of [...state.replacements].sort((a, b) => a.id.localeCompare(b.id))) {
     if (r.side !== side || r.ride || r.order !== undefined || !r.unitId || !mayRide(content, r)) continue;
@@ -48,7 +57,7 @@ export function planRides(content: GameContent, state: GameState, side: Side): C
     const unit = state.units[r.unitId];
     const goal = unit?.hex;
     if (!goal || unit.raider || hexDistance(r.hex, goal) < RIDE_FROM) continue;
-    for (const c of idle.filter((x) => x.hex === r.hex).sort((a, b) => a.id.localeCompare(b.id))) {
+    for (const c of idle.filter((x) => x.hex === r.hex).sort((a, b) => totalTrucks(a.trucks) - totalTrucks(b.trucks) || a.id.localeCompare(b.id))) {
       if (rideError(content, state, r, c.id, undefined) === null) return { type: "OrderReplacements", side, replacementsId: r.id, convoyId: c.id };
     }
   }
