@@ -44,6 +44,8 @@ export interface CombatReport {
   readonly stage: number;
   readonly hex: HexId;
   readonly attacker: Side;
+  /** What the two sides did, where nobody attacked: first the one named attacker. */
+  readonly roles?: readonly [string, string];
   readonly verdict: string;
   /** How it went for the player. */
   readonly tone: "good" | "bad" | "even";
@@ -238,9 +240,16 @@ export function reportsOf(content: GameContent, record: FightRecord, after: Game
     // ------------------------------------------------ who came out on top
     const standing = cast.defenders.some((u) => !gone.has(u.id) && !left.has(u.id) && !behind.has(u.id));
     const beaten = cast.attackers.length > 0 && cast.attackers.every((u) => gone.has(u.id));
+    // Guns of the side whose turn it is not have fired at the troops about to attack them.
+    const answering = !assault && !off && !cast.gaveWay && attacker !== before.clock.activeSide;
+    const yielded = answering && !standing && events.some((e) => e.type === "ZocFallback" && e.to !== e.from);
     let verdict: string;
     let winner: Side | null = null;
-    if (cast.gaveWay) {
+    if (yielded) {
+      verdict = `${SIDE_NAMES[defender]} troops at ${place} had to fall back after their turn to fight`;
+      winner = attacker;
+    } else if (answering) verdict = `${SIDE_NAMES[attacker]} guns answered at ${place}`;
+    else if (cast.gaveWay) {
       verdict = `${SIDE_NAMES[defender]} troops gave way at ${place}`;
       winner = attacker;
     } else if (assault && !standing) {
@@ -259,6 +268,7 @@ export function reportsOf(content: GameContent, record: FightRecord, after: Game
     // -------------------------------------------------------------- why
     const reasons: string[] = [];
     const own = [...cast.attackers, ...cast.defenders].filter((u) => u.side === human);
+    if (yielded) reasons.push("They stood next to an enemy they had not attacked in earnest, so they had to give way and lost cohesion.");
     if (cast.gaveWay) reasons.push(`They stood next to an enemy that was not attacked, so they had to fall back and lose cohesion.`);
     if (assault && assault.attackerRoll > 0) {
       const taking = cast.attackers.filter((u) => hexDistance(u.hex, hex) === 1);
@@ -290,7 +300,7 @@ export function reportsOf(content: GameContent, record: FightRecord, after: Game
     for (const [why, who] of gaveUp) reasons.push(`${why}: ${listed(who)}.`);
     const dry = own.filter((u) => u.side === attacker && (fate.get(u.id) ?? []).includes("out of ammunition")).map((u) => u.name);
     if (dry.length > 0) reasons.push(`${listed(dry)} had too little ammunition for everything ordered.`);
-    const pinned = own.filter((u) => u.side === attacker && !assault && wasPinned(u)).map((u) => u.name);
+    const pinned = own.filter((u) => u.side === attacker && !assault && !answering && wasPinned(u)).map((u) => u.name);
     if (pinned.length > 0) reasons.push(`${listed(pinned)} ${pinned.length === 1 ? "was" : "were"} pinned by fire, in whole or in part, and no assault followed.`);
     if (off && dry.length + pinned.length === 0) reasons.push("The attackers were pinned or had no ammunition.");
     if (assault?.engaged) reasons.push("Both sides are now engaged: locked together in the fight.");
@@ -309,6 +319,7 @@ export function reportsOf(content: GameContent, record: FightRecord, after: Game
       stage: before.clock.stage,
       hex,
       attacker,
+      ...(cast.gaveWay ? { roles: ["next to them", "giving way"] as const } : answering ? { roles: ["firing", "under fire"] as const } : {}),
       verdict,
       tone: winner === null ? "even" : winner === human ? "good" : "bad",
       reasons,

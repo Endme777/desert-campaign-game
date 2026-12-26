@@ -11,6 +11,7 @@ import type { DiceThrow, GameContent, GameEvent, GameState, HexId, Side } from "
 import { isCombatUnit, isMapHex, mapIndex, viewFor } from "@desert/engine";
 import type { CombatReport } from "./combatReport";
 import { isPrivateToEnemy, SIDE_NAMES } from "./describe";
+import { andList } from "./plurals";
 
 export interface Frame {
   readonly turn: number;
@@ -170,7 +171,7 @@ export function writePage(content: GameContent, state: GameState, human: Side, t
   const storm = events.find((e) => e.type === "WeatherDetermined" && (e.weather.kind === "sandstorm" || e.weather.kind === "rainstorm"));
   if (storm?.type === "WeatherDetermined") {
     const sand = storm.weather.kind === "sandstorm";
-    news.push({ weight: 12, headline: sand ? "Sandstorm stops the war" : "Rain turns the desert to mud", text: `${sand ? "Sand" : "Rain"} swept over map section${storm.weather.sections.length === 1 ? "" : "s"} ${storm.weather.sections.join(" and ")}.`, dice: storm.dice });
+    news.push({ weight: 12, headline: sand ? "Sandstorm stops the war" : "Rain turns the desert to mud", text: `${sand ? "Sand" : "Rain"} swept over map section${storm.weather.sections.length === 1 ? "" : "s"} ${andList(storm.weather.sections)}.`, dice: storm.dice });
   }
 
   news.sort((a, b) => b.weight - a.weight);

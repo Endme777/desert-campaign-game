@@ -6,8 +6,8 @@
 import type { ReactNode } from "react";
 import { useState } from "react";
 import type { Answer, BarrageOrder, BarrageTarget, Command, GameContent, GameEvent, GameState, HexId, Question, Side, SiteKind, Unit } from "@desert/engine";
-import { absorbed, answerError, barrageTargets, elementType, knownTarget, landGuns, shoreGuns } from "@desert/engine";
-import { AIR_TARGETS, hexName, vehicleName } from "../describe";
+import { absorbed, answerError, barrageTargets, elementType, knownTarget, landGuns, optionalInAssault, sentIn, shoreGuns } from "@desert/engine";
+import { AIR_TARGETS, hexName, squadronName, vehicleName } from "../describe";
 import { things } from "../plurals";
 import { AirQuestion, isAirQuestion } from "./AirQuestions";
 import { FightLog, UnitLine } from "./Battle";
@@ -69,7 +69,7 @@ export function Buttons({ p, answer, label }: { p: Props; answer: Answer; label:
   return (
     <div className="actions">
       <button className="secondary" onClick={() => p.dispatch({ type: "Answer", side: p.human, answer: { ...p.question.suggested, rest: true } })}>
-        Decide this and the rest for me
+        Decide all questions like this for me
       </button>
       <button disabled={!!error} onClick={() => p.dispatch({ type: "Answer", side: p.human, answer })}>
         {label}
@@ -276,7 +276,7 @@ function Pick(p: Of<"pick">) {
           title: `The enemy drives into the hex of your raiders at ${where}`,
           body: (
             <>
-              Your <Term id="desertRaiders">desert raiders</Term> may slip away before he looks for them. If they stay, he finds them on a 6.
+              Your <Term id="desertRaiders">desert raiders</Term> may slip away before the enemy looks for them. If they stay, a 6 finds them.
             </>
           ),
           option: (o) => (o.hex === q.hex ? "They stay" : `They go to ${hexName(content, o.hex!)}`),
@@ -412,7 +412,7 @@ function Withdraw(p: Of<"withdraw">) {
   const planes = q.what === "squadrons";
   return (
     <div className="battle">
-      <h3>{q.instead ? `${q.instead} is due to go home` : `${q.count} ${planes ? (one ? "squadron" : "squadrons") : one ? "unit" : "units"} have to go home`}</h3>
+      <h3>{q.instead ? `${planes ? squadronName(q.instead) : q.instead} is due to go home` : `${q.count} ${planes ? (one ? "squadron" : "squadrons") : one ? "unit" : "units"} ${one ? "has" : "have"} to go home`}</h3>
       <p>
         {q.instead ? (
           <>
@@ -439,12 +439,12 @@ function Withdraw(p: Of<"withdraw">) {
               <td>
                 <input
                   type={one ? "radio" : "checkbox"}
-                  aria-label={o.name}
+                  aria-label={planes ? squadronName(o.name) : o.name}
                   checked={ids.includes(o.id)}
                   onChange={(e) => setIds(one ? [o.id] : e.target.checked ? [...ids, o.id] : ids.filter((x) => x !== o.id))}
                 />
               </td>
-              <td>{o.name}</td>
+              <td>{planes ? squadronName(o.name) : o.name}</td>
               <td>
                 {o.toe} of {o.max}
               </td>
@@ -742,6 +742,13 @@ function Assignment(p: Of<"assignment">) {
   const [antiArmor, setAntiArmor] = useState<readonly number[]>(q.suggested.antiArmor);
   const [assault, setAssault] = useState<readonly number[]>(q.suggested.assault);
   const sum = (list: readonly number[], f: (r: (typeof q.rows)[number]) => number) => round(q.rows.reduce((n, r, i) => n + list[i]! * f(r), 0));
+  // Points of a unit that attack elsewhere count as well, and are not known here.
+  const entry = (r: (typeof q.rows)[number]) => state.units[r.unitId]?.elements[r.at];
+  const split = q.rows.some((r) => (entry(r)?.toe ?? r.toe) > r.toe);
+  // A unit of which nothing goes is not part of the assault.
+  const goes = (i: number) => antiArmor[i]! + assault[i]!;
+  const part = new Set(q.rows.filter((_, i) => goes(i) > 0).map((r) => r.unitId));
+  const sent = sentIn(q.rows.flatMap((r, i) => (part.has(r.unitId) ? [{ toe: r.toe, goes: goes(i), optional: !!entry(r) && optionalInAssault(elementType(content, entry(r)!)) }] : [])));
   const pinned = [...new Set(q.rows.map((r) => r.unitId))].flatMap((id) => state.units[id]?.elements.flatMap((e, i) => (e.pinned && e.toe > 0 && elementType(content, e).kind !== "hq" ? [elementName(content, state.units[id], i)] : [])) ?? []);
   return (
     <div className="battle">
@@ -797,6 +804,11 @@ function Assignment(p: Of<"assignment">) {
       <p>
         In raw points: {sum(antiArmor, (r) => r.antiArmor)} at armor, {sum(assault, (r) => r.rating)} in the close assault.
       </p>
+      {q.attacking && !split && sent.probe && (
+        <p className="warn">
+          Only {sent.going} of the {sent.able} points that could go are sent in, less than half: this will be a <Term id="probe">probe</Term>.
+        </p>
+      )}
       {pinned.length > 0 && <p className="hint">Pinned by the barrage and out of this fight: {pinned.join(", ")}.</p>}
       <Buttons p={p} answer={{ ask: "assignment", antiArmor, assault }} label="Into battle" />
     </div>

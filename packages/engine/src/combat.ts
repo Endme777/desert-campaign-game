@@ -1595,8 +1595,27 @@ function chooseForces(d: Draft, order: AssaultOrder, units: readonly Unit[], att
   return { ...forces, roles };
 }
 
+/** TOE points of one entry in an assault: all of them, and how many go, here or into another assault. */
+export interface Committed {
+  readonly toe: number;
+  readonly goes: number;
+  /** Guns that stay Back, and weapons with a rating in parentheses only, are not troops held back: they count if they go. */
+  readonly optional: boolean;
+}
+
+/** Whether a weapon counts among the points an assault could have sent only when it goes (12.16, 15.13, 15.17). */
+export const optionalInAssault = (t: ElementType): boolean => isGun(t) || t.bracketedAssault === true;
+
+/** With less than half of the points that could go sent in, an assault is a probe (15.25, 15.91). */
+export function sentIn(list: readonly Committed[]): { readonly going: number; readonly able: number; readonly probe: boolean } {
+  const guns = list.every((x) => x.optional);
+  const able = list.reduce((n, x) => n + (x.optional && !guns ? x.goes : x.toe), 0);
+  const going = list.reduce((n, x) => n + x.goes, 0);
+  return { going, able, probe: going < able / 2 };
+}
+
 /** Resolves one assault; returns its differential before morale if there was a fight, minus infinity if nobody could attack. */
-function resolveAssault(d: Draft, order: AssaultOrder, side: Side, elsewhere: (id: string) => number = () => 0): number | undefined {
+function resolveAssault(d: Draft, order: AssaultOrder, side: Side, elsewhere: (id: string, at: number) => number = () => 0): number | undefined {
   const { content } = d;
   const targets = assaulted(order);
   const { rules } = content;
@@ -1660,10 +1679,18 @@ function resolveAssault(d: Draft, order: AssaultOrder, side: Side, elsewhere: (i
   // Vehicles and trucks that spend CP need their water for the Stage (52.42).
   for (const u of [...attackers, ...defenders]) if (u.log) waterVehicles(d, u);
 
-  // With less than half of their points sent in, here or elsewhere, it is a probe whatever it is called (15.25, 15.91).
-  const all = attackers.reduce((n, u) => n + combatToe(content, u as Unit), 0);
-  const going = attackers.reduce((n, u) => n + Math.min(combatToe(content, u as Unit), combatToe(content, inFight(u, forces)) + elsewhere(u.id)), 0);
-  const probe = order.probe === true || going < all / 2;
+  // Troops the barrage has pinned, and vehicles the ground keeps out, could not go: they are not held back.
+  const committed = attackers.flatMap((u) => {
+    const barred = vehiclesBarred(content, u.hex, targets);
+    return u.elements.flatMap((e, i): Committed[] => {
+      const t = elementType(content, e);
+      if (e.toe <= 0 || t.kind === "hq" || e.pinned || e.airPinned || (barred && !isFootElement(content, e)) || idleHqTanks(content, u as Unit, e)) return [];
+      const role = forces.roles?.get(u.id)?.[i];
+      const goes = role ? role.antiArmor + role.assault : (forces.toe?.[u.id]?.[i] ?? e.toe);
+      return [{ toe: e.toe, goes: Math.min(e.toe, goes + elsewhere(u.id, i)), optional: optionalInAssault(t) }];
+    });
+  });
+  const probe = order.probe === true || sentIn(committed).probe;
   if (defenders.length > 0) {
     // Anti-armor fire, both ways at once. Nothing can fire, or be fired at, across some hexsides (14.34).
     const over = (hex: HexId, target: HexId): number | null => {
@@ -1912,7 +1939,7 @@ export function resolveAssaults(d: Draft, orders: CombatOrders) {
   const feeble = new Set<HexId>();
   for (const a of orders.assaults) {
     // What a unit sends into its other assaults this segment (15.16).
-    const elsewhere = (id: string) => orders.assaults.reduce((n, o) => n + (o !== a ? (o.toe?.[id] ?? []).reduce((x, y) => x + y, 0) : 0), 0);
+    const elsewhere = (id: string, at: number) => orders.assaults.reduce((n, o) => n + (o !== a ? (o.toe?.[id]?.[at] ?? 0) : 0), 0);
     const basic = resolveAssault(d, a, orders.side, elsewhere);
     if (basic === -Infinity || (a.probe && basic !== undefined && basic < PROBE_COUNTS_FROM)) for (const h of assaulted(a)) feeble.add(h);
   }

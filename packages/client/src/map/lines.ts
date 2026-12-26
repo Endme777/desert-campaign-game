@@ -15,7 +15,7 @@ export function outline(hexes: ReadonlySet<HexId>, against: (h: HexId) => boolea
   return joinEdges(edges);
 }
 
-function trace(g: Graphics, line: readonly Point[]) {
+export function trace(g: Graphics, line: readonly Point[]) {
   g.moveTo(line[0]!.x, line[0]!.y);
   for (const p of line.slice(1)) g.lineTo(p.x, p.y);
 }

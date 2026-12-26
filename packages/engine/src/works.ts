@@ -10,10 +10,11 @@
  */
 import type { GameContent, Side } from "./content.js";
 import type { HexId } from "./hex.js";
-import { edgeKey } from "./hex.js";
+import { edgeKey, hexDistance } from "./hex.js";
 import type { EdgeLinks } from "./map-index.js";
 import { mapIndex } from "./map-index.js";
 import type { GameState, Works } from "./state.js";
+import { isCombatUnit } from "./units.js";
 
 const NOTHING: EdgeLinks = { road: false, track: false, rail: false };
 
@@ -146,12 +147,21 @@ export function railWater(content: GameContent, works: Works | undefined): Reado
   return hexes;
 }
 
-/** Where the side's trains go: the scenario's railhead, or the farthest hex built beyond it that they can reach. */
-export function railheadOf(content: GameContent, state: Pick<GameState, "works">, side: Side, open: (h: HexId) => boolean): HexId | undefined {
+/** No train unloads this close to enemy troops, unless there are some of its own. */
+const TRAIN_KEEPS_OFF = 2;
+
+/**
+ * Where the side's trains go: the scenario's railhead, or the farthest hex built beyond it that they can reach and
+ * where the load would not lie unguarded in front of the enemy.
+ */
+export function railheadOf(content: GameContent, state: Pick<GameState, "works" | "units">, side: Side, open: (h: HexId) => boolean): HexId | undefined {
   const start = content.scenario.railhead?.[side];
   const built = state.works?.rails ?? [];
   if (!start || built.length === 0) return start;
   const line = railNetwork(content, state.works, start, open);
   // They were built in order, so the last one the line reaches is the farthest.
-  return [...built].reverse().find((h) => line.has(h)) ?? start;
+  const troops = Object.values(state.units).filter((u) => !u.raider && isCombatUnit(content, u));
+  const guarded = new Set(troops.filter((u) => u.side === side).map((u) => u.hex));
+  const enemies = [...new Set(troops.filter((u) => u.side !== side).map((u) => u.hex))];
+  return [...built].reverse().find((h) => line.has(h) && (guarded.has(h) || enemies.every((e) => hexDistance(e, h) > TRAIN_KEEPS_OFF))) ?? start;
 }

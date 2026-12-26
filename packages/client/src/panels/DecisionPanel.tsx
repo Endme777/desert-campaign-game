@@ -17,7 +17,7 @@ import { OffMapUnits } from "./OffMap";
 import { TransportOverview } from "./Transport";
 import { Term } from "./Term";
 import { BattleGround, EnemyLine, FightLog, signed, UnitLine } from "./Battle";
-import { resultText, AIR_TARGETS, hexName, SIDE_NAMES, supplyText, weatherText, squadronName } from "../describe";
+import { resultText, AIR_TARGETS, hexName, SIDE_NAMES, supplyText, weatherText, squadronName, RAID_LEVELS } from "../describe";
 import { DiceMark } from "./DiceMark";
 import { count } from "../plurals";
 
@@ -164,7 +164,7 @@ export function DecisionPanel(p: Props) {
     case "convoys":
       return <ConvoyPanel {...p} head={head} convoys={d.convoys} />;
     case "maltaRaid": {
-      const names = ["none", "I", "II", "III", "IV"];
+      const names = RAID_LEVELS;
       return (
         <section className="panel">
           {head}
@@ -538,7 +538,7 @@ function ConvoyPanel(p: Props & { head: React.ReactNode; convoys: readonly strin
         and unloading cost {r.loadCp} CP each.
       </p>
       <div className="row">
-        <button onClick={() => p.dispatch({ type: "MoveConvoys", side: human, orders: planConvoys(content, state, human) })}>Let the quartermaster drive</button>
+        <button data-teach="quartermaster" onClick={() => p.dispatch({ type: "MoveConvoys", side: human, orders: planConvoys(content, state, human) })}>Let the quartermaster drive</button>
         <button className="secondary" onClick={() => p.dispatch({ type: "MoveConvoys", side: human, orders: [] })}>
           Leave them where they are
         </button>
@@ -556,7 +556,7 @@ function ConvoyPanel(p: Props & { head: React.ReactNode; convoys: readonly strin
           .sort((a, b) => hexDistance(cv.hex, a) - hexDistance(cv.hex, b));
         return (
           <div key={id} className="choice">
-            <strong>Convoy at {hexName(content, cv.hex)}</strong>: {cv.trucks.light}/{cv.trucks.medium}/{cv.trucks.heavy} light/medium/heavy trucks, carrying{" "}
+            <strong>Convoy at {hexName(content, cv.hex)}</strong>: {(["light", "medium", "heavy"] as const).filter((k) => cv.trucks[k] > 0).map((k) => `${cv.trucks[k]} ${k}`).join(", ")} {cv.trucks.light + cv.trucks.medium + cv.trucks.heavy === 1 ? "Truck Point" : "Truck Points"}, carrying{" "}
             {supplyText(cv.cargo)}.{cv.forTroops ? " It found no dump here and keeps its load for the troops in this hex, who take it at the next distribution, unless you give it another order." : ""}
             {canLoad && (
               <div className="stack">
@@ -595,7 +595,7 @@ function ConvoyPanel(p: Props & { head: React.ReactNode; convoys: readonly strin
       })}
       </div>
       <div className="actions">
-        <button onClick={() => p.dispatch({ type: "MoveConvoys", side: human, orders: orders() })}>Send convoys</button>
+        <button data-teach="convoysGo" onClick={() => p.dispatch({ type: "MoveConvoys", side: human, orders: orders() })}>Send convoys</button>
       </div>
     </section>
   );
@@ -655,6 +655,11 @@ function AirPanel(p: Props & { head: React.ReactNode; squadrons: readonly string
     const key = editing.current;
     if (p.target && key) setPlan((old) => (old[key] ? { ...old, [key]: { ...old[key], target: p.target! } } : old));
   }, [p.target]);
+  /** Missions that lack a hex, or what to hit there. */
+  const unaimed = rows.flatMap(({ sq, key }) => {
+    const o = plan[key];
+    return o && o.kind && o.planes > 0 && o.kind !== "scramble" && (!o.target || ((o.kind === "bomb" || o.kind === "strafe") && !o.targetKind)) ? [{ sq, key, o }] : [];
+  });
   const missions = () =>
     rows.flatMap(({ sq, type, key }) => {
       const o = plan[key];
@@ -668,7 +673,7 @@ function AirPanel(p: Props & { head: React.ReactNode; squadrons: readonly string
         <Term id="airGame">Land Support Air Phase</Term>: give your ready planes missions. Click a hex on the map to aim the row you are editing at it.
       </p>
       <div className="row">
-        <button onClick={() => p.dispatch({ type: "AssignAirMissions", side: human, missions: planAirMissions(content, state, human) })}>Let the computer plan the air war</button>
+        <button data-teach="airStaff" onClick={() => p.dispatch({ type: "AssignAirMissions", side: human, missions: planAirMissions(content, state, human) })}>Let the computer plan the air war</button>
         <button className="secondary" onClick={() => p.dispatch({ type: "AssignAirMissions", side: human, missions: [] })}>
           Keep the planes on the ground
         </button>
@@ -806,7 +811,12 @@ function AirPanel(p: Props & { head: React.ReactNode; squadrons: readonly string
           </div>
         );
       })}
-      <button onClick={() => p.dispatch({ type: "AssignAirMissions", side: human, missions: missions() })}>Fly the missions</button>
+      {unaimed.map(({ sq, key, o }) => (
+        <p key={key} className="warn">
+          Squadron {squadronName(sq.id)} still needs {!o.target ? `a hex: click it on the map${(o.kind === "bomb" || o.kind === "strafe") && !o.targetKind ? ", and choose a target" : ""}` : "a target"}.
+        </p>
+      ))}
+      <button data-teach="airFly" disabled={unaimed.length > 0} onClick={() => p.dispatch({ type: "AssignAirMissions", side: human, missions: missions() })}>Fly the missions</button>
     </section>
   );
 }
@@ -1116,10 +1126,9 @@ function ReactionPanel(p: Props & { head: React.ReactNode; units: readonly strin
 /** Commonwealth Fleet Phase: where each ship that may sail goes. */
 function FleetPanel(p: Props & { head: React.ReactNode; ships: readonly string[]; hexes: readonly HexId[]; malta: boolean }) {
   const [plan, setPlan] = useState<Record<string, string>>({});
-  // The hexes with enemy troops in reach of the guns come first.
+  // The hexes with enemy troops in reach of this ship's guns come first: only the heaviest also hit the hexes next to theirs.
   const enemies = [...new Set(Object.values(p.state.units).filter((u) => u.side !== p.human && !hiddenRaider(u, p.human)).map((u) => u.hex))];
-  const near = (h: HexId) => enemies.filter((e) => hexDistance(e, h) <= 1);
-  const hexes = [...p.hexes].sort((x, y) => Number(near(y).length > 0) - Number(near(x).length > 0));
+  const reachGun = p.content.rules.fleet?.reachGun ?? Infinity;
   return (
     <section className="panel">
       {p.head}
@@ -1137,6 +1146,9 @@ function FleetPanel(p: Props & { head: React.ReactNode; ships: readonly string[]
         ))}
       {p.ships.map((id) => {
         const s = p.state.ships.find((x) => x.id === id)!;
+        const hits = p.hexes.map((h) => ({ h, at: enemies.filter((e) => e === h || (s.gun >= reachGun && hexDistance(e, h) === 1)) }));
+        const targets = hits.filter((x) => x.at.length > 0);
+        const rest = hits.filter((x) => x.at.length === 0);
         return (
           <div key={id} className="choice">
             {s.name} ({s.kind} {s.gun}/{s.aa}{s.gun < s.faceGun ? `, damaged, was ${s.faceGun}` : ""}){s.at === "malta" ? ", at Malta" : ""}:{" "}
@@ -1146,11 +1158,27 @@ function FleetPanel(p: Props & { head: React.ReactNode; ships: readonly string[]
               {s.at === "malta" ? (
                 <option value="port">sail home</option>
               ) : (
-                hexes.map((h) => (
-                  <option key={h} value={h}>
-                    {hexName(p.content, h)}{near(h).length > 0 ? `: enemy at ${near(h).map((e) => hexName(p.content, e)).join(", ")}` : ""}
-                  </option>
-                ))
+                <>
+                  {targets.length > 0 && (
+                    <optgroup label="Enemy in reach of its guns">
+                      {targets.map(({ h, at }) => (
+                        <option key={h} value={h}>
+                          {hexName(p.content, h)}
+                          {at.some((e) => e !== h) ? `: enemy at ${at.map((e) => hexName(p.content, e)).join(", ")}` : ""}
+                        </option>
+                      ))}
+                    </optgroup>
+                  )}
+                  {rest.length > 0 && (
+                    <optgroup label="No enemy there now">
+                      {rest.map(({ h }) => (
+                        <option key={h} value={h}>
+                          {hexName(p.content, h)}
+                        </option>
+                      ))}
+                    </optgroup>
+                  )}
+                </>
               )}
             </select>
           </div>
@@ -1376,6 +1404,7 @@ function CombatPanel(p: Props & { head: React.ReactNode; targets: readonly HexId
   /** Units that have announced an assault and are not in one yet. */
   const pledged = owed(content, state, { side: human, barrages: [], assaults: Object.entries(orders).filter(([, o]) => o.assault.length > 0).map(([hex, o]) => ({ target: hex, units: o.assault, ...(o.also ? { also: o.also } : {}) })) });
   const bound = target ? pledged.filter((x) => x.hexes.includes(target)).map((x) => x.unitId) : [];
+  const back = content.rules.unmetZoc.retreatHexes;
   const trapped = (o: Obligation) => o.units.filter((id) => state.units[id] && wayBack(content, state, state.units[id]!, o.hex) === null).map((id) => state.units[id]!.short);
   const gunPoints = (ids: readonly string[]) => ids.reduce((n, id) => n + (state.units[id] ? unitStrength(content, state.units[id]!).barrage : 0), 0);
   // The owner has to say how many battalions of each kind stand there (12.23).
@@ -1401,7 +1430,8 @@ function CombatPanel(p: Props & { head: React.ReactNode; targets: readonly HexId
               </>
             )}
             {cur.probe && preview !== null && targetKnown && preview < PROBE_COUNTS_FROM ? `A probe at worse than ${PROBE_COUNTS_FROM} does not count. ` : ""}
-            {trapped(duty).length > 0 && <strong>{trapped(duty).join(", ")} would have no way back and surrender.</strong>}
+            {trapped(duty).length > 0 && <strong>{trapped(duty).join(", ")} cannot fall back {count(back, "hex", "hexes")} and would surrender.</strong>}
+            {trapped(duty).length > 0 && " The enemy, the ground or full stacks of your own bar the way."}
           </p>
         )}
         <div className="sides">
@@ -1622,7 +1652,8 @@ function CombatPanel(p: Props & { head: React.ReactNode; targets: readonly HexId
           {open.map((o) => (
             <p key={o.hex}>
               Units next to {hexName(content, o.hex)} must attack it, or they fall back (<Term id="zoc">zone of control</Term>): {o.units.map((id) => state.units[id]?.short ?? id).join(", ")}.
-              {trapped(o).length > 0 && <strong> No way back for {trapped(o).join(", ")}: without an attack they surrender.</strong>}
+              {trapped(o).length > 0 && <strong> {trapped(o).join(", ")} cannot fall back {count(back, "hex", "hexes")}: without an attack they surrender.</strong>}
+              {trapped(o).length > 0 && " The enemy, the ground or full stacks of your own bar the way."}
             </p>
           ))}
         </div>
