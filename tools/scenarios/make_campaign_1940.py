@@ -129,9 +129,14 @@ logistics["ports"] += [{**port("Benghazi", 3, 2500, 2, 5), "clearCost": {"ammo":
 WESTERN = {"Benghazi": (20.07, 32.12), "Derna": (22.64, 32.77), "Tobruk": sep.TOBRUK}
 
 
+CRETE = (25.14, 35.33)  # Heraklion, for the scenarios that reach the summer of 1941
+from_crete = {}
+
+
 def lane(number, name, to, route, columns):
     points = [((a[0] * (9 - i) + b[0] * i) / 9, (a[1] * (9 - i) + b[1] * i) / 9) for a, b in zip(route, route[1:]) for i in range(10)]
     near = lambda p: min(hexes_between(p, q) for q in points)
+    from_crete[number] = near(CRETE)
     return {"id": number, "name": name, "port": to, "bombing": columns, "bases": {k: near(OFF[k]) for k in ("MALTA", "ITALY")},
             "rally": [{"name": n, "hex": at[n], "extra": 0, "distance": near(p)} for n, p in WESTERN.items()]}
 

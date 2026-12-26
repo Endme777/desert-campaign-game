@@ -142,7 +142,12 @@ unit("bri-24-armd", "24th Armoured Brigade", "24 Armd", C, "brigade", SOUTHERN, 
 unit("bri-133", "133rd Lorried Infantry Brigade", "133 Bde", C, "brigade", "D3328", brigade("uk-motor", 3, 6), morale=1, trucks=(0, 26, 0), **GROUP, **X)
 unit("bri-10-div", "Troops of the 10th Armoured Division", "10 Div", C, "battalion", SOUTHERN, [("qf-6", 12), ("bofors", 8), ("uk-eng", 3)], morale=1, trucks=(0, 12, 0), **X)
 # The rear: est.
-unit("bri-1-tank", "1st Army Tank Brigade", "1 Tank", C, "brigade", "Burg el Arab", [("uk-hq", 1), ("matilda", 5), ("matilda", 5)], morale=1, trucks=(0, 10, 0), **TANKS)
+# The mine-clearing tanks of the 1st Army Tank Brigade, behind XXX Corps [OB]. There were 25 to 32; two whole battalions are a rule of the game.
+for n, row in ((42, 33), (44, 32)):
+    unit(f"bri-{n}-rtr", f"{n}th Royal Tank Regiment" if n == 44 else "42nd Royal Tank Regiment", f"{n} RTR", C, "battalion", east(row, 1), [("flail", 8)], morale=1)
+for letter, where in (("A", "Burg el Arab"), ("B", "Burg el Arab"), ("C", "D3427")):
+    unit(f"bri-tds-{letter.lower()}", f"Tank Delivery Squadron {letter}", f"TDS {letter}", C, "company", where, [("uk-tank-delivery", 1)], morale=1)  # places est.
+unit("ger-tank-repair", "Tank Workshop Company", "Workshop", A, "company", "El Daba", [("ger-tank-repair", 1)], morale=2, **G)  # place est.
 unit("nz-rail", "New Zealand Railway Companies", "NZ Rail", C, "battalion", "Burg el Arab", [("uk-eng", 3)], morale=0)
 unit("bri-2-aa", "2nd and 12th Anti-Aircraft Brigades", "AA Bdes", C, "battalion", "Burg el Arab", [("qf-37", 10), ("bofors", 10)], morale=0, trucks=(0, 10, 0))
 unit("bri-cairo", "Cairo Garrison", "Cairo", C, "brigade", "Cairo", [("uk-hq", 1)] + [("uk-inf", 6)] * 3, garrison=True)
@@ -188,7 +193,7 @@ air["facilities"] += [{"hex": base[n], "kind": MORE[n][2], "name": n} for n in M
 sep.squadrons.clear()
 race.base.update(base)
 for name, where, kind, planes in (("II-JG27", "Qotaifiya", "Bf109F", 22), ("III-JG27", "Qotaifiya", "Bf109F", 27), ("III-JG53", "Haggag el Qasaba", "Bf109F", 25), ("I-StG3", "Haggag el Qasaba", "Ju87D", 28), ("II-StG3", "Fuka", "Ju87D", 23), ("III-StG3", "Fuka", "Ju87D", 34),
-                                  ("ZG", "Fuka", "Bf110", 14), ("12-LG1", "Mersa Matruh", "Ju88D", 9), ("H14", "El Daba", "Hs126", 8), ("KG-Ju88", "ITALY", "Ju88D", 60), ("KG-He111", "ITALY", "He111", 20), ("JG-Sicily", "ITALY", "Bf109G", 60)):
+                                  ("ZG", "Fuka", "Bf110", 14), ("12-LG1", "Mersa Matruh", "Ju88D", 9), ("H14", "El Daba", "Hs126", 8), ("KG-Ju88", "ITALY", "Ju88D", 15), ("KG-Ju88-Crete", "CRETE", "Ju88D", 45), ("KG-He111", "ITALY", "He111", 20), ("JG-Sicily", "ITALY", "Bf109G", 60)):
     wing(name, A, where, kind, planes, "german")
 for name, where, kind, planes in (("Ita-C202-3", "El Daba", "C202", 40), ("Ita-C202-4", "Haggag el Qasaba", "C202", 20), ("Ita-C200", "Maaten Bagush", "C200", 36), ("Ita-CR42", "Maaten Bagush", "CR42", 36), ("Ita-CR42-Rear", "Benina", "CR42", 24),
                                   ("Ita-Z1007", "Derna (Siret el Chreiba)", "Z1007", 15), ("Ita-SM79", "Martuba", "SM79", 16), ("Ita-Tripoli", "TRIPOLI", "C200", 24), ("Ita-Sicily", "ITALY", "C202", 36), ("Ita-Sicily-Bombers", "ITALY", "Z1007", 18)):
@@ -271,7 +276,7 @@ def write(uid, name, description, last, points, margins):
         "victory": [sep.goal(A, "Axis triumph", "Alexandria")],
         "victoryPoints": {"wipeout": {"side": A, "name": "Commonwealth triumph: the Panzer Army destroyed", "supplyLine": 90}, "supplyLine": 90, "name": "Narrow victory",
                           "margin": [{"atLeast": margins[0], "name": "Victory"}, {"atLeast": margins[1], "name": "Decisive victory"}], "locations": [worth(n, a, c) for n, a, c in points]},
-        "logistics": logistics, "air": here,
+        "logistics": race.bizerta(copy(logistics)), "air": here,
         "abstractAntiAir": {"units": ["bri-2-aa", "ger-flak-606"], "elements": [{"type": "bofors"}, {"type": "qf-37"}, {"type": "c76-aa"}]},
         "offensives": [{"side": C, "name": "Lightfoot and Supercharge", "fromTurn": FIRST, "toTurn": last}],
     })
@@ -279,6 +284,7 @@ def write(uid, name, description, last, points, margins):
     assert kinds <= set(rules["air"]["aircraft"]), kinds - set(rules["air"]["aircraft"])
     assert len({u["id"] for u in everyone}) == len(everyone)
     used = present | {"guard", "ital-inf", "uk-inf", "lrdg"} | {i["type"] for i in items if "type" in i}
+    used |= crusader.upgrades(rules, used, last)
     rules["training"]["costs"] = {k: v for k, v in NUMBERS["rules"]["training"]["costs"].items() if k in used}
     sep.write(f"{uid}.json", {"maps": ["map-west.json", "map-east.json", "rail-1941.json"], "rules": rules, "terrain": NUMBERS["terrain"], "hexsideTypes": NUMBERS["hexsideTypes"],
                               "elementTypes": {k: v for k, v in NUMBERS["elementTypes"].items() if k in used}, "places": full.places, "scenario": s})

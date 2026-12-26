@@ -116,6 +116,18 @@ describe("prisoners", () => {
     expect(d.s.units["a1"]!.elements[0]!.toe).toBe(7);
   });
 
+  it("wait for guards that have marched with their unit already this Stage", () => {
+    const { content, state } = setup();
+    const start = apply(content, state, { type: "ChooseOrder", side: "axis", goFirst: true });
+    if (!start.ok) throw new Error(start.error);
+    const d = begin(content, start.state);
+    takePrisoners(d, "axis", "C0505", 1);
+    const camp = d.s.prisoners[0]!;
+    d.s.units["a1"]!.cpSpent = 9;
+    expect(formGuards(d, "axis", camp.id, "a1", 2)).toBeNull();
+    expect(d.s.units[camp.guardId!]!.cpSpent).toBe(9);
+  });
+
   it("come home where no enemy stands, and wait a Stage when there is no such place (28.24)", () => {
     const { content: base, state } = setup();
     const content: GameContent = { ...base, scenario: { ...base.scenario, trainingHexes: { axis: ["C0101", "C0202"] } } };

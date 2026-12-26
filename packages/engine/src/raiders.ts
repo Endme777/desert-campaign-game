@@ -30,7 +30,7 @@ import { mapIndex } from "./map-index.js";
 import type { Reach } from "./movement.js";
 import { search, zocMap } from "./movement.js";
 import type { Convoy, GameState, RaidTarget, Unit } from "./state.js";
-import { availableAt, KINDS, loadFraction, takeAt, totalTrucks, TRUCK_TYPES, wellAt } from "./logistics.js";
+import { availableAt, KINDS, loadFraction, limitedWell, takeAt, totalTrucks, TRUCK_TYPES, wellAt, wellFoundOut } from "./logistics.js";
 import { escorted } from "./commandos.js";
 import { ask } from "./questions.js";
 import { loseRiders, menAboard } from "./ride.js";
@@ -51,7 +51,9 @@ function supplyHere(content: GameContent, state: GameState, side: Side, hex: Hex
 
 /** Can it take on water here: at a well, an oasis or in a town, or from friendly supply (27.35)? */
 function waterHere(content: GameContent, state: GameState, side: Side, hex: HexId): boolean {
-  if (wellAt(content, hex) !== null && !state.logistics?.poisoned?.some((p) => p.hex === hex && p.side !== side)) return true;
+  // A town well or bir that is dry or poisoned gives nothing (52.14, 52.16).
+  const bad = !!state.logistics && (state.logistics.depleted.includes(hex) || !!state.logistics.poisoned?.some((p) => p.hex === hex));
+  if (wellAt(content, hex) !== null && !(bad && limitedWell(content, hex))) return true;
   if (state.logistics) return availableAt(content, state, side, hex, "water") > 0;
   return Object.values(state.supply).some((s) => s.side === side && s.hex === hex && !s.dummy);
 }
@@ -116,7 +118,16 @@ export function afterRaiderMove(d: Draft, u: MUnit, path: readonly HexId[], cost
     w.movedThisSegment = true;
     w.revealed = false;
   }
-  if (path.some((h) => waterHere(d.content, state, u.side, h))) u.raiderWaterTurn = state.clock.turn;
+  if ((u.raiderWaterTurn ?? u.raiderSupplyTurn) < state.clock.turn) {
+    // It tries every well on its way until one gives water, and so finds out the useless ones (52.14, 52.16).
+    for (const h of path) {
+      if (waterHere(d.content, state, u.side, h)) {
+        u.raiderWaterTurn = state.clock.turn;
+        break;
+      }
+      wellFoundOut(d, u.side, h);
+    }
+  }
   // Supplies first, from where it started or anywhere it passed.
   if (u.raiderSupplyTurn < state.clock.turn) {
     for (const h of path) {

@@ -25,7 +25,6 @@
 - Recovering abandoned vehicles, blowing up supplies when falling back, setting up its own forces, diverting convoys.
 
 ## Game
-- A unit whose vehicles have no water cannot leave a well that the enemy secretly drew dry or poisoned: the order is refused, which gives the secret away without the unit paying to try the well (52.14, 52.16).
 - More scenarios: the summer of 1942.
 - The whole war: ships cannot leave the fleet again; the frontier works of 1941 and the lines at El Alamein are not there unless the players build them.
 - Games with others: the war diary of a player who joins late or loads the page again begins there; a player who takes part in no decision of a phase cannot plan ahead on the screen.

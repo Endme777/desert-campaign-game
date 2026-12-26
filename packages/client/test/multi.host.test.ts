@@ -86,7 +86,7 @@ describe("secrets", () => {
       for (const d of secret.logistics.dumps) if (d.side === "axis") d.ammo += 1000;
       for (const v of secret.logistics.convoys) if (v.side === "axis") v.cargo.fuel += 5;
       for (const s of secret.air.squadrons) if (s.side === "axis") Object.assign(s, { planes: [], pilots: [] });
-      Object.assign(secret.logistics, { navalPlans: [{ turn: 2, tons: 900, sailed: false }], atSea: [{ lane: 1, port: "tripoli", cargo: { ammo: 1, fuel: 1, stores: 1, water: 0 } }], rear: { tripoli: { ammo: 1, fuel: 2, stores: 3, water: 4 } } });
+      Object.assign(secret.logistics, { navalPlans: [{ turn: 2, tons: 900, sailed: false }], atSea: [{ lane: 1, port: "tripoli", cargo: { ammo: 1, fuel: 1, stores: 1, water: 0 } }], rear: Object.fromEntries(Object.keys(state.logistics!.rear!).map((id) => [id, { ammo: 1, fuel: 2, stores: 3, water: 4 }])) });
       secret.asks = { axis: TOPICS };
       secret.rng.s = 99;
       expect(shownTo(c, secret as unknown as GameState, "commonwealth")).toEqual(shownTo(c, state, "commonwealth"));
