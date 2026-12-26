@@ -390,3 +390,18 @@ header button { flex: none; }
 .log button.jump { margin-left: 0.4rem; }
 .paper-battles { border-top: 1px solid #221d14; margin-top: 0.8rem; padding-top: 0.5rem; }
 .paper-battles button { display: block; background: none; border: none; color: #5a2413; text-decoration: underline; text-align: left; padding: 0.15rem 0; font: inherit; font-size: 0.9rem; cursor: pointer; }
+
+/* Games with others */
+.together input[type="text"], .chat input[type="text"] { background: #1b242b; color: inherit; border: 1px solid #36444f; border-radius: 4px; padding: 0.3rem 0.5rem; width: 14rem; max-width: 100%; }
+.invite textarea { display: block; box-sizing: border-box; width: 100%; background: #1b242b; color: inherit; border: 1px solid #36444f; border-radius: 4px; padding: 0.4rem; font: 0.75rem ui-monospace, Consolas, monospace; word-break: break-all; resize: vertical; }
+.invite button { margin-top: 0.4rem; }
+.seats { display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: 0.75rem; }
+.seats h3 { margin: 0 0 0.3rem; font-size: 0.95rem; }
+.seats ul { margin: 0 0 0.4rem; padding-left: 1.1rem; font-size: 0.88rem; }
+.seats li button { margin-left: 0.5rem; padding: 0 0.4rem; font-size: 0.78rem; }
+.seats .away { color: #a9b3ba; }
+.chat-lines { max-height: 14rem; overflow-y: auto; margin-bottom: 0.4rem; overflow-wrap: anywhere; }
+.chat .row { flex-wrap: nowrap; }
+.chat input[type="text"] { flex: 1; min-width: 0; width: auto; }
+.table-box { position: fixed; top: 3.4rem; left: 0.75rem; z-index: 15; width: min(36rem, 94vw); max-height: calc(100vh - 5rem); overflow-y: auto; background: #1b242b; border: 1px solid #36444f; border-radius: 8px; padding: 0.8rem; display: flex; flex-direction: column; gap: 0.7rem; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.5); }
+.table-alert { position: fixed; top: 3.4rem; left: 50%; transform: translateX(-50%); z-index: 25; background: #232e37; border-radius: 6px; padding: 0.2rem 0.8rem; max-width: 90vw; }

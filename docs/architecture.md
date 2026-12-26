@@ -26,6 +26,23 @@ is column 01 of the next.
 Odd rows lie half a hex further west. Our own grid is described in
 `tools/scenarios/make_map.py`.
 
+## Games with others (packages/client/src/multi)
+
+- **One browser is the host.** `Host` holds the whole game, checks every order
+  and lets the computer play a side without players. It knows neither network
+  nor screen: players reach it over a `Wire`, its own player too.
+- **Only a side's view leaves it.** `shownTo` and `eventsFor` decide what a side
+  is told. A state with `seenBy` is such a view; `viewFor` hands it back as it is.
+- **Every order has a post.** `roles.ts` lists the posts of each kind of command.
+  A new command does not compile until it has one.
+- **`Table` is a player's seat** in their own browser. It survives a lost
+  connection; the host then sends what was missed.
+- **Browsers meet by codes.** `network.ts` makes an invitation and a reply, which
+  the players send each other themselves; no server introduces them. Each browser
+  only asks a public address server (STUN) for its own address. While the
+  reply is on its way, `knock` keeps the player's browser from giving up. After that
+  `pack.ts` compresses the messages and cuts them into pieces.
+
 ## In-game guide
 
 `packages/content/src/glossary.ts` holds rule-term definitions in our own

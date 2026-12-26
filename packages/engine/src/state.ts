@@ -1186,6 +1186,8 @@ export interface GameState {
   /** Fortification levels that differ from the map: built forts, and cities knocked down. */
   readonly fortLevels: Readonly<Record<HexId, number>>;
   readonly projects: readonly Project[];
+  /** This is not the whole game but what that side sees of it, as another player's browser gets it. */
+  readonly seenBy?: Side;
   /** Only in a side's view: the hexes from which the enemy exerts a zone of control, and those it reaches, as found on the map. */
   readonly zocSeen?: Partial<Record<Side, Readonly<Record<HexId, readonly HexId[]>>>>;
   /** Hexes the phasing side's enemy left in combat, by reacting or by falling back before an assault, and in which round (10.24). */
