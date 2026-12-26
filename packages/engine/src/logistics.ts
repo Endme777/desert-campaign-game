@@ -38,7 +38,7 @@ import { railWater } from "./works.js";
 import type { Dump, GameState, LogisticsState, Unit, UnitLogistics } from "./state.js";
 import { rememberLost } from "./rebuild.js";
 import { reduceToHeadquarters, strikeLostBattalions } from "./headquarters.js";
-import { awaitsVehicles, bareHeadquarters, elementType, footToe, isCombatUnit, isFootElement, isMotorized } from "./units.js";
+import { awaitsVehicles, bareHeadquarters, elementType, footToe, isCombatUnit, isFootElement, isMotorized, unitCpa } from "./units.js";
 
 export const KINDS: readonly SupplyKind[] = ["ammo", "fuel", "stores", "water"];
 export const TRUCK_TYPES: readonly TruckType[] = ["light", "medium", "heavy"];
@@ -355,33 +355,56 @@ export function payMoveFuel(d: Draft, unit: MUnit, cost: number, ahead = 0): boo
   return true;
 }
 
-/** Water for vehicles and trucks the first time they move in a Stage; without it they may not move (52.42, 52.51). */
+/** Water the unit's vehicles and trucks still need this Stage (52.42). */
+function vehicleWaterNeed(content: GameContent, state: GameState, unit: Unit): number {
+  if (!unit.log || unit.log.vehiclesWatered) return 0;
+  const r = rulesOf(content);
+  return (vehicleToe(content, unit) + totalTrucks(unit.trucks)) * r.water.vehicleToe * hotFactor(state, r);
+}
+
+/**
+ * Water for vehicles and trucks the first time they move in a Stage; without it they may not move (52.42, 52.51).
+ * Short of water they draw on the well in the hex, 1 CP a draw, until they have enough or the well gives no more
+ * (52.13). A well the enemy secretly made useless is found out this way, and the CP is gone (52.14, 52.16).
+ */
 export function waterVehicles(d: Draft, unit: MUnit): boolean {
   const log = unit.log!;
   if (log.vehiclesWatered) return true;
-  const r = rulesOf(d.content);
-  const need = (vehicleToe(d.content, unit as Unit) + totalTrucks(unit.trucks)) * r.water.vehicleToe * hotFactor(d.s as GameState, r);
+  const state = d.s as GameState;
+  const need = vehicleWaterNeed(d.content, state, unit as Unit);
   if (need > 0) {
-    const state = d.s as GameState;
     const here = availableAt(d.content, state, unit.side, unit.hex, "water");
-    // Short of water: try the town well, if there is one (52.13); whatever the well gives, the rest is lost.
-    if (here < need && here + drawWell(d, unit) < need) return false;
-    takeAt(d, unit.side, unit.hex, "water", need, unit.id);
+    let drawn = 0;
+    const cpa = unitCpa(d.content, unit as Unit);
+    const over = Math.max(0, unit.cpSpent - cpa);
+    while (here + drawn < need && wellHopeful(d.content, state, unit.side, unit.hex)) drawn += drawWell(d, unit);
+    // A draw beyond the CPA costs cohesion like any other CP (6.21).
+    unit.cohesion -= Math.max(0, unit.cpSpent - cpa) - over;
+    const enough = here + drawn >= need;
+    const used = enough ? Math.max(0, need - here) : 0;
+    if (enough) takeAt(d, unit.side, unit.hex, "water", need, unit.id);
+    // What the well gave beyond that goes onto the unit's trucks (52.45).
+    const rest = drawn - used;
+    if (rest > 0) log.cargo.water = r2(log.cargo.water + Math.min(rest, room(d.content, cargoTrucks(d.content, unit as Unit), log.cargo, "water")));
+    if (!enough) return false;
   }
   log.vehiclesWatered = true;
   return true;
 }
 
-/** Can the unit's vehicles have their water for this Stage, if they have not had it yet? */
+/**
+ * Can the unit's vehicles have their water for this Stage, if they have not had it yet, as far as their side knows? A
+ * well the enemy secretly drew dry or poisoned counts until somebody tries it (52.14, 52.16).
+ */
 export function vehiclesCanDrink(content: GameContent, state: GameState, unit: Unit): boolean {
-  const log = unit.log;
-  if (!log || log.vehiclesWatered) return true;
-  const r = rulesOf(content);
-  const need = (vehicleToe(content, unit) + totalTrucks(unit.trucks)) * r.water.vehicleToe * hotFactor(state, r);
-  if (need <= 0) return true;
-  // A town well can be drawn on as well (52.13); its roll gives far more than one unit needs.
-  const well = limitedWell(content, unit.hex) && !state.logistics!.depleted.includes(unit.hex) && !(state.logistics!.poisoned ?? []).some((x) => x.hex === unit.hex);
-  return well || availableAt(content, state, unit.side, unit.hex, "water") >= need;
+  const need = vehicleWaterNeed(content, state, unit);
+  return need <= 0 || wellHopeful(content, state, unit.side, unit.hex) || availableAt(content, state, unit.side, unit.hex, "water") >= need;
+}
+
+/** CP the unit pays at the well in its hex before its vehicles can move: one draw, if there is not water enough at hand (52.13). */
+export function wellCp(content: GameContent, state: GameState, unit: Unit): number {
+  const need = vehicleWaterNeed(content, state, unit);
+  return need > 0 && availableAt(content, state, unit.side, unit.hex, "water") < need && wellHopeful(content, state, unit.side, unit.hex) ? rulesOf(content).water.drawCp : 0;
 }
 
 /** Is the unit held to its CPA for lack of water, food or pasta (51.23, 52.52, 52.6)? */
@@ -522,6 +545,34 @@ export function knownDry(state: GameState, side: Side, hex: HexId): boolean {
   return !note || note.side === side || note.revealed;
 }
 
+/** Does this side know the well in the hex is poisoned: it did so itself, or found out by trying it (52.16)? */
+function knownPoisoned(state: GameState, side: Side, hex: HexId): boolean {
+  return (state.logistics?.poisoned ?? []).some((x) => x.hex === hex && (x.side === side || x.revealed));
+}
+
+/** Is there a well in the hex that is drawn on by die roll and is good, as far as this side knows? */
+export function wellHopeful(content: GameContent, state: GameState, side: Side, hex: HexId): boolean {
+  return limitedWell(content, hex) && !knownDry(state, side, hex) && !knownPoisoned(state, side, hex);
+}
+
+/** Somebody tries a well the enemy secretly drew dry or poisoned: now both sides know (52.14, 52.16). False if there was no such secret. */
+export function wellFoundOut(d: Draft, side: Side, hex: HexId): boolean {
+  const logi = d.s.logistics;
+  const dry = logi?.depleted.includes(hex) ? logi.depletedBy?.find((x) => x.hex === hex) : undefined;
+  if (dry && dry.side !== side && !dry.revealed) {
+    dry.revealed = true;
+    d.events.push({ type: "WellDepleted", hex, side, found: true });
+    return true;
+  }
+  const poison = logi?.poisoned?.find((x) => x.hex === hex);
+  if (poison && poison.side !== side && !poison.revealed) {
+    poison.revealed = true;
+    d.events.push({ type: "WellPoisoned", hex, side: poison.side, success: true });
+    return true;
+  }
+  return false;
+}
+
 /** Something that may draw from a well: a unit, or a truck convoy (52.13, 52.45). */
 interface Drawer {
   readonly id: string;
@@ -535,23 +586,9 @@ function drawWell(d: Draft, unit: Drawer): number {
   const state = d.s as GameState;
   const kind = wellAt(d.content, unit.hex);
   if (!kind) return 0;
-  if (state.logistics!.depleted.includes(unit.hex)) {
-    // Only the side that drew it dry knows; the enemy finds out by trying it, after paying the CP (52.14).
-    const note = d.s.logistics!.depletedBy?.find((x) => x.hex === unit.hex);
-    if (note && note.side !== unit.side && !note.revealed) {
-      unit.cpSpent += rulesOf(d.content).water.drawCp;
-      note.revealed = true;
-      d.events.push({ type: "WellDepleted", hex: unit.hex, side: unit.side, found: true });
-    }
-    return 0;
-  }
-  // A poisoned well gives nothing; whoever tries it now knows (52.16).
-  const poison = d.s.logistics!.poisoned?.find((x) => x.hex === unit.hex);
-  if (poison) {
-    if (poison.side !== unit.side && !poison.revealed) {
-      poison.revealed = true;
-      d.events.push({ type: "WellPoisoned", hex: unit.hex, side: poison.side, success: true });
-    }
+  if (state.logistics!.depleted.includes(unit.hex) || state.logistics!.poisoned?.some((x) => x.hex === unit.hex)) {
+    // Only the side that did it knows; the enemy finds out by trying the well, after paying the CP (52.14, 52.16).
+    if (wellFoundOut(d, unit.side, unit.hex)) unit.cpSpent += rulesOf(d.content).water.drawCp;
     return 0;
   }
   if (kind === "unlimited") return Infinity;

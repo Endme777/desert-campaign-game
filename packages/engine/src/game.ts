@@ -962,7 +962,7 @@ function execute(content: GameContent, state: GameState, cmd: Command, d: Draft)
         if (to === content.scenario.fleetPort && embark(d, d.s.units[id]!)) continue;
         const err = moveUnit(d, id, to, cmd.side, "retreat");
         if (err && cmd.to?.[id]) return fail(err);
-        if (err) continue;
+        if (err || d.s.units[id]?.hex === from) continue;
         const moved = d.s.units[id];
         if (moved) moved.movedThisSegment = false;
         d.events.push({ type: "RetreatedBeforeAssault", unitId: id, from, to: moved?.hex ?? to });
@@ -1359,10 +1359,14 @@ function moveUnit(d: Draft, unitId: string, to: string, side: Side, reacting: bo
     // Logistics Game: units on half rations keep out of enemy zones of control (51.23);
     // vehicles need their water before they move (52.51), then fuel for the CP they spend (49.16).
     if (keepsOutOfZoc(unit) && path.slice(1).some((h) => zocMap(content, state, otherSide(side)).has(h))) return `${unit.name} is on half rations and may not enter an enemy zone of control`;
+    const spent = m.cpSpent;
     if (!waterVehicles(d, m)) {
       d.events.push({ type: "NoWater", unitId, stages: 0 });
-      return `${unit.name} has no water for its vehicles`;
+      // It tried the well, which costs its CP: the order counts, but the unit stays where it is (52.14, 52.16).
+      return m.cpSpent > spent ? null : `${unit.name} has no water for its vehicles`;
     }
+    // A poor well took more draws than one, and the way is now too far.
+    if (m.cpSpent > spent && !unit.raider && cost > cpBudget(content, d.s as GameState, m as Unit)) return null;
     // Halted on its way, it still fills up for all of it where it starts.
     if (!payMoveFuel(d, m, cost, way ? reach.cost.get(way[way.length - 1]!)! - cost : 0)) {
       d.events.push({ type: "NoFuel", unitId });
@@ -1489,6 +1493,8 @@ function advance(d: Draft, before: GameState, unitId: string, to: HexId, side: S
   }
   const err = moveUnit(d, unitId, stop, side, false, path ?? undefined);
   if (err || !d.s.units[unitId]) return err;
+  // It found the well useless, or poor, and has not moved.
+  if (d.s.units[unitId]!.hex === unit?.hex) return null;
   if (stop !== to) d.s.halted = { unitId, to };
   offerReaction(d, before, unitId);
   // Nobody can react after all, or the assault is announced: there is nothing to wait for.

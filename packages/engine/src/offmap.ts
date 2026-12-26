@@ -87,7 +87,9 @@ export function marchOffMap(d: Draft, side: Side, unitId: string, to: string | n
   // The fuel for all of the way comes along: there is none to be had between the boxes.
   const need = marchFuel(d.content, d.s as GameState, u as Unit, stages);
   if (d.s.logistics) {
-    if (!waterVehicles(d, u)) return `${u.name} has no water for its vehicles`;
+    const spent = u.cpSpent;
+    // Finding the well useless costs the CP, so that order counts (52.14, 52.16).
+    if (!waterVehicles(d, u)) return u.cpSpent > spent ? null : `${u.name} has no water for its vehicles`;
     if (!payMoveFuel(d, u, unitCpa(d.content, u as Unit) * stages)) return `${u.name} has no fuel for that march (${need} points)`;
   } else if (need > 0 && (fuelAvailable(d.content, d.s as GameState, u as Unit) < need || !draw(d, u as Unit, "fuel", need))) return `${u.name} has no fuel for that march (${need} points)`;
   delete d.s.units[unitId];
