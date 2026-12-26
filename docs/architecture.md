@@ -26,15 +26,19 @@ is column 01 of the next.
 Odd rows lie half a hex further west. Our own grid is described in
 `tools/scenarios/make_map.py`.
 
-## The tutorial (packages/client/src/tutorial.ts)
+## The tutorials (packages/client/src/lessons.ts)
 
-- It is a real battle on a small map of its own (`packages/content/src/tutorial.ts`),
+- There are three: first steps (`tutorial.ts`), supply (`tutorialSupply.ts`, the Logistics
+  Game) and air (`tutorialAir.ts`, the Air Game). `LESSONS` gives each its battle, its rules,
+  its dice and its steps. A copy without the rules for a lesson does not offer it.
+- Each is a real battle on one small map (`packages/content/src/tutorial.ts`),
   with the rules and ratings of the first scenario and fixed dice.
-- `STEPS` lists what the coach says. A step ends when its `done` holds, is passed over
+- `tutorial.ts` also holds what all of them share. A list of steps is what the coach says. A step ends when its `done` holds, is passed over
   when its `gone` holds, and never stops the player from doing something else. When the
   game asks for something a step does not speak about, a word from `ASIDES` steps in.
 - `parts` names buttons to ring: the ones with that name in `data-teach`. Keep those
-  attributes when you rework a panel; `tutorial.test.ts` looks for them.
+  attributes when you rework a panel; `tutorial.test.ts` looks for them. `lessons.test.ts`
+  plays the lessons on supply and the air as the coach says.
 
 ## Games with others (packages/client/src/multi)
 

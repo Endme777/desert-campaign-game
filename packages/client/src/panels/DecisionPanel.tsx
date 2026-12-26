@@ -538,7 +538,7 @@ function ConvoyPanel(p: Props & { head: React.ReactNode; convoys: readonly strin
         and unloading cost {r.loadCp} CP each.
       </p>
       <div className="row">
-        <button onClick={() => p.dispatch({ type: "MoveConvoys", side: human, orders: planConvoys(content, state, human) })}>Let the quartermaster drive</button>
+        <button data-teach="quartermaster" onClick={() => p.dispatch({ type: "MoveConvoys", side: human, orders: planConvoys(content, state, human) })}>Let the quartermaster drive</button>
         <button className="secondary" onClick={() => p.dispatch({ type: "MoveConvoys", side: human, orders: [] })}>
           Leave them where they are
         </button>
@@ -595,7 +595,7 @@ function ConvoyPanel(p: Props & { head: React.ReactNode; convoys: readonly strin
       })}
       </div>
       <div className="actions">
-        <button onClick={() => p.dispatch({ type: "MoveConvoys", side: human, orders: orders() })}>Send convoys</button>
+        <button data-teach="convoysGo" onClick={() => p.dispatch({ type: "MoveConvoys", side: human, orders: orders() })}>Send convoys</button>
       </div>
     </section>
   );
@@ -668,7 +668,7 @@ function AirPanel(p: Props & { head: React.ReactNode; squadrons: readonly string
         <Term id="airGame">Land Support Air Phase</Term>: give your ready planes missions. Click a hex on the map to aim the row you are editing at it.
       </p>
       <div className="row">
-        <button onClick={() => p.dispatch({ type: "AssignAirMissions", side: human, missions: planAirMissions(content, state, human) })}>Let the computer plan the air war</button>
+        <button data-teach="airStaff" onClick={() => p.dispatch({ type: "AssignAirMissions", side: human, missions: planAirMissions(content, state, human) })}>Let the computer plan the air war</button>
         <button className="secondary" onClick={() => p.dispatch({ type: "AssignAirMissions", side: human, missions: [] })}>
           Keep the planes on the ground
         </button>
@@ -806,7 +806,7 @@ function AirPanel(p: Props & { head: React.ReactNode; squadrons: readonly string
           </div>
         );
       })}
-      <button onClick={() => p.dispatch({ type: "AssignAirMissions", side: human, missions: missions() })}>Fly the missions</button>
+      <button data-teach="airFly" onClick={() => p.dispatch({ type: "AssignAirMissions", side: human, missions: missions() })}>Fly the missions</button>
     </section>
   );
 }
