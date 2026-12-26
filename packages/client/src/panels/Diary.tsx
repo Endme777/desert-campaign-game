@@ -71,7 +71,7 @@ export function Diary(props: { content: GameContent; chronicle: Chronicle; human
             )}
           </article>
         ) : (
-          <p className="hint">The first page is printed when a Game-Turn has ended.</p>
+          <p className="hint">The first page is printed when a Game-Turn has ended and the first Stage of the next begins.</p>
         )}
         <div className="row diary-foot">
           {view.kind === "page" && page && (

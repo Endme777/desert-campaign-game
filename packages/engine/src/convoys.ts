@@ -166,7 +166,7 @@ export function moveConvoys(d: Draft, side: Side, orders: readonly ConvoyOrder[]
           for (const k of KINDS) supplies[k] = r2(Math.min(dump[k], before[k] + out[k] - over[k]));
           dump.fresh = supplies;
         }
-        d.events.push({ type: "ConvoyUnloaded", convoyId: c.id, side, hex: c.hex, supplies: down });
+        if (KINDS.some((k) => down[k] > 0)) d.events.push({ type: "ConvoyUnloaded", convoyId: c.id, side, hex: c.hex, supplies: down });
       }
     }
   }

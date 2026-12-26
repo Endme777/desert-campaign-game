@@ -676,6 +676,11 @@ function AirPanel(p: Props & { head: React.ReactNode; squadrons: readonly string
       <p>
         <Term id="airGame">Land Support Air Phase</Term>: give your ready planes missions. Click a hex on the map to aim the row you are editing at it.
       </p>
+      {state.clock.turn === content.scenario.firstTurn && state.clock.stage === (content.scenario.firstStage ?? 1) && (
+        <p className="hint">
+          In the first Stage of the game the ground crews do not work yet: planes that fly now are not <Term id="readying">ready</Term> again for the next Stage.
+        </p>
+      )}
       <div className="row">
         <button data-teach="airStaff" onClick={() => p.dispatch({ type: "AssignAirMissions", side: human, missions: planAirMissions(content, state, human) })}>Let the computer plan the air war</button>
         <button className="secondary" onClick={() => p.dispatch({ type: "AssignAirMissions", side: human, missions: [] })}>
