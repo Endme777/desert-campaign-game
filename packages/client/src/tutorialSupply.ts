@@ -1,4 +1,5 @@
 /** The tutorial on the Logistics Game: ships, dumps, trucks and everything they carry. */
+import { colours } from "./map/palette";
 import type { Scene, Step } from "./tutorial";
 import { after, enemiesAt, GUNS, H, hexOf, INFANTRY, mine, near, over, ownAt, past, SIDE, TANKS, warned } from "./tutorial";
 
@@ -126,7 +127,7 @@ export const SUPPLY_STEPS: readonly Step[] = [
   {
     id: "empty",
     title: (s) => (shells(s) < 20 ? "Out of shells" : "One fight, and no more"),
-    text: (s) => `${shells(s) < 20 ? `The artillery has ${shells(s) > 0 ? `only ${shells(s)}` : "no"} ammunition left, and nor has the dump beside it` : `The artillery still has its ${shells(s)} ammunition, but there is none in the dump for a second fight`}. In the row of buttons over the map, press **Supply**: the green area is as far as a truck convoy can drive from your dumps in one Stage, and Bir Nuri lies well inside it.`,
+    text: (s) => `${shells(s) < 20 ? `The artillery has ${shells(s) > 0 ? `only ${shells(s)}` : "no"} ammunition left, and nor has the dump beside it` : `The artillery still has its ${shells(s)} ammunition, but there is none in the dump for a second fight`}. In the row of buttons over the map, press **Supply**: the ${colours().words.supply} area is as far as a truck convoy can drive from your dumps in one Stage, and Bir Nuri lies well inside it.`,
     parts: ["view-supply"],
     about: ["movement"],
     done: (s) => s.view === "supply",

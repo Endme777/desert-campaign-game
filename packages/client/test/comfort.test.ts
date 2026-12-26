@@ -6,6 +6,7 @@ import { EscapeStack } from "../src/escape.js";
 import { findOnMap } from "../src/find.js";
 import { cycle, isTyping, keyAction } from "../src/keys.js";
 import { colours, setSafeColours, sideColours } from "../src/map/palette.js";
+import { STEPS } from "../src/tutorial.js";
 
 const press = (key: string, more = {}) => keyAction({ key, shiftKey: false, ctrlKey: false, metaKey: false, altKey: false, ...more });
 
@@ -102,5 +103,15 @@ describe("finding something on the map", () => {
     const found = findOnMap(town, state, "axis", "tes");
     expect(found.map((f) => [f.label, f.hex])).toEqual([["El Test", "C0102"]]);
     expect(findOnMap(town, state, "axis", "\u00c9l t")).toHaveLength(1);
+  });
+});
+
+describe("the lessons", () => {
+  it("call the counters by the colour they have", () => {
+    const text = () => (STEPS.find((x) => x.id === "words")!.text as () => string)();
+    expect(text()).toContain("The green counters are yours");
+    setSafeColours(true);
+    expect(text()).toContain("The blue counters are yours");
+    setSafeColours(false);
   });
 });

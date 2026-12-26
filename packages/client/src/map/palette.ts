@@ -39,6 +39,8 @@ interface Signals {
   readonly front: number;
   /** A strength bar that is full, worn and nearly empty. */
   readonly bar: readonly [number, number, number];
+  /** What a text calls them. */
+  readonly words: { readonly axis: string; readonly commonwealth: string; readonly front: string; readonly supply: string };
 }
 export type Tone = "good" | "goodFar" | "low" | "bad" | "own" | "enemy" | "water" | "bomber";
 
@@ -50,6 +52,7 @@ const USUAL: Signals = {
   supplyEdge: 0x1f7a35,
   front: 0xb3261e,
   bar: [0x4caf50, 0xf0b429, 0xd8402a],
+  words: { axis: "green", commonwealth: "orange", front: "red", supply: "green" },
 };
 
 /** Told apart with any colour vision: blue against orange instead of green against red (after Okabe and Ito). */
@@ -61,6 +64,7 @@ const SAFE: Signals = {
   supplyEdge: 0x0072b2,
   front: 0xc04a00,
   bar: [0x2b8fd6, 0xf0e442, 0xd55e00],
+  words: { axis: "blue", commonwealth: "orange", front: "dark orange", supply: "blue" },
 };
 
 let signals = USUAL;

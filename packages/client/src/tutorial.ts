@@ -10,6 +10,7 @@
 import type { GameContent, GameState, HexId } from "@desert/engine";
 import { hexDistance, zocObligations } from "@desert/engine";
 import { TUTORIAL_HEXES } from "@desert/content";
+import { colours } from "./map/palette";
 import type { MapViewId } from "./map/views";
 import type { OrdersDraft } from "./panels/DecisionPanel";
 
@@ -112,7 +113,7 @@ export const STEPS: readonly Step[] = [
   {
     id: "words",
     title: "Help is never far",
-    text: "The green counters are yours, the orange ones the enemy's. The red line between them is the front, and the thin green line is as far as your supply reaches. Any word with a dotted line explains itself when you point at it. Try this one: [Operations Stage](stage). The **Rules guide** at the top has a page on everything.",
+    text: () => `The ${colours().words.axis} counters are yours, the ${colours().words.commonwealth} ones the enemy's. The ${colours().words.front} line between them is the front, and the thin ${colours().words.supply} line is as far as your supply reaches. Any word with a dotted line explains itself when you point at it. Try this one: [Operations Stage](stage). The **Rules guide** at the top has a page on everything.`,
     hexes: (s) => [...new Set(Object.values(s.state.units).filter((u) => u.side === SIDE).map((u) => u.hex))],
     parts: ["guide"],
     map: true,
