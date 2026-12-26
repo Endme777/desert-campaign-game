@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { Command, GameContent, GameState, Unit, UnitSetup } from "../src/index.js";
+import type { Answer, Command, GameContent, GameState, Unit, UnitSetup } from "../src/index.js";
 import { apply, createGame, escortFor, landError, loadFraction, planeRaidError, viewFor, waitingShip } from "../src/index.js";
 import { ambush, ambusher, thirstyRaiders } from "../src/raiders.js";
 import { commandoStageEnd } from "../src/commandos.js";
@@ -23,7 +23,7 @@ function content(units: UnitSetup[] = []): GameContent {
     ...c,
     rules: {
       ...c.rules,
-      raiders: { ...c.rules.raiders!, needsWater: true, convoyHits: [1, 2, 3, 4, 5, 6], ambush: { reach: 4, cp: 5, awayCp: 5 } },
+      raiders: { ...c.rules.raiders!, needsWater: true, convoyHits: [1, 2, 3, 4, 5, 6, 7], ambush: { reach: 4, cp: 5, awayCp: 5 } },
       commandos: { sea: { cp: 5, hexes: 5 }, jumpCp: 5, freeStages: 3, units: { cdo: { wait: 3, reembark: true }, sas: { freeGround: true, raid: { cp: 3, percent: [50, 50, 50, 50, 50, 50], restStages: 6 }, escortCpa: 30 } } },
     },
     scenario: { ...c.scenario, lastTurn: 3, fixedInitiative: { 1: "commonwealth" }, fleetFromTurn: 1, fleetPort: "C0109", ships: [{ id: "big", name: "Big Gun", kind: "BB", gun: 4, aa: 6, at: "port" }] },
@@ -132,5 +132,33 @@ describe("raiders on the road (27.59)", () => {
     expect(left.trucks.medium).toBe(1);
     expect(loadFraction(c, left.trucks, left.cargo)).toBeLessThanOrEqual(1);
     expect(loadFraction(c, left.trucks, left.cargo)).toBeGreaterThan(0.9);
+  });
+
+  /** A raid on two medium trucks with so much of the room taken by each kind, and so many men. */
+  function raided(shares: { ammo: number; fuel: number; stores: number }, men = 0, answers: readonly Answer[] = []) {
+    const c = content();
+    const s1 = ok(cmd(c, atSea(c), { type: "FormRaider", unitId: "r1" }));
+    const trucks = { light: 0, medium: 2, heavy: 0 };
+    const of = (k: "ammo" | "fuel" | "stores") => truckCapacity(c, trucks, k) * shares[k];
+    const replacements = men > 0 ? [{ id: "rp", side: "axis", type: "infantry", toe: men, hex: "C0204", ride: "cv" }] : [];
+    const d = begin(c, { ...s1, replacements, asks: { commonwealth: ["losses"] }, logistics: { convoys: [{ id: "cv", side: "axis", hex: "C0204", trucks, cargo: { ammo: of("ammo"), fuel: of("fuel"), stores: of("stores"), water: 0 }, cpSpent: 0 }], dumps: [] } } as unknown as GameState);
+    expect(ambush({ ...d, asking: { answers, next: 0 } }, ambusher(d, "axis", "C0204")!, "cv", "C0204")).toBe(true);
+    return { c, d, left: d.s.logistics!.convoys[0]! };
+  }
+
+  it("take as much as the truck carried where the convoy was only partly full (27.58)", () => {
+    // Half full: the truck left behind is half full as well.
+    const { c, left } = raided({ ammo: 0.2, fuel: 0.2, stores: 0.1 }, 0, [{ ask: "pick", pick: 0 }]);
+    expect(left.trucks.medium).toBe(1);
+    expect(loadFraction(c, left.trucks, left.cargo)).toBeLessThanOrEqual(0.5);
+    expect(loadFraction(c, left.trucks, left.cargo)).toBeGreaterThan(0.45);
+  });
+
+  it("never name the men while the convoy carries supplies (27.58)", () => {
+    // The raider would be asked if there were a choice, and with no answer ready that would throw.
+    const { d, left } = raided({ ammo: 0.5, fuel: 0, stores: 0 }, 1);
+    expect(left.trucks.medium).toBe(1);
+    expect(d.s.replacements.map((r) => r.toe)).toEqual([1]);
+    expect(left.cargo.ammo).toBeGreaterThan(0);
   });
 });

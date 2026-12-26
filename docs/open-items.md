@@ -36,6 +36,8 @@
 
 Where the rules leave room, the game follows these readings. Each can be changed later.
 
+- A truck destroyed by raiders takes its whole load with it (27.58). It counts as being as full as its convoy is on the whole. The raider names one kind of supply, and where there is less of that kind than the truck carried, the other kinds make up the rest. Nothing is left lying in the hex.
+- Men in a raided convoy add one to the raider's die, and a 6 or more then destroys the raider (27.58). The summary on the charts handles this with a second roll instead; the game follows the text of the rule.
 - Truck convoys may draw water at a town, village or bir well (52.13, 52.45): 1 CP and a roll on the Water Availability Table, keeping what the trucks can carry. The well may run dry or turn out poisoned as for any unit. The rules give every well the same way of drawing and let trucks carry water, but never say outright that a convoy counts as a unit here.
 - Escaped prisoners who get home (28.24) come back in the first training hex without enemy units, or wait a Stage if the enemy stands in all of them. The rules name no place.
 - Whether an assault is a probe is counted from the troops that could go: pinned troops and vehicles the ground keeps out do not count, guns and weapons with a rating in parentheses only count if they are sent, and units held back completely are not part of the assault (15.25, 15.91).
