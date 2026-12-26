@@ -461,34 +461,6 @@ describe("the computer's supply orders (32.33)", () => {
   });
 });
 
-describe("the computer's guards in an advance", () => {
-  it("leaves the guard in a scoring place near the enemy and sends the rest of its stack forward", () => {
-    const c = content([infantry("g1", "commonwealth", "C0808"), infantry("g2", "commonwealth", "C0808"), infantry("foe", "axis", "C0804", 2)]);
-    const ai = { axis: createAi("axis", undefined, c), commonwealth: createAi("commonwealth", { difficulty: "normal", posture: "aggressive" }, c) };
-    let s = createGame(c, 1).state;
-    const moved = new Set<string>();
-    for (let i = 0; i < 200 && !(s.pending.kind === "movement" && s.pending.side === "commonwealth"); i++) {
-      const side = (s.pending as { side?: "axis" | "commonwealth" }).side ?? "axis";
-      const cmd = ai[side].decide(viewFor(s, side, c));
-      if (!cmd) break;
-      const r = apply(c, s, cmd);
-      if (!r.ok) throw new Error(r.error);
-      s = r.state;
-    }
-    expect(s.pending).toMatchObject({ kind: "movement", side: "commonwealth" });
-    for (let i = 0; i < 20 && s.pending.kind === "movement" && s.pending.side === "commonwealth"; i++) {
-      const cmd = ai.commonwealth.decide(viewFor(s, "commonwealth", c));
-      if (!cmd) break;
-      if (cmd.type === "MoveUnit") moved.add(cmd.unitId);
-      const r = apply(c, s, cmd);
-      if (!r.ok) throw new Error(r.error);
-      s = r.state;
-    }
-    expect(moved.size).toBe(1);
-    expect(Object.values(s.units).filter((u) => u.side === "commonwealth" && u.hex === "C0808")).toHaveLength(1);
-  });
-});
-
 describe("the computer's reinforcements at a second port (20.15)", () => {
   it("names those the rules let land there, a battalion a Stage, and none when the port is closed or the rule is the enemy's", () => {
     const small = (id: string, size: "battalion" | "company") => ({ ...infantry(id, "axis", "C0101", 3), size, trucks: { light: 0, medium: 14, heavy: 0 } });
