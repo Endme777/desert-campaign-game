@@ -4,10 +4,12 @@
  * A raider that has not drawn its supplies this Game-Turn goes back to friendly supply first.
  */
 import type { Command, GameContent, GameState, HexId, RaidTarget, Side, Unit } from "@desert/engine";
-import { formRaiderError, hexDistance, isCombatUnit, legalDestinations, otherSide, raiderThirsty, raiderWater, raidTargets, rommelRaidError, rommelUnit } from "@desert/engine";
+import { formRaiderError, hexDistance, isCombatUnit, legalDestinations, otherSide, pathTo, raiderThirsty, raiderWater, raidTargets, rommelRaidError, rommelUnit, zocMap } from "@desert/engine";
 
 /** A raider is formed only from a unit at least this far from the enemy, which can spare the point. */
 const FORM_DISTANCE = 4;
+/** Each hex of an enemy zone of control on the way risks a spotting roll that destroys the raider (27.43): it is worth this many hexes of a longer way round. */
+const SPOT_RISK_HEXES = 3;
 /** The order the computer prefers its raid targets in. */
 const PRIORITY: readonly RaidTarget[] = ["planes", "dump", "convoy", "airfield", "pipeline"];
 
@@ -87,18 +89,26 @@ export function raiderMoves(content: GameContent, state: GameState, side: Side):
     const thirsty = raiderThirsty(content, state, u) && (!hungry || state.clock.stage >= content.rules.stagesPerTurn);
     const aims = thirsty ? waterNear(content, state, side, u.id) : hungry && supply.length ? supply : [...(rommel ? [rommel.hex] : []), ...targets];
     if (!aims.length) continue;
-    const reach = legalDestinations(content, state, u.id).cost;
+    const found = legalDestinations(content, state, u.id);
+    const reach = found.cost;
+    const zoc = zocMap(content, state, otherSide(side));
+    const risk = (h: HexId) => (pathTo(found, h) ?? []).slice(1).filter((x) => zoc.has(x)).length;
     const gap = (h: HexId) => Math.min(...aims.map((a) => hexDistance(a, h)));
     // Next to a target is near enough to raid; standing in a supply hex is needed to draw.
     const enough = hungry || thirsty ? 0 : 1;
     let best = u.hex;
     let bestGap = gap(u.hex);
     if (bestGap <= enough) continue;
+    // Water comes before any risk: without it the raider is lost for sure.
+    const weight = thirsty ? 0 : SPOT_RISK_HEXES;
+    let bestScore = bestGap;
     for (const [h, cost] of reach) {
       const g = Math.max(enough, gap(h));
-      if (g < bestGap || (g === bestGap && cost < (reach.get(best) ?? Infinity))) {
+      const score = g + weight * (weight > 0 ? risk(h) : 0);
+      if (score < bestScore || (score === bestScore && cost < (reach.get(best) ?? Infinity))) {
         best = h;
         bestGap = g;
+        bestScore = score;
       }
     }
     if (best !== u.hex) moves.push({ unitId: u.id, to: best });
