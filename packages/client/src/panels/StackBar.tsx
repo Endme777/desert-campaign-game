@@ -37,7 +37,7 @@ export function StackBar(props: {
           <div className="stack-head">
             <strong>{hexName(content, hex)}</strong>
             <span className="hint">
-              {units.length} {units.length === 1 ? "unit" : "units"}, {hexStackPoints(content, state, hex, units[0]!.side)} <Term id="stacking">stacking points</Term>
+              {units.length} {units.length === 1 ? "unit" : "units"}, {hexStackPoints(content, state, hex, units[0]!.side)} <Term id="stacking">stacking {hexStackPoints(content, state, hex, units[0]!.side) === 1 ? "point" : "points"}</Term>
             </span>
           </div>
           <ul>

@@ -111,9 +111,9 @@ export function makeTutorial(base: GameContent): GameContent {
       convoyTrucks: { axis: 60, commonwealth: 0 },
       control: { [H.port]: "axis", [H.village]: "commonwealth", [H.far]: "commonwealth" },
       victory: [
-        { side: "axis", name: "Bir Nuri and Ras Selim are yours", all: [{ kind: "hold", hexes: [H.village, H.far] }] },
-        { side: "axis", name: "Bir Nuri is yours", all: [{ kind: "hold", hexes: [H.village] }] },
-        { side: "commonwealth", name: "Bir Nuri held out", all: [{ kind: "hold", hexes: [H.village] }] },
+        { side: "axis", name: "Axis victory: Bir Nuri and Ras Selim are taken", all: [{ kind: "hold", hexes: [H.village, H.far] }] },
+        { side: "axis", name: "Axis victory: Bir Nuri is taken", all: [{ kind: "hold", hexes: [H.village] }] },
+        { side: "commonwealth", name: "Commonwealth victory: Bir Nuri held out", all: [{ kind: "hold", hexes: [H.village] }] },
       ],
     },
   };

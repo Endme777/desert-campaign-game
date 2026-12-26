@@ -347,7 +347,7 @@ export function UnitPanel(props: {
               .filter((r) => r.hex === infoHex)
               .map((r) => (
                 <p key={r.id} className="hint">
-                  <Term id="replacements">Replacements</Term>: {r.toe} {content.elementTypes[r.type]?.name ?? r.type}
+                  <Term id="replacements">Replacements</Term>: {things(r.toe, vehicleName(content, r.type))}
                   {r.side === human && r.trainingLeft > 0 ? `, ${count(r.trainingLeft, "Stage")} of training left` : ""}
                   {r.side === human && r.unitId ? ` for ${state.units[r.unitId]?.name ?? r.unitId}` : r.side !== human ? " (enemy)" : ""}
                   {r.side === human && (state.pending.kind === "movement" || state.pending.kind === "convoys") && state.pending.side === human && (

@@ -158,7 +158,7 @@ function AirBattle(p: Of<"airBattle">) {
         {q.night ? " at night" : ""}
       </h3>
       <p>
-        The enemy has {q.enemy.fighters} on fighter missions and {q.enemy.others} on others. Before the <Term id="airCombat">air combat</Term> you may send planes home: they drop their mission, but are not shot at.
+        The enemy has {planes(q.enemy.fighters)} on fighter missions and {q.enemy.others} on others. Before the <Term id="airCombat">air combat</Term> you may send planes home: they drop their mission, but are not shot at.
       </p>
       <table>
         <thead>

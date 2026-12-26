@@ -120,7 +120,7 @@ export const STEPS: readonly Step[] = [
   {
     id: "cp",
     title: "One budget for everything",
-    text: "The light hexes are where the tanks can go. Moving, fighting and nearly everything else costs [Capability Points](cp), CP for short. These tanks may spend 20 in a Stage, their [allowance](cpa). The box about the unit, at the right, also says how far it could go beyond that, at the cost of [cohesion](cohesion). More on that later. Point at a hex, without clicking, to see what the way there costs. Roads are cheap, open desert is not.",
+    text: "The light hexes are where the tanks can go. Moving, fighting and nearly everything else costs [Capability Points](cp), CP for short. These tanks may spend 20 in a Stage, their [allowance](cpa). Point at a hex, without clicking, to see what the way there costs. Roads are cheap, open desert is not.",
     hexes: (s) => hexOf(s, TANKS),
     about: ["movement"],
     gone: (s) => (s.state.units[TANKS]?.cpSpent ?? 1) > 0 || past(1)(s),
@@ -151,7 +151,8 @@ export const STEPS: readonly Step[] = [
   {
     id: "toCombat",
     title: "Time to attack",
-    text: "Tanks, infantry and guns stand ready. Moving and fighting take turns within your Stage, so press **Go to combat** at the right.",
+    text: (s) =>
+      `Tanks, infantry and guns stand ready. ${s.state.units["tut-foot"]?.cpSpent === 0 ? "Your infantry on foot is still at the start. If you want it nearer, send it along the road now: after a battle, units far from the enemy cannot move again in this Stage. Then press" : "Moving and fighting take turns within your Stage, so press"} **Go to combat** at the right.`,
     parts: ["fight"],
     about: ["movement"],
     done: (s) => mine(s, "combat"),
@@ -193,7 +194,7 @@ export const STEPS: readonly Step[] = [
   {
     id: "report",
     title: "How it went",
-    text: "First you see the battle step by step, then the report. Both sides roll dice for their own losses. The attacker's advantage in strength decides which column of the table counts, so being strong matters more than being lucky. Close the report when you have read it.",
+    text: "First you see the battle step by step, then the report. The guns fire first, and defenders they [pin](pinned) cannot hold their ground against an assault. Otherwise both sides roll dice for their own losses. The attacker's advantage in strength decides which column of the table counts, so being strong matters more than being lucky. Close the report when you have read it.",
     about: ["combat", "battle"],
     done: (s) => s.reading !== "battle" && s.state.clock.segment > 1,
     gone: past(1),
@@ -228,8 +229,7 @@ export const STEPS: readonly Step[] = [
   {
     id: "finish",
     title: "End your part of the Stage",
-    text: "Your infantry on foot is still at the start. It has only 10 CP, but the road is short: send it along if you like. Then press **Finish moving and fighting**.",
-    hexes: (s) => hexOf(s, "tut-foot"),
+    text: "You may still move the units that were near the battle. Those far from the enemy stay where they are until the next Stage. When you are content, press **Finish moving and fighting**.",
     parts: ["finish"],
     about: ["movement"],
     done: past(1),
@@ -333,7 +333,7 @@ export const STEPS: readonly Step[] = [
     id: "end",
     title: "That was the tutorial",
     text: (s) =>
-      `${s.state.result?.winner === SIDE ? "Well done: " : "The enemy has Bir Nuri at the end, but you know how it works now. "}${s.state.result?.winner === SIDE ? `${s.state.result.level}. ` : ""}Good to play next is **The Italian Advance into Egypt**, with the button **Beginner**: the same rules, with whole divisions. The [Logistics Game](logisticsGame) and the [Air Game](airGame) can wait until you want more to look after.`,
+      `${s.state.result?.winner === SIDE ? "Well done. " : "The enemy has Bir Nuri at the end, but you know how it works now. "}${s.state.result?.winner === SIDE ? `${s.state.result.level}. ` : ""}Good to play next is **The Italian Advance into Egypt**, with the button **Beginner**: the same rules, with whole divisions. The [Logistics Game](logisticsGame) and the [Air Game](airGame) can wait until you want more to look after.`,
     about: ["battle", "stage"],
     done: () => false,
   },

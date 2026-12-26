@@ -291,7 +291,7 @@ export function reportsOf(content: GameContent, record: FightRecord, after: Game
     const dry = own.filter((u) => u.side === attacker && (fate.get(u.id) ?? []).includes("out of ammunition")).map((u) => u.name);
     if (dry.length > 0) reasons.push(`${listed(dry)} had too little ammunition for everything ordered.`);
     const pinned = own.filter((u) => u.side === attacker && !assault && wasPinned(u)).map((u) => u.name);
-    if (pinned.length > 0) reasons.push(`${listed(pinned)} ${pinned.length === 1 ? "was" : "were"} pinned by fire and could not assault.`);
+    if (pinned.length > 0) reasons.push(`${listed(pinned)} ${pinned.length === 1 ? "was" : "were"} pinned by fire, in whole or in part, and no assault followed.`);
     if (off && dry.length + pinned.length === 0) reasons.push("The attackers were pinned or had no ammunition.");
     if (assault?.engaged) reasons.push("Both sides are now engaged: locked together in the fight.");
 

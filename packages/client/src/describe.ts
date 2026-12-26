@@ -291,7 +291,7 @@ function wording(e: GameEvent, state: GameState, content: GameContent, human: Si
       if (e.bombers + e.fighters === 0) return `Axis raid on Malta (Availability Level ${e.level}, roll ${e.roll}): no planes available.`;
       return `Axis raid on ${e.at && e.at.length > 0 && e.at[0] !== "Malta" ? `${e.at.join(", ")} on Malta` : "Malta"} (Availability Level ${e.level}, roll ${e.roll}): ${e.bombers} bombers and ${e.fighters} fighters, ${e.actualShare}% of them from the planes in play; ${e.lost} shot down (${e.lostInPlay} of those in play), ${e.levelsLost} air facility level(s) knocked out.`;
     case "MaltaAaDiverted":
-      return `One ${e.elementType} replacement point diverted to Malta: ${e.points} AA Point(s), ${e.total} on the island.`;
+      return `One ${vehicleName(content, e.elementType)} replacement point diverted to Malta: ${e.points} AA Point(s), ${e.total} on the island.`;
     case "MaltaAaLost":
       return `Bombs destroyed ${e.points} AA Point(s) on Malta; ${e.total} are left.`;
     case "MaltaRebuilt":
@@ -548,7 +548,7 @@ function wording(e: GameEvent, state: GameState, content: GameContent, human: Si
     case "DummyDumpBuilt":
       return `A dummy supply dump was set up in ${at(e.hex)}.`;
     case "AntiTankAdded":
-      return `${e.toe} ${e.elementType} points go to ${e.memberId ?? name(e.unitId)} as anti-tank guns of its own.`;
+      return `${e.toe} ${vehicleName(content, e.elementType)} point(s) go to ${part(e.unitId, e.memberId ?? null)} as anti-tank guns of its own.`;
     case "WeaponsCaptured":
       return `${SIDE_NAMES[e.side]} captured ${e.items.map((x) => things(x.toe, vehicleName(content, x.type))).join(", ")} at ${at(e.hex)}.`;
     case "TrucksShifted":
@@ -590,7 +590,7 @@ function wording(e: GameEvent, state: GameState, content: GameContent, human: Si
       return `${SIDE_NAMES[e.side]} anti-armor fire at ${at(e.target)}: roll ${e.roll}, ${e.damage} damage.`;
     case "CloseAssault":
       if (e.undefended) return `${e.probe ? "Probe" : "Close assault"} by the ${SIDE_NAMES[e.attacker]} on ${at(e.target)}: every defender was pinned, so the hex was given up without a fight.`;
-      return `${e.probe ? "Probe" : "Close assault"} by the ${SIDE_NAMES[e.attacker]} on ${at(e.target)}: differential ${e.differential >= 0 ? "+" : ""}${e.differential}; attacker lost ${e.attackerLossPct}%, defender ${e.defenderLossPct}%${e.retreat ? `, defender retreats ${e.retreat}` : ""}${e.surrendered.length ? `, ${e.surrendered.length} unit(s) surrendered` : ""}.`;
+      return `${e.probe ? "Probe" : "Close assault"} by the ${SIDE_NAMES[e.attacker]} on ${at(e.target)}: differential ${e.differential > 0 ? "+" : ""}${String(e.differential).replace("-", "−")}; attacker lost ${e.attackerLossPct}%, defender ${e.defenderLossPct}%${e.retreat ? `, defender retreats ${e.retreat}` : ""}${e.surrendered.length ? `, ${e.surrendered.length} unit(s) surrendered` : ""}.`;
     case "Retreated":
       if (e.to === e.from) return `${name(e.unitId)} had no hex to retreat to and stays in ${at(e.from)}${e.extraLossPct ? ` (extra loss ${e.extraLossPct}%)` : ""}.`;
       return `${name(e.unitId)} retreated from ${at(e.from)} to ${at(e.to)}${e.extraLossPct ? ` (extra loss ${e.extraLossPct}%)` : ""}.`;
