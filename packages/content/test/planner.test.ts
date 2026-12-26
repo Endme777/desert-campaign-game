@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { GameContent, GameState, Supplies, UnitSetup, VictoryPoints } from "@desert/engine";
-import { apply, createGame, fuelAvailable, fuelPerBlock, hexDistance, productionCities, viewFor } from "@desert/engine";
+import { apply, createGame, diversionClosed, divertible, fuelAvailable, fuelPerBlock, hexDistance, productionCities, viewFor } from "@desert/engine";
 import { campaignObjective, createAi, offensiveStock, planDivert, planSas, planSupplyOrders, productionCity, planAntiTankAddOn, planConvoys, planFormRaider, planProduction, planReserves, planSquadOrders, releaseReserves, trainingPlan, planTravel, planRaid, planSites, planUpgrade, raiderMoves, stockedForOffensive, strongEnoughToAttack } from "@desert/ai";
 import { infantry, tanks, testContent } from "../../engine/test/fixture.js";
 import type { BrokenDown } from "@desert/engine";
@@ -533,5 +533,21 @@ describe("the computer's Special Air Service (27.8)", () => {
     expect(planSas(c, riding, "commonwealth")).toEqual({ type: "LeaveRaider", side: "commonwealth", unitId: "sas" });
     // Guarded planes are left alone.
     expect(planSas(c, put(near, "a1", { hex: "C0203" }), "commonwealth")?.type).toBe("JoinRaider");
+  });
+});
+
+describe("the computer's landings at the second port on the scenario's own data (20.15)", () => {
+  it("names the first small reinforcement once the Axis holds the port and no Commonwealth troops stand at the line or west of it", () => {
+    const c = availableContent.find((x) => x.id === "race-to-tobruk-1941")!;
+    const s0 = createGame(c, 1).state;
+    const units = Object.fromEntries(Object.entries(s0.units).map(([id, u]) => [id, u.side === "commonwealth" ? { ...u, hex: "E4002" } : u]));
+    const port = c.scenario.diversion!.hex;
+    const s: GameState = { ...s0, units, control: { ...s0.control, [port]: "axis" }, pending: { kind: "movement", side: "axis", movableUnits: [] } };
+    expect(diversionClosed(c, s)).toBe(null);
+    const first = divertible(c, s, "axis")[0];
+    expect(first).toBeDefined();
+    expect(planDivert(c, s, "axis")).toEqual({ type: "Divert", side: "axis", unitId: first!.unit.id, on: true });
+    // As the game starts, the Commonwealth holds the port and stands west of the line: nobody is named.
+    expect(planDivert(c, { ...s0, pending: s.pending }, "axis")).toBe(null);
   });
 });
