@@ -30,10 +30,10 @@ beaten now is reinforced later. The Axis is strongest against its enemy in the
 spring of 1941 and the spring of 1942; by the autumn of 1942 the Commonwealth
 has far more of everything.
 
-**The computer.** Both games are still one-sided. From September 1940 the
-computer's Commonwealth seldom throws the Axis back, so command the Commonwealth
-yourself if you want a real fight. From March 1941 with the
-Logistics Game, the front tends to stay near Agedabia.
+**The computer.** With the Logistics Game both are still one-sided: from
+September 1940 the computer's Commonwealth seldom throws the Axis back, and from
+March 1941 the front tends to stay near Agedabia. Without it the Commonwealth
+is the stronger side in the end, as it was in the war.
 
 **How long it takes.** This is a game for many evenings. Save it often. From 1942 on
 the armies are large, and some of the computer's moves take several seconds. If you

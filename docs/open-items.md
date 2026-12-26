@@ -8,7 +8,6 @@
 - Troops without ammunition surrender next to the enemy when a combat segment starts, or when guns fire at them. The computer loses many units this way: bring ammunition up in time, or pull such units back before the movement ends.
 - In the Logistics Game the Commonwealth attack at El Alamein still runs short of ammunition, so the computer loses the battle as the Commonwealth.
 - Refit gun regiments with self-propelled guns, and fly transports. It does neither.
-- Use the Special Air Service for raids on airfields and trips with the desert raiders (27.8). It moves the SAS like any other infantry.
 - In the Race to Tobruk with the Logistics Game, supplies still hardly move forward from the big Axis dump where the road from Tripoli ends: it stays full while the dumps nearer the front run empty, about six Axis units stand with dry vehicles every Stage, and the Commonwealth wins every game. Ruled out so far: spoiled dumps or loads that were not a number, ammunition planning, lorries stuck with fuel nobody wanted (fixed), water from Tripoli (now brought), the rule keeping vehicles from stopping without water, and topping up dry troops with a second lorry when the first brings too little.
 
 ## Computer player in general
@@ -23,7 +22,7 @@
 - Captured planes: the captor may also wreck them instead of flying them (35.27); there is no order for that yet, so they are always flown.
 - Air Game with simple supply: bombing supply units, flying supply forward, where to keep depots.
 - In an advance the whole stack stays in a scoring place while the enemy is within six hexes, so armour can sit in a town through an offensive. Letting all but the weakest unit go (d781dc1, taken back) left towns beside the enemy empty two to four times as often: who may leave has to depend on how strong the enemy around the place is.
-- Escorts (commandos riding with the long-range raiders, 27.88), recovering abandoned vehicles, blowing up supplies when falling back, setting up its own forces, diverting convoys.
+- Recovering abandoned vehicles, blowing up supplies when falling back, setting up its own forces, diverting convoys.
 
 ## Game
 - A unit whose vehicles have no water cannot leave a well that the enemy secretly drew dry or poisoned: the order is refused, which gives the secret away without the unit paying to try the well (52.14, 52.16).
