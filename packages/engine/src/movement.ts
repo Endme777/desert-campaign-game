@@ -360,7 +360,7 @@ export function enemyCombatHexes(content: GameContent, state: GameState, side: S
 }
 
 /** Hexes a unit may not enter without an assault: those of enemy troops, and of headquarters that defend themselves (3.33). */
-function heldHexes(content: GameContent, state: GameState, side: Side): Set<HexId> {
+export function heldHexes(content: GameContent, state: GameState, side: Side): Set<HexId> {
   const out = enemyCombatHexes(content, state, side);
   for (const u of Object.values(state.units)) if (u.side !== side && defendsItself(content, u)) out.add(u.hex);
   // Replacement points hold their hex as well (20.42).
