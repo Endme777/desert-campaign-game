@@ -162,6 +162,8 @@ export function knownCutOff(content: GameContent, state: GameState, u: Unit): bo
 
 /** Hexes of our own units close enough to join an attack within a Stage or two. */
 const STRIKE = 3;
+/** Hexes from a weak point at which its attackers gather until enough of them can go in together. */
+const GATHER_DISTANCE = 2;
 
 /**
  * Enemy stacks near the front that our nearby units outmatch: their close-assault strength within a few hexes is at least
@@ -978,6 +980,23 @@ function planMoves(content: GameContent, state: GameState, side: Side, prof: Pro
   const eatAt = (u: Unit, h: HexId) => {
     if (lastStage && u.log) storesLeft.set(h, foodAt(h) - storesNeed(content, u));
   };
+  // Concentration: the units bound for a weak point go in together. Where those that could stand next to it this
+  // Stage are not enough to assault it at the side's odds, they gather two hexes off and wait for the rest.
+  const reaches = new Map<string, Reach>();
+  const reachOf = (u: Unit): Reach => {
+    let r = reaches.get(u.id);
+    if (!r) reaches.set(u.id, (r = legalDestinations(content, state, u.id)));
+    return r;
+  };
+  const gather = new Set<HexId>();
+  for (const g of prof.strike ?? []) {
+    const able = units.filter(
+      (u) =>
+        !guarded.has(u.id) && !taskGoal.has(u.id) && u.cohesion > -10 && unitStrength(content, u).assaultOffense > 0 && hexDistance(u.hex, g) <= STRIKE + 3 &&
+        (hexDistance(u.hex, g) === 1 || [...reachOf(u).cost.keys()].some((h) => hexDistance(h, g) === 1)),
+    );
+    if (able.length === 0 || previewDifferential(content, state, able, g) < prof.assaultAt) gather.add(g);
+  }
   for (const u of units) {
     // Training stops when the unit spends CP (17.33): trainees and their instructors stay unless short of stores or water.
     if (training.stay.has(u.id) && !(u.log && (u.log.hungryTurns > 0 || u.log.dryStages > 0))) {
@@ -987,7 +1006,7 @@ function planMoves(content: GameContent, state: GameState, side: Side, prof: Pro
     if (guarded.has(u.id) || u.cohesion <= -10 || leaving.get(u.id) === null) eatAt(u, u.hex);
     if (guarded.has(u.id) || leaving.get(u.id) === null || onRaid(content, state, u)) continue;
     if (u.cohesion <= -10) continue; // rest to recover
-    const reach: Reach = legalDestinations(content, state, u.id);
+    const reach: Reach = reachOf(u);
     if (reach.cost.size <= 1) {
       eatAt(u, u.hex);
       continue;
@@ -1058,7 +1077,9 @@ function planMoves(content: GameContent, state: GameState, side: Side, prof: Pro
     for (const [h, cost] of reach.cost) {
       if (empty && h !== u.hex && dryAt(content, state, side, h, enemyHexes)) continue;
       let score = 0;
-      if (goal) score -= (task ? Math.max(prof.objectiveWeight, 3) : prof.objectiveWeight) * hexDistance(h, goal);
+      const waiting = !!goal && !task && gather.has(goal);
+      if (goal) score -= (task ? Math.max(prof.objectiveWeight, 3) : prof.objectiveWeight) * (waiting ? Math.abs(hexDistance(h, goal) - GATHER_DISTANCE) : hexDistance(h, goal));
+      if (waiting && hexDistance(h, goal!) <= 1) score -= prof.objectiveWeight * 2;
       // Vehicles that would stand without water could not move on from there (52.51).
       if (state.logistics && h !== u.hex && vehicleWater(u) > 0 && !waterAt(u, h)) score -= DRY_STOP;
       const ed = nearest(h, enemyHexes);

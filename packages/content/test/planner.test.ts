@@ -661,3 +661,38 @@ describe("the computer's airfields in the Logistics Game (38.3)", () => {
     expect(planDump(content, s, "axis")).toEqual({ type: "BuildDump", side: "axis", unitId: "a1" });
   });
 });
+
+describe("the computer's attacks on weak points", () => {
+  function moved(units: UnitSetup[], frozen: string[]): GameState {
+    const c = testContent(units);
+    let s = createGame(c, 1).state;
+    const cw = createAi("commonwealth", undefined, c);
+    const axis = createAi("axis", undefined, c);
+    for (let i = 0; i < 50 && !(s.pending.kind === "movement" && s.pending.side === "commonwealth"); i++) {
+      if (s.pending.kind === "gameOver") break;
+      const r = apply(c, s, (s.pending.side === "commonwealth" ? cw : axis).decide(viewFor(s, s.pending.side, c))!);
+      if (!r.ok) throw new Error(r.error);
+      s = r.state;
+    }
+    expect(s.pending).toMatchObject({ kind: "movement", side: "commonwealth" });
+    // Frozen only now: the battalion still counts towards the weak point, but does not move this Stage.
+    s = { ...s, units: Object.fromEntries(Object.entries(s.units).map(([id, u]) => [id, frozen.includes(id) ? { ...u, frozen: true } : u])) };
+    for (let i = 0; i < 20 && s.pending.kind === "movement" && s.pending.side === "commonwealth"; i++) {
+      const cmd = cw.decide(viewFor(s, "commonwealth", c))!;
+      if (cmd.type === "EndMovement") break;
+      const r = apply(c, s, cmd);
+      if (!r.ok) throw new Error(r.error);
+      s = r.state;
+    }
+    return s;
+  }
+
+  it("waits two hexes off until enough of the attackers can go in together", () => {
+    // The big battalion cannot move this Stage: the rifles alone would only be thrown back, so they wait close by.
+    const alone = moved([unit("a1", "axis", "C0505", 2), unit("c1", "commonwealth", "C0508", 3), unit("c2", "commonwealth", "C0507", 8)], ["c2"]);
+    expect(hexDistance(alone.units["c1"]!.hex, "C0505")).toBe(2);
+    // Together they are strong enough, and both close in.
+    const together = moved([unit("a1", "axis", "C0505", 2), unit("c1", "commonwealth", "C0508", 3), unit("c2", "commonwealth", "C0507", 8)], []);
+    expect(["c1", "c2"].map((id) => hexDistance(together.units[id]!.hex, "C0505"))).toEqual([1, 1]);
+  });
+});
