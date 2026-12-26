@@ -73,6 +73,8 @@ import {
   neighbourIds,
   freeWater,
   limitedWell,
+  realDumpAt,
+  totalToe,
 } from "@desert/engine";
 
 /** How the computer plays. Adjustable by the player before a game. */
@@ -659,6 +661,9 @@ function nearest(hex: HexId, hexes: readonly HexId[]): number {
 
 /** Within this many hexes of the enemy, defenders stay in the victory hexes they hold. */
 const HOLD_DISTANCE = 6;
+/** A unit goes to build a dump at an airfield no farther than this, where the enemy is farther than the next. */
+const AIRFIELD_KEEPER_RANGE = 12;
+const AIRFIELD_SAFE = 4;
 /** Enemy units this close to a scoring place guard it against a task force. */
 const TASK_GUARD_RANGE = 3;
 /** Our units this close to a weakly held scoring place may be sent to take it. */
@@ -875,6 +880,17 @@ function planMoves(content: GameContent, state: GameState, side: Side, prof: Pro
   // Untrained units go to train behind the front, and trained battalions go to teach them (17.3).
   const training = trainingPlan(content, state, side);
   for (const [id, hex] of training.goals) if (!taskGoal.has(id)) taskGoal.set(id, hex);
+  // In the Logistics Game an airfield of ours with squadrons and no dump gets a small unit from near it, to build one:
+  // the planes are readied only from supplies in their own hex (38.3), and only a dump keeps what trucks bring (24.9).
+  if (state.logistics && state.air && content.rules.construction?.dump) {
+    for (const h of [...new Set(state.air.squadrons.filter((s) => s.side === side && content.map.hexes[s.hex] && !state.air!.facilities.some((f) => f.hex === s.hex && f.supplied)).map((s) => s.hex))].sort()) {
+      if (realDumpAt(content, state, side, h) || nearest(h, enemyHexes) <= AIRFIELD_SAFE || units.some((u) => u.hex === h)) continue;
+      const keeper = units
+        .filter((u) => !guarded.has(u.id) && !leaving.has(u.id) && !taskGoal.has(u.id) && !onRaid(content, state, u) && totalToe(u) >= 1 && hexDistance(u.hex, h) <= AIRFIELD_KEEPER_RANGE && nearest(u.hex, enemyHexes) > AIRFIELD_SAFE)
+        .sort((a, b) => unitStrength(content, a).assaultOffense - unitStrength(content, b).assaultOffense || hexDistance(a.hex, h) - hexDistance(b.hex, h) || a.id.localeCompare(b.id))[0];
+      if (keeper) taskGoal.set(keeper.id, h);
+    }
+  }
   // Headquarters and other non-fighting units keep well clear of the enemy.
   const meet = cadreGoals(content, state, side);
   // Tank delivery and repair squadrons (22.6, 22.7) go to their own broken-down tanks where the enemy is not close,
@@ -1428,7 +1444,7 @@ function planCombat(
 }
 export * from "./selfplay.js";
 export { planOffMap } from "./offmap.js";
-export { navalMix, offensiveStock, planConvoys, planNavalConvoys, planProduction, stockedForOffensive } from "./quartermaster.js";
+export { airfieldNeeds, navalMix, offensiveStock, planConvoys, planNavalConvoys, planProduction, stockedForOffensive } from "./quartermaster.js";
 export { planAirMissions, planSquadronMoves, planStrategicAir } from "./airplan.js";
 export { planAntiTankAddOn, planHistoricalShift, planReorganize, planUpgrade, shiftGoals, cadreGoals, withdrawalGoals } from "./organizer.js";
 export { aboutToFall, planDummies, planDump, planExpedient, planSites, planWorks } from "./expedients.js";

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { GameContent, GameState, ReplacementPoints, Supplies, UnitSetup, VictoryPoints } from "@desert/engine";
 import { apply, createGame, diversionClosed, divertible, fuelAvailable, fuelPerBlock, hexDistance, productionCities, viewFor } from "@desert/engine";
-import { campaignObjective, createAi, offensiveStock, planDivert, planSas, planSupplyOrders, productionCity, planAntiTankAddOn, planConvoys, planFormRaider, planProduction, planReserves, planSquadOrders, releaseReserves, trainingPlan, planTravel, planRaid, planRides, planSites, planUpgrade, raiderMoves, stockedForOffensive, strongEnoughToAttack } from "@desert/ai";
+import { airfieldNeeds, campaignObjective, createAi, planDump, offensiveStock, planDivert, planSas, planSupplyOrders, productionCity, planAntiTankAddOn, planConvoys, planFormRaider, planProduction, planReserves, planSquadOrders, releaseReserves, trainingPlan, planTravel, planRaid, planRides, planSites, planUpgrade, raiderMoves, stockedForOffensive, strongEnoughToAttack } from "@desert/ai";
 import { infantry, tanks, testContent } from "../../engine/test/fixture.js";
 import type { BrokenDown } from "@desert/engine";
 import { availableContent } from "../src/index.js";
@@ -617,5 +617,47 @@ describe("the computer's guards in scoring places", () => {
     const staying = ["c1", "c2", "c3"].filter((id) => s.units[id]!.hex === "C0808");
     // The weakest stands guard; the stronger battalions are not held back by it.
     expect(staying).toEqual(["c3"]);
+  });
+});
+
+describe("the computer's airfields in the Logistics Game (38.3)", () => {
+  function game(dumps: { hex: string; stores: number; loose?: boolean }[]) {
+    const c = testContent([infantry("a1", "axis", "C0101"), infantry("c1", "commonwealth", "C1010")]);
+    const content: GameContent = {
+      ...c,
+      rules: {
+        ...c.rules,
+        weather: undefined,
+        construction: { ...c.rules.construction, dump: { cp: 3, stores: 20 } } as GameContent["rules"]["construction"],
+        // Without a dump only a little ammunition and stores may lie in a hex (24.9).
+        logistics: { ...c.rules.logistics!, dumpCapacity: { ...c.rules.logistics!.dumpCapacity, none: { ammo: 50, fuel: 0, stores: 50, water: 0 } } },
+      },
+      scenario: {
+        ...c.scenario,
+        logistics: { dumps: dumps.map((x) => ({ side: "axis" as const, hex: x.hex, ammo: 0, fuel: 0, stores: x.stores, water: 0 })), convoys: [] },
+        air: {
+          facilities: [{ hex: "C0101", kind: "airfield" }, { hex: "C1010", kind: "airfield" }],
+          squadrons: [{ id: "ax-b", side: "axis", nation: "italian", hex: "C0101", planes: [{ type: "demo-bomber", count: 8, ready: 2 }] }],
+        },
+      },
+    };
+    const start = createGame(content, 3, { logistics: true, air: true }).state;
+    const loose = start.logistics!.dumps.map((x) => (dumps.find((y) => y.hex === x.hex)?.loose ? { ...x, loose: true } : x));
+    return { content, state: { ...start, logistics: { ...start.logistics!, dumps: loose } } as GameState };
+  }
+
+  it("stocks an airfield that has a dump with what its planes need to be readied", () => {
+    const { content, state } = game([{ hex: "C0101", stores: 1 }]);
+    const need = airfieldNeeds(content, state, "axis").get("C0101")!;
+    for (const k of ["fuel", "water", "stores", "ammo"] as const) expect(need[k]).toBeGreaterThan(0);
+    expect(airfieldNeeds(content, state, "commonwealth").size).toBe(0);
+  });
+
+  it("brings only the stores for a dump where there is none, and the unit there builds it, though another dump is near", () => {
+    const bare = game([{ hex: "C0102", stores: 500 }]);
+    expect(airfieldNeeds(bare.content, bare.state, "axis").get("C0101")).toMatchObject({ fuel: 0, water: 0, ammo: 0, stores: 45 });
+    const { content, state } = game([{ hex: "C0102", stores: 500 }, { hex: "C0101", stores: 50, loose: true }]);
+    const s = { ...state, pending: { kind: "movement", side: "axis" } } as GameState;
+    expect(planDump(content, s, "axis")).toEqual({ type: "BuildDump", side: "axis", unitId: "a1" });
   });
 });

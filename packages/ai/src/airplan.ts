@@ -10,7 +10,7 @@
  * about. Every mission is checked against the rules before it is kept.
  */
 import type { AirMission, AirTargetKind, Command, Supplies, GameContent, GameState, HexId, Side, StrategicMission } from "@desert/engine";
-import { portCapacity, aircraft, airDistance, airMissionError, availableAt, KINDS, isMapHex, readyCapacity, canStrikeConvoy, silencesConvoy, constructionError, canSend, hexDistance, laneDistance, mapIndex, moveSquadronError, otherSide, strategicError, weatherAt } from "@desert/engine";
+import { portCapacity, aircraft, airDistance, airMissionError, availableAt, KINDS, isMapHex, realDumpAt, readyCapacity, canStrikeConvoy, silencesConvoy, constructionError, canSend, hexDistance, laneDistance, mapIndex, moveSquadronError, otherSide, strategicError, weatherAt } from "@desert/engine";
 
 type Order = Omit<AirMission, "side">;
 
@@ -282,7 +282,27 @@ export function planSquadronMoves(content: GameContent, state: GameState, side: 
       if (enemies.some((e) => (airDistance(content, sq.hex, e) ?? Infinity) <= reach)) continue;
       const field = state.air.facilities
         .filter((f) => isMapHex(f.hex) && f.level > used(f.hex) && near(f.hex) > DANGER && near(f.hex) < Infinity && (state.control[f.hex] === side || state.air!.squadrons.some((s) => s.side === side && s.hex === f.hex)))
-        .sort((a, b) => near(a.hex) - near(b.hex) || a.hex.localeCompare(b.hex))
+        .sort((a, b) => Number(!realDumpAt(content, state, side, a.hex)) - Number(!realDumpAt(content, state, side, b.hex)) || near(a.hex) - near(b.hex) || a.hex.localeCompare(b.hex))
+        .find((f) => moveSquadronError(content, state, side, sq.id, f.hex) === null);
+      if (field) {
+        out.push({ squadronId: sq.id, to: field.hex });
+        break;
+      }
+    }
+  }
+  // Planes on a field with nothing to ready them and no dump to bring it to stay grounded: they move to a field with
+  // a dump of ours, out of danger and still within reach of the enemy.
+  if (out.length === 0) {
+    const used = (h: HexId) => state.air!.squadrons.filter((s) => s.hex === h).length;
+    const short = (h: HexId) => (["fuel", "water", "stores", "ammo"] as const).some((k) => availableAt(content, state, side, h, k) < 1);
+    for (const sq of state.air.squadrons) {
+      const planes = sq.planes.filter((p) => p.ready + p.unready > 0);
+      if (sq.side !== side || !isMapHex(sq.hex) || planes.length === 0 || planes.every((p) => p.unready === 0)) continue;
+      if (state.air.facilities.some((f) => f.hex === sq.hex && f.supplied) || realDumpAt(content, state, side, sq.hex) || !short(sq.hex)) continue;
+      const reach = Math.max(...planes.map((p) => aircraft(content, p.type).range));
+      const field = state.air.facilities
+        .filter((f) => f.hex !== sq.hex && isMapHex(f.hex) && f.level > used(f.hex) && near(f.hex) > DANGER && realDumpAt(content, state, side, f.hex) && enemies.some((e) => (airDistance(content, f.hex, e) ?? Infinity) <= reach))
+        .sort((a, b) => hexDistance(sq.hex, a.hex) - hexDistance(sq.hex, b.hex) || a.hex.localeCompare(b.hex))
         .find((f) => moveSquadronError(content, state, side, sq.id, f.hex) === null);
       if (field) {
         out.push({ squadronId: sq.id, to: field.hex });
