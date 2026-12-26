@@ -110,7 +110,7 @@ import { planProduction, openingPlan, productionArrivals, productionDecision, pr
 import { layOutMalta, maltaAaDiversion, maltaRebuild } from "./malta.js";
 import { marchOffMap, offMapMarches } from "./offmap.js";
 import { shiftTrucks } from "./trucks.js";
-import { pointHexes, standDown, standUp } from "./recruits.js";
+import { defends, pointHexes, standDown, standUp } from "./recruits.js";
 import { checkEscapes, formGuards, movePrisoners, orderPrisoners, returnGuards, recapture, returningPrisoners } from "./prisoners.js";
 import { assignFleet, createShips, fleetArrivals, fleetDecision, fleetRaids, fleetStageEnd, hulkTarget, planChariots, planHarborAttack } from "./fleet.js";
 import { initiativeRating, isRommel, raidRommel, rommelAfterMove, rommelEscapes, rommelGermanyCheck, rommelRaidError, rommelStageStart } from "./rommel.js";
@@ -1613,6 +1613,20 @@ function endPhase(d: Draft) {
   afterConvoys(d);
 }
 
+/**
+ * Troops brought by train or ship, or marching with prisoners, take the enemy replacement points in their hex that
+ * cannot defend themselves, as troops that marched in would (20.42). Points that can defend keep such journeys out.
+ */
+function takeLonePoints(d: Draft, side: Side) {
+  const { content } = d;
+  const state = d.s as GameState;
+  const hexes = new Set(Object.values(state.units).filter((u) => u.side === side && !u.raider && isCombatUnit(content, u as Unit)).map((u) => u.hex));
+  for (const h of hexes) {
+    const there = state.replacements.filter((r) => r.side !== side && r.hex === h);
+    if (there.length > 0 && !there.some((r) => defends(content, state, r))) overrunReplacements(d, h, side);
+  }
+}
+
 /** The rest of the phase after the truck convoys: replacements, prisoners, the railway, repair, patrols. */
 function afterConvoys(d: Draft) {
   const side = d.s.clock.activeSide;
@@ -1620,6 +1634,7 @@ function afterConvoys(d: Draft) {
   movePrisoners(d, side);
   // Journeys ordered by rail and sea; what is left of the railroad and the ports runs by itself.
   const used = carryOut(d, side);
+  takeLonePoints(d, side);
   offMapMarches(d, side);
   if (!d.s.logistics) {
     if (!used.has("west")) railMove(d, side);
