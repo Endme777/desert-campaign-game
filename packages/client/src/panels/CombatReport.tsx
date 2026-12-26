@@ -6,6 +6,7 @@ import { hexName, SIDE_NAMES } from "../describe";
 import { signed } from "./Battle";
 import { DiceMark } from "./DiceMark";
 import { TermText } from "./Term";
+import { useEscape } from "../escape";
 
 /** A line whose outcome the dice decided. Anything that shows its rolls belongs here. */
 function Result({ result, human }: { result: ReportResult; human: Side }) {
@@ -103,6 +104,7 @@ function Report({ content, report: r, human }: { content: GameContent; report: C
 }
 
 export function CombatReportWindow({ content, reports, human, onClose }: { content: GameContent; reports: readonly CombatReport[]; human: Side; onClose(): void }) {
+  useEscape(true, onClose);
   return (
     <div className="modal-back" role="dialog" aria-modal="true" aria-label="After-combat report">
       <div className="modal wide">

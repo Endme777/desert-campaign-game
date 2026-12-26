@@ -5,7 +5,7 @@ import { combatToe, reportOf, canonicalHexId, hiddenRaider, isMapHex, isMotorize
 import { hexCenter, hexCorners, HEX_SIZE, sharedEdge } from "./layout";
 import { brokenRail, wellMarks } from "./ground";
 import { waysAt } from "./ways";
-import { DEFAULT_HEXSIDE, DEFAULT_TERRAIN, HEXSIDE_STYLE, LINK_COLOURS, SIDE_COLOURS, TERRAIN_COLOURS } from "./palette";
+import { DEFAULT_HEXSIDE, DEFAULT_TERRAIN, HEXSIDE_STYLE, LINK_COLOURS, sideColours, TERRAIN_COLOURS } from "./palette";
 
 export function drawClassicMap(content: GameContent): Container {
   const c = new Container();
@@ -118,7 +118,7 @@ export function drawClassicUnits(layer: Container, content: GameContent, state: 
   for (const [hex, list] of crates) {
     const { x, y } = hexCenter(hex);
     const side = list[0]!.side;
-    const { fill, ink } = SIDE_COLOURS[side];
+    const { fill, ink } = sideColours(side);
     const g = new Graphics().rect(x + 4, y + 5, 11, 8).fill(fill).stroke({ width: 1, color: ink });
     const t = new Text({ text: `S${list.length > 1 ? list.length : ""}`, style: { fontFamily: "Arial", fontSize: 6, fill: ink, fontWeight: "bold" }, resolution: 4 });
     t.anchor.set(0.5);
@@ -128,7 +128,7 @@ export function drawClassicUnits(layer: Container, content: GameContent, state: 
   // Logistics Game: supply dumps (D) where supply units would be, truck convoys (T) at the upper right.
   const badge = (hex: HexId, side: Side, label: string, dy: number) => {
     const { x, y } = hexCenter(hex);
-    const { fill, ink } = SIDE_COLOURS[side];
+    const { fill, ink } = sideColours(side);
     const g = new Graphics().rect(x + 4, y + dy, 11, 8).fill(fill).stroke({ width: 1, color: ink });
     const t = new Text({ text: label, style: { fontFamily: "Arial", fontSize: 6, fill: ink, fontWeight: "bold" }, resolution: 4 });
     t.anchor.set(0.5);
@@ -146,7 +146,7 @@ export function drawClassicUnits(layer: Container, content: GameContent, state: 
   for (const s of state.air?.squadrons ?? []) if (!bases.has(s.hex) && isMapHex(s.hex)) bases.set(s.hex, s.side);
   for (const [hex, side] of bases) {
     const { x, y } = hexCenter(hex);
-    const { fill, ink } = SIDE_COLOURS[side];
+    const { fill, ink } = sideColours(side);
     const g = new Graphics().rect(x - 15, y - 13, 9, 8).fill(fill).stroke({ width: 1, color: ink });
     const t = new Text({ text: "A", style: { fontFamily: "Arial", fontSize: 6, fill: ink, fontWeight: "bold" }, resolution: 4 });
     t.anchor.set(0.5);
@@ -162,7 +162,7 @@ export function drawClassicUnits(layer: Container, content: GameContent, state: 
   for (const s of state.ships) if (s.at !== "port" && s.at !== "malta" && !markers.has(s.at)) markers.set(s.at, { side: "commonwealth", label: "S" });
   for (const [hex, m] of markers) {
     const { x, y } = hexCenter(hex);
-    const { fill, ink } = SIDE_COLOURS[m.side];
+    const { fill, ink } = sideColours(m.side);
     const g = new Graphics().rect(x - 15, y + 5, 9, 8).fill(fill).stroke({ width: 1, color: ink });
     const t = new Text({ text: m.label, style: { fontFamily: "Arial", fontSize: 6, fill: ink, fontWeight: "bold" }, resolution: 4 });
     t.anchor.set(0.5);
@@ -189,7 +189,7 @@ export function mainKind(content: GameContent, unit: Unit): string {
 /** Enemy counters show their designation; their type only once a patrol has reported it (3.6, 16.51). */
 function drawCounter(content: GameContent, unit: Unit, selected: boolean, mine: boolean, known?: IntelReport): Container {
   const c = new Container();
-  const { fill, ink } = SIDE_COLOURS[unit.side];
+  const { fill, ink } = sideColours(unit.side);
   const h = COUNTER / 2;
   const g = new Graphics();
   g.roundRect(-h, -h, COUNTER, COUNTER, 2).fill(fill).stroke({ width: selected ? 2.5 : 1, color: selected ? 0xfff27a : ink });

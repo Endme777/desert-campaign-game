@@ -6,7 +6,7 @@ import type { Point } from "./front";
 import { joinEdges } from "./front";
 import { hexCenter, hexCorners, HEX_SIZE, sharedEdge } from "./layout";
 import type { Layer, Mark, ViewData } from "./views";
-import { TONES } from "./views";
+import { colours } from "./palette";
 
 /** The outline of an area, as lines; only where it borders a hex that `against` accepts. */
 export function outline(hexes: ReadonlySet<HexId>, against: (h: HexId) => boolean = () => true): Point[][] {
@@ -59,12 +59,12 @@ export function drawView(layer: Container, over: Container, view: ViewData | nul
       any = true;
       g.poly(hexCorners(h));
     }
-    if (any) g.fill({ color: TONES[l.tone], alpha: 0.45 });
+    if (any) g.fill({ color: colours().tones[l.tone], alpha: 0.45 });
   }
   for (const l of view.layers) {
     if (!l.edge) continue;
     for (const line of outline(l.hexes)) trace(g, line);
-    g.stroke({ width: thick, color: TONES[l.tone], alpha: 0.95, join: "round" });
+    g.stroke({ width: thick, color: colours().tones[l.tone], alpha: 0.95, join: "round" });
   }
   layer.addChild(g);
   const top = new Graphics();
@@ -74,7 +74,7 @@ export function drawView(layer: Container, over: Container, view: ViewData | nul
 
 function mark(layer: Container, g: Graphics, m: Mark, zoom: number) {
   const { x, y } = hexCenter(m.hex);
-  const color = TONES[m.tone];
+  const color = colours().tones[m.tone];
   const s = Math.min(2.2, Math.max(1, 0.8 / zoom));
   const write = (dy: number, size: number) => {
     if (!m.text) return;
@@ -119,7 +119,7 @@ export function drawLines(g: Graphics, land: (h: HexId) => boolean, supply: read
     for (const line of lines) trace(g, line);
     g.stroke({ width: Math.max(2.4, 2.6 * px), color: 0xffffff, alpha: 0.4, join: "round" });
     for (const line of lines) trace(g, line);
-    g.stroke({ width: Math.max(1.3, 1.3 * px), color: 0x1f7a35, join: "round" });
+    g.stroke({ width: Math.max(1.3, 1.3 * px), color: colours().supplyEdge, join: "round" });
   }
   // Where the front ran when the Game-Turn began.
   for (const line of before) if (line.length > 1) dashes(g, line, 9 * Math.max(1, px), 7 * Math.max(1, px));
@@ -127,5 +127,5 @@ export function drawLines(g: Graphics, land: (h: HexId) => boolean, supply: read
   for (const line of front) if (line.length > 1) trace(g, line);
   if (front.length > 0) g.stroke({ width: Math.max(5, 4.6 * px), color: 0xfff3dc, alpha: 0.75, cap: "round", join: "round" });
   for (const line of front) if (line.length > 1) trace(g, line);
-  if (front.length > 0) g.stroke({ width: Math.max(2.8, 2.6 * px), color: 0xb3261e, alpha: 0.95, cap: "round", join: "round" });
+  if (front.length > 0) g.stroke({ width: Math.max(2.8, 2.6 * px), color: colours().front, alpha: 0.95, cap: "round", join: "round" });
 }

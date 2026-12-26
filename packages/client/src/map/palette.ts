@@ -28,9 +28,50 @@ export const HEXSIDE_STYLE: Record<string, { color: number; width: number }> = {
 };
 export const DEFAULT_HEXSIDE = { color: 0x5a3c1c, width: 2.5 };
 
-export const SIDE_COLOURS: Record<Side, { fill: number; ink: number }> = {
-  axis: { fill: 0x7d8b4a, ink: 0x1d2410 },
-  commonwealth: { fill: 0xc98a4b, ink: 0x2b1708 },
+interface Signals {
+  readonly sides: Readonly<Record<Side, { readonly fill: number; readonly ink: number }>>;
+  /** The same sides in the diary's small map and in the battle played out, as CSS colours. */
+  readonly print: Readonly<Record<Side, string>>;
+  readonly table: Readonly<Record<Side, readonly [fill: string, ink: string]>>;
+  /** Tones of the map views. */
+  readonly tones: Readonly<Record<Tone, number>>;
+  readonly supplyEdge: number;
+  readonly front: number;
+  /** A strength bar that is full, worn and nearly empty. */
+  readonly bar: readonly [number, number, number];
+}
+export type Tone = "good" | "goodFar" | "low" | "bad" | "own" | "enemy" | "water" | "bomber";
+
+const USUAL: Signals = {
+  sides: { axis: { fill: 0x7d8b4a, ink: 0x1d2410 }, commonwealth: { fill: 0xc98a4b, ink: 0x2b1708 } },
+  print: { axis: "#4f6b2f", commonwealth: "#b4552d" },
+  table: { axis: ["#6f8250", "#1f2814"], commonwealth: ["#c9824f", "#3b1d0c"] },
+  tones: { good: 0x3f8f4f, goodFar: 0x9cc26a, low: 0xe0a020, bad: 0xc8321e, own: 0x2f6db5, enemy: 0xc8321e, water: 0x2f86b8, bomber: 0x8a4fb0 },
+  supplyEdge: 0x1f7a35,
+  front: 0xb3261e,
+  bar: [0x4caf50, 0xf0b429, 0xd8402a],
 };
+
+/** Told apart with any colour vision: blue against orange instead of green against red (after Okabe and Ito). */
+const SAFE: Signals = {
+  sides: { axis: { fill: 0x5b9bd0, ink: 0x0b2238 }, commonwealth: { fill: 0xe69f00, ink: 0x2e1c00 } },
+  print: { axis: "#0072b2", commonwealth: "#d55e00" },
+  table: { axis: ["#4a8fc7", "#0b2238"], commonwealth: ["#e69f00", "#2e1c00"] },
+  tones: { good: 0x0072b2, goodFar: 0x56b4e9, low: 0xf0e442, bad: 0xd55e00, own: 0x0072b2, enemy: 0xd55e00, water: 0x56b4e9, bomber: 0xcc79a7 },
+  supplyEdge: 0x0072b2,
+  front: 0xc04a00,
+  bar: [0x2b8fd6, 0xf0e442, 0xd55e00],
+};
+
+let signals = USUAL;
+export function setSafeColours(on: boolean) {
+  signals = on ? SAFE : USUAL;
+}
+
+/** The colours that carry a meaning, as chosen in the options: ask each time something is drawn. */
+export const colours = (): Signals => signals;
+export const sideColours = (side: Side) => signals.sides[side];
+export const barColour = (share: number) => signals.bar[share >= 0.66 ? 0 : share >= 0.33 ? 1 : 2];
+export const cssColour = (n: number) => `#${n.toString(16).padStart(6, "0")}`;
 
 export const LINK_COLOURS = { road: 0x5b3a1e, track: 0x8a6a45, rail: 0x2b2b2b } as const;

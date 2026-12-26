@@ -2,12 +2,11 @@
 import { useState } from "react";
 import type { DiceThrow, Side } from "@desert/engine";
 import type { MapViewId, ViewData } from "../map/views";
-import { MAP_VIEWS, TONES } from "../map/views";
+import { colours, cssColour } from "../map/palette";
+import { MAP_VIEWS } from "../map/views";
 import type { Visuals } from "../visuals";
 import { VISUAL_GROUPS } from "../visuals";
 import { DiceMark } from "./DiceMark";
-
-const css = (n: number) => `#${n.toString(16).padStart(6, "0")}`;
 
 /** All the switches; used over the map and wherever the game's options live. */
 export function VisualSwitches({ visuals, onChange }: { visuals: Visuals; onChange(v: Visuals): void }) {
@@ -87,7 +86,7 @@ export function MapToolbar(props: { view: MapViewId; data: ViewData | null; onVi
         <div className="map-legend">
           {data?.legend.map((l) => (
             <div key={l.text}>
-              <i style={{ background: css(TONES[l.tone]) }} /> {l.text}
+              <i style={{ background: cssColour(colours().tones[l.tone]) }} /> {l.text}
             </div>
           ))}
           {data?.note && <div>{data.note}</div>}

@@ -14,6 +14,8 @@ export function StackBar(props: {
   picked: readonly Unit[];
   /** The picked units can move onto this hex, at this cost for the first of them. */
   joinCost: number | null;
+  /** The way to an empty hex is shown, and moving there takes one more click. */
+  aimed: boolean;
   /** Several units are picked in the player's movement, and there is a hex all of them can reach. */
   together: boolean | null;
   canReserve: boolean;
@@ -26,7 +28,7 @@ export function StackBar(props: {
   onManage(id: string): void;
 }) {
   const { content, state, hex, units, picked } = props;
-  if (units.length === 0 && picked.length < 2 && !props.notice) return null;
+  if (units.length === 0 && picked.length < 2 && !props.notice && !props.aimed) return null;
   const on = new Set(picked.map((u) => u.id));
   const toggle = (id: string) => props.onPick(on.has(id) ? picked.filter((u) => u.id !== id).map((u) => u.id) : [...picked.map((u) => u.id), id]);
   const allHere = units.length > 0 && units.every((u) => on.has(u.id));
@@ -68,6 +70,7 @@ export function StackBar(props: {
           Move {picked.length === 1 ? picked[0]!.name : `${picked.length} units`} here ({props.joinCost} CP)
         </button>
       )}
+      {props.aimed && <p className="hint">Or press the hex again.</p>}
       {units.length > 1 && !allHere && (
         <button className="secondary" data-teach="pickAll" onClick={() => props.onPick(units.map((u) => u.id))}>
           Pick all

@@ -10,6 +10,7 @@ import { battleGroupMates, counterFor, notMyMovement, unitOrders } from "../orde
 import { Term } from "./Term";
 import { UnitFacts, UnitStrengths } from "./UnitSheet";
 import { count, plannedPoints, things } from "../plurals";
+import { useEscape } from "../escape";
 
 interface Props {
   content: GameContent;
@@ -42,11 +43,7 @@ export function UnitWindow(props: Props) {
   // An order that cannot be taken back is asked about first.
   const [sure, setSure] = useState<string | null>(null);
   const { onClose } = props;
-  useEffect(() => {
-    const key = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    window.addEventListener("keydown", key);
-    return () => window.removeEventListener("keydown", key);
-  }, [onClose]);
+  useEscape(true, onClose);
   const gone = !unit || unit.side !== human;
   useEffect(() => {
     if (gone) onClose();

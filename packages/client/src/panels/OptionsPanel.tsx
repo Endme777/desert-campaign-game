@@ -2,6 +2,7 @@ import type { AiDifficulty, AiPosture, AiSettings } from "@desert/ai";
 import { AI_DIFFICULTIES, AI_POSTURES } from "@desert/ai";
 import type { Topic } from "@desert/engine";
 import { TOPICS } from "@desert/engine";
+import { setComfort, TEXT_SIZES, useComfort } from "../comfort";
 import type { Visuals } from "../visuals";
 import { VisualSwitches } from "./MapToolbar";
 
@@ -31,6 +32,12 @@ const TOPIC_NAMES: readonly { id: Topic; label: string }[] = [
   { id: "supply", label: "Simple supply: where the convoys land, and whether supply units drive off from the enemy" },
 ];
 
+const HANDLING = [
+  { id: "safeColours", label: "Colors for the color-blind", hint: "Blue against orange instead of green against red, for the sides, the strength bars and the map views." },
+  { id: "lessMotion", label: "Less motion", hint: "Units jump to their place, dice lie still, and no flashes or drifting storms." },
+  { id: "confirmMoves", label: "Moves take a second click", hint: "The first click shows the way and the cost, the second one on the same hex moves. On a touch screen it is always so." },
+] as const;
+
 const KEY = "desert.options.v1";
 
 export function loadOptions(fallback: Options): Options {
@@ -51,6 +58,7 @@ export function storeOptions(o: Options) {
 }
 
 export function OptionsPanel({ options, onChange, visuals, onVisuals }: { options: Options; onChange(o: Options): void; visuals: Visuals; onVisuals(v: Visuals): void }) {
+  const comfort = useComfort();
   const s = options.ai;
   const difficulty = AI_DIFFICULTIES.find((d) => d.id === s.difficulty)!;
   const posture = AI_POSTURES.find((p) => p.id === s.posture)!;
@@ -99,6 +107,26 @@ export function OptionsPanel({ options, onChange, visuals, onVisuals }: { option
           <label key={t.id} className="check">
             <input type="checkbox" checked={options.asks.includes(t.id)} onChange={(e) => onChange({ ...options, asks: e.target.checked ? [...options.asks, t.id] : options.asks.filter((x) => x !== t.id) })} />
             {t.label}
+          </label>
+        ))}
+      </details>
+      <details className="options">
+        <summary>Reading and handling</summary>
+        <label className="field">
+          Text size
+          <select value={comfort.textSize} onChange={(e) => setComfort({ textSize: Number(e.target.value) })}>
+            {TEXT_SIZES.map((t) => (
+              <option key={t.value} value={t.value}>
+                {t.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        {HANDLING.map((h) => (
+          <label key={h.id} className="check">
+            <input type="checkbox" checked={comfort[h.id]} onChange={(e) => setComfort({ [h.id]: e.target.checked })} />
+            {h.label}
+            <small>{h.hint}</small>
           </label>
         ))}
       </details>

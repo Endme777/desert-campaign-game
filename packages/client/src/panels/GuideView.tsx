@@ -12,6 +12,7 @@ import type { ReactNode } from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { GuideEntry } from "@desert/content";
 import { edition, guide, guideEntry } from "@desert/content";
+import { useEscape } from "../escape";
 
 /** Ask the guide to open at a page, and optionally at one of its passages. */
 export function openGuide(id?: string, passage?: string) {
@@ -197,6 +198,7 @@ export function GuideView() {
     window.addEventListener("desert:open-guide", on);
     return () => window.removeEventListener("desert:open-guide", on);
   }, []);
+  useEscape(at !== null, () => setAt(null));
   const pages = useMemo(() => Object.values(guide).sort((a, b) => a.term.localeCompare(b.term)), []);
   if (!at) return null;
   const entry = at.id ? guideEntry(at.id) : undefined;

@@ -104,7 +104,7 @@ export const STEPS: readonly Step[] = [
   {
     id: "welcome",
     title: "Welcome to the desert",
-    text: "You command a small Axis force, and the computer has the Commonwealth. Your first goal is the village of **Bir Nuri**, ringed on the map. Look around first: drag the map to move it, and turn the wheel to zoom.",
+    text: "You command a small Axis force, and the computer has the Commonwealth. Your first goal is the village of **Bir Nuri**, ringed on the map. Look around first: drag the map to move it, and turn the wheel or pinch with two fingers to zoom.",
     hexes: () => [H.village],
     map: true,
     gone: (s) => s.state.pending.kind !== "initiative",
@@ -138,7 +138,7 @@ export const STEPS: readonly Step[] = [
   {
     id: "cp",
     title: "One budget for everything",
-    text: "The light hexes are where the tanks can go. Moving, fighting and nearly everything else costs [Capability Points](cp), CP for short. These tanks may spend 20 in a Stage, their [allowance](cpa). Point at a hex, without clicking, to see what the way there costs. Roads are cheap, open desert is not.",
+    text: "The light hexes are where the tanks can go. Moving, fighting and nearly everything else costs [Capability Points](cp), CP for short. These tanks may spend 20 in a Stage, their [allowance](cpa). Point at a hex, without clicking, to see what the way there costs (on a touch screen, tap it once). Roads are cheap, open desert is not.",
     hexes: (s) => hexOf(s, TANKS),
     about: ["movement"],
     gone: (s) => (s.state.units[TANKS]?.cpSpent ?? 1) > 0 || past(1)(s),

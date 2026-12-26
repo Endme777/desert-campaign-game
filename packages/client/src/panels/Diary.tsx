@@ -7,6 +7,7 @@ import { SIDE_NAMES } from "../describe";
 import { turnDate } from "../turnTrack";
 import { DiceMark } from "./DiceMark";
 import { SmallMap } from "./SmallMap";
+import { useEscape } from "../escape";
 
 const PAPER: Record<Side, string> = { axis: "La Voce del Deserto", commonwealth: "The Desert Messenger" };
 
@@ -19,6 +20,7 @@ export type DiaryView = { readonly kind: "page"; readonly index: number } | { re
 
 export function Diary(props: { content: GameContent; chronicle: Chronicle; human: Side; view: DiaryView; onView(v: DiaryView): void; onReport(id: number): void; onClose(): void }) {
   const { content, chronicle, human, view } = props;
+  useEscape(true, props.onClose);
   const all = useMemo(() => positions(chronicle), [chronicle]);
   const page = view.kind === "page" ? chronicle.pages[view.index] : undefined;
   const battles = page ? (chronicle.battles ?? []).filter((b) => b.turn === page.turn) : [];

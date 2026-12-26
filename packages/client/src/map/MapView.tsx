@@ -5,7 +5,7 @@
  * Layers, from the bottom: lands around the board, ground, colour view, highlights, lines (supply
  * edge, front), counters, movement and gun fire, weather, place names.
  */
-import type { ReactNode } from "react";
+import type { ReactNode, RefObject } from "react";
 import { useEffect, useRef, useState } from "react";
 import { Application, Container, Graphics, Sprite, Text, Texture } from "pixi.js";
 import type { GameContent, GameState, HexId, Reach, Side } from "@desert/engine";
@@ -25,6 +25,16 @@ import { hexAt, hexCenter, hexCorners, HEX_SIZE } from "./layout";
 import { drawLines, drawView, outline, trace } from "./lines";
 import { Sky } from "./sky";
 import type { Layer, ViewData } from "./views";
+
+/** Moving about the map from outside it: the buttons beside it and the keyboard. */
+export interface MapControl {
+  /** About the middle of the map. */
+  zoom(by: number): void;
+  /** Slides the map until it is told otherwise; 0, 0 stops it. */
+  drive(x: number, y: number): void;
+  /** To the player's troops nearest the enemy. */
+  front(): void;
+}
 
 export interface MapViewProps {
   content: GameContent;
@@ -59,9 +69,14 @@ export interface MapViewProps {
   tipHex: HexId | null;
   /** Change it to bring a hex into view. */
   focus: { readonly hex: HexId; readonly n: number } | null;
+  control: RefObject<MapControl | null>;
+  /** Nothing drifts across the map. */
+  still: boolean;
+  /** Which colours the sides and views have: when it changes, everything in them is drawn again. */
+  safeColours: boolean;
   children?: ReactNode;
-  /** `add`: Ctrl, Shift or Cmd was held, to pick several units. */
-  onHexClick(hex: HexId, add: boolean): void;
+  /** `add`: Ctrl, Shift or Cmd was held, to pick several units. `touch`: a finger, which could not point at the hex first. */
+  onHexClick(hex: HexId, add: boolean, touch: boolean): void;
   /** The second click of a double click on a hex; the first has gone to onHexClick. */
   onHexOpen(hex: HexId): void;
   onHexHover(hex: HexId | null): void;
@@ -89,6 +104,8 @@ interface Layers {
 const CLICK_SLOP = 5; // pixels the pointer may drift and still count as a click
 const MIN_SCALE = 0.1;
 const MAX_SCALE = 6;
+/** Pixels a second the map slides while a key is held. */
+const DRIVE_SPEED = 900;
 
 /** Zoom in steps of about a fifth: what depends on it is redrawn only when the step changes. */
 const zoomStep = (scale: number) => Math.pow(2, Math.round(Math.log2(scale) * 4) / 4);
@@ -140,7 +157,7 @@ export function MapView(props: MapViewProps) {
       world.addChild(counters.root, marks, effects.root, sky.root, names.root);
       centreOn(world, app, propsRef.current.content, propsRef.current.state, propsRef.current.human);
       const onMap = mapIndex(propsRef.current.content).hexes;
-      removeWheel = attachPanZoom(app, world, onMap, () => (propsRef.current.visuals.geography ? (geographyRef.current?.bounds ?? null) : null), {
+      const pan = attachPanZoom(app, world, onMap, () => (propsRef.current.visuals.geography ? (geographyRef.current?.bounds ?? null) : null), {
         resolve: (hex, x, y) => {
           const hit = counters.pick(x, y);
           if (!hit) return hex ? [hex] : [];
@@ -150,17 +167,32 @@ export function MapView(props: MapViewProps) {
           if (hex && (reach?.cost.has(hex) || targets.includes(hex) || Object.values(now.units).some((u) => u.hex === hex))) return [hex];
           return hit;
         },
-        click: (hex, add) => propsRef.current.onHexClick(hex, add),
+        click: (hex, add, touch) => propsRef.current.onHexClick(hex, add, touch),
         open: (hex) => propsRef.current.onHexOpen(hex),
         hover: (hex) => propsRef.current.onHexHover(hex),
       });
+      removeWheel = pan.remove;
+      const drive = { x: 0, y: 0 };
+      propsRef.current.control.current = {
+        zoom: (by) => pan.zoomAt(app.screen.width / 2, app.screen.height / 2, by),
+        drive: (x, y) => Object.assign(drive, { x, y }),
+        front: () => centreOn(world, app, propsRef.current.content, propsRef.current.state, propsRef.current.human),
+      };
+      let stood = "";
       let step = zoomStep(world.scale.x);
       setZoom(step);
       let tiles: Details | null = null;
       app.ticker.add((t) => {
         effects.tick(t.deltaMS);
+        if (drive.x !== 0 || drive.y !== 0) {
+          const far = (DRIVE_SPEED * Math.min(100, t.deltaMS)) / 1000 / Math.hypot(drive.x, drive.y);
+          world.position.set(world.x - drive.x * far, world.y - drive.y * far);
+        }
         const s = world.scale.x;
-        sky.tick(t.deltaMS, { x: -world.x / s, y: -world.y / s, width: app.screen.width / s, height: app.screen.height / s });
+        sky.tick(propsRef.current.still ? 0 : t.deltaMS, { x: -world.x / s, y: -world.y / s, width: app.screen.width / s, height: app.screen.height / s });
+        const stands = `${world.x} ${world.y} ${s}`;
+        if (stands !== stood) pan.point();
+        stood = stands;
         const now = zoomStep(world.scale.x);
         if (now !== step) setZoom((step = now));
         tiles = (desert as Container & { details?: Details }).details ?? null;
@@ -172,6 +204,7 @@ export function MapView(props: MapViewProps) {
     return () => {
       cancelled = true;
       removeWheel();
+      propsRef.current.control.current = null;
       setLayers(null);
       void ready.then(() => app.destroy(true, { children: true }));
     };
@@ -229,9 +262,13 @@ export function MapView(props: MapViewProps) {
     layers.effects.play(fresh, { content, state, human, visuals, scale: layers.world.scale.x });
   }, [layers, props.log, content, state, human, visuals]);
 
+  const coloured = useRef(props.safeColours);
   useEffect(() => {
     if (!layers) return;
     const { counters, classicUnits, effects } = layers;
+    // Counters are kept as long as they show the same, and that does not tell their colours.
+    if (coloured.current !== props.safeColours) counters.clear();
+    coloured.current = props.safeColours;
     const alpha = props.dimUnits ? 0.3 : 1;
     counters.root.alpha = alpha;
     classicUnits.alpha = alpha;
@@ -243,17 +280,17 @@ export function MapView(props: MapViewProps) {
       const standing = effects.travelling.size === 0 ? state : { ...state, units: Object.fromEntries(Object.entries(state.units).filter(([id]) => !effects.travelling.has(id))) };
       drawClassicUnits(classicUnits, content, standing, human, props.selectedUnits);
     }
-  }, [layers, content, state, human, props.selectedUnits, props.dimUnits, visuals.counters, visuals.reportAge, zoom, travels]);
+  }, [layers, content, state, human, props.selectedUnits, props.dimUnits, visuals.counters, visuals.reportAge, zoom, travels, props.safeColours]);
 
   useEffect(() => {
     if (layers) drawView(layers.view, layers.marks, props.view, zoom);
-  }, [layers, props.view, zoom]);
+  }, [layers, props.view, zoom, props.safeColours]);
 
   useEffect(() => {
     const { hexes } = mapIndex(content);
     const land = (h: HexId) => hexes.has(h) && !hexes.get(h)!.terrain.water;
     if (layers) drawLines(layers.lines, land, props.supplyEdge, props.front, props.frontBefore, zoom);
-  }, [layers, content, props.supplyEdge, props.front, props.frontBefore, zoom]);
+  }, [layers, content, props.supplyEdge, props.front, props.frontBefore, zoom, props.safeColours]);
 
   useEffect(() => layers?.sky.set(content, state.weather, visuals.weather), [layers, content, state.weather, visuals.weather]);
 
@@ -425,7 +462,7 @@ function centreOn(world: Container, app: Application, content: GameContent, stat
 interface PointerActions {
   /** The hexes meant by a point on the map: more than one for a marker that stands for several stacks. */
   resolve(hex: HexId | null, x: number, y: number): readonly HexId[];
-  click(hex: HexId, add: boolean): void;
+  click(hex: HexId, add: boolean, touch: boolean): void;
   open(hex: HexId): void;
   hover(hex: HexId | null): void;
 }
@@ -443,43 +480,89 @@ function zoomTo(world: Container, app: Application, hexes: readonly HexId[]) {
   world.position.set(app.screen.width / 2 - ((x0 + x1) / 2) * s, app.screen.height / 2 - ((y0 + y1) / 2) * s);
 }
 
-/** Drag to pan, wheel to zoom about the cursor, click to pick a hex, double-click to open what stands there. */
-function attachPanZoom(app: Application, world: Container, onMap: ReadonlyMap<HexId, unknown>, whole: () => Bounds | null, act: PointerActions) {
+/** Drag to pan, wheel or two fingers to zoom about the spot, click to pick a hex, double-click to open what stands there. */
+function attachPanZoom(app: Application, world: Container, onMap: ReadonlyMap<HexId, unknown>, whole: () => Bounds | null, act: PointerActions): { zoomAt(x: number, y: number, by: number): void; /** The map has moved under the mouse. */ point(): void; remove(): void } {
   const stage = app.stage;
   stage.eventMode = "static";
   stage.hitArea = app.screen;
   let down: { x: number; y: number; wx: number; wy: number } | null = null;
   let dragged = false;
   let lastHover: HexId | null = null;
+  /** Where the mouse is on the map. */
+  let pointer: { x: number; y: number } | null = null;
 
   const worldHex = (gx: number, gy: number) => {
     const p = world.toLocal({ x: gx, y: gy });
     const hex = hexAt(p.x, p.y);
     return act.resolve(hex && onMap.has(hex) ? hex : null, p.x, p.y);
   };
+  const point = () => {
+    const hexes = pointer ? worldHex(pointer.x, pointer.y) : [];
+    const hex = hexes.length === 1 ? hexes[0]! : null;
+    if (hex === lastHover) return;
+    lastHover = hex;
+    act.hover(hex);
+  };
   let last: { hex: HexId | null; at: number } = { hex: null, at: -Infinity };
 
+  const zoomAt = (mx: number, my: number, by: number) => {
+    const before = world.toLocal({ x: mx, y: my });
+    // With the lands around the map, zooming out ends when the whole picture fits, and centres it.
+    const all = whole();
+    const least = all ? Math.min(app.screen.width / all.width, app.screen.height / all.height) : MIN_SCALE;
+    const s = Math.min(MAX_SCALE, Math.max(least, world.scale.x * by));
+    world.scale.set(s);
+    if (all && s === least) world.position.set(app.screen.width / 2 - (all.x + all.width / 2) * s, app.screen.height / 2 - (all.y + all.height / 2) * s);
+    else world.position.set(mx - before.x * s, my - before.y * s);
+  };
+
+  /** Fingers on the map. Two of them zoom and move it, and what they do is never a click. */
+  const fingers = new Map<number, { x: number; y: number }>();
+  let pinched = false;
+  const pinch = (id: number, x: number, y: number) => {
+    const other = [...fingers].find(([k]) => k !== id)?.[1];
+    const old = fingers.get(id);
+    if (!old || !other) return;
+    const apart = (p: { x: number; y: number }) => Math.max(20, Math.hypot(p.x - other.x, p.y - other.y));
+    world.position.set(world.x + (x - old.x) / 2, world.y + (y - old.y) / 2);
+    zoomAt((x + other.x) / 2, (y + other.y) / 2, apart({ x, y }) / apart(old));
+  };
+
   stage.on("pointerdown", (e) => {
+    if (e.pointerType === "touch") {
+      fingers.set(e.pointerId, { x: e.global.x, y: e.global.y });
+      if (fingers.size > 1) {
+        pinched = true;
+        down = null;
+        return;
+      }
+      pinched = false;
+    }
     // Only the primary button (left mouse, touch, pen) pans and picks hexes.
     if (e.button !== 0) return;
     down = { x: e.global.x, y: e.global.y, wx: world.x, wy: world.y };
     dragged = false;
   });
   stage.on("globalpointermove", (e) => {
+    if (fingers.has(e.pointerId)) {
+      if (fingers.size === 2) pinch(e.pointerId, e.global.x, e.global.y);
+      fingers.set(e.pointerId, { x: e.global.x, y: e.global.y });
+      if (pinched) return;
+    }
     if (down) {
       const dx = e.global.x - down.x;
       const dy = e.global.y - down.y;
       if (!dragged && Math.hypot(dx, dy) > CLICK_SLOP) dragged = true;
       if (dragged) world.position.set(down.wx + dx, down.wy + dy);
     }
-    const hexes = worldHex(e.global.x, e.global.y);
-    const hex = hexes.length === 1 ? hexes[0]! : null;
-    if (hex !== lastHover) {
-      lastHover = hex;
-      act.hover(hex);
-    }
+    // A finger does not hover, and over a panel on top of the map the pointer is not on the map.
+    const over = e.pointerType !== "touch" && (dragged || (e.nativeEvent as Event).target === app.canvas);
+    pointer = over ? { x: e.global.x, y: e.global.y } : null;
+    point();
   });
-  const up = (e: { global: { x: number; y: number }; ctrlKey: boolean; metaKey: boolean; shiftKey: boolean; nativeEvent: unknown }) => {
+  const lift = (e: { pointerId: number }) => fingers.delete(e.pointerId);
+  const up = (e: { pointerId: number; pointerType: string; global: { x: number; y: number }; ctrlKey: boolean; metaKey: boolean; shiftKey: boolean; nativeEvent: unknown }) => {
+    lift(e);
     if (down && !dragged) {
       const hexes = worldHex(e.global.x, e.global.y);
       const add = e.ctrlKey || e.metaKey || e.shiftKey;
@@ -497,42 +580,41 @@ function attachPanZoom(app: Application, world: Container, onMap: ReadonlyMap<He
           act.open(hex);
         } else {
           last = { hex: add ? null : hex, at: add ? -Infinity : now };
-          act.click(hex, add);
+          act.click(hex, add, e.pointerType === "touch");
         }
       }
     }
     down = null;
   };
   stage.on("pointerup", up);
-  stage.on("pointerupoutside", () => (down = null));
+  const lost = (e: { pointerId: number }) => {
+    lift(e);
+    down = null;
+  };
+  stage.on("pointerupoutside", lost);
+  stage.on("pointercancel", lost);
 
   const canvas = app.canvas;
   const wheel = (e: WheelEvent) => {
     e.preventDefault();
     const rect = canvas.getBoundingClientRect();
-    const mx = e.clientX - rect.left;
-    const my = e.clientY - rect.top;
-    const before = world.toLocal({ x: mx, y: my });
-    const factor = Math.exp(-e.deltaY * 0.0015);
-    // With the lands around the map, zooming out ends when the whole picture fits, and centres it.
-    const all = whole();
-    const least = all ? Math.min(app.screen.width / all.width, app.screen.height / all.height) : MIN_SCALE;
-    const s = Math.min(MAX_SCALE, Math.max(least, world.scale.x * factor));
-    world.scale.set(s);
-    if (all && s === least) world.position.set(app.screen.width / 2 - (all.x + all.width / 2) * s, app.screen.height / 2 - (all.y + all.height / 2) * s);
-    else world.position.set(mx - before.x * s, my - before.y * s);
+    zoomAt(e.clientX - rect.left, e.clientY - rect.top, Math.exp(-e.deltaY * 0.0015));
   };
   // Leaving the map clears the hover, so panels fall back to the clicked hex.
   const leave = () => {
-    lastHover = null;
-    act.hover(null);
+    pointer = null;
+    point();
   };
   canvas.addEventListener("wheel", wheel, { passive: false });
   canvas.addEventListener("pointerleave", leave);
   // No browser menu on right click over the map.
   canvas.addEventListener("contextmenu", (e) => e.preventDefault());
-  return () => {
-    canvas.removeEventListener("wheel", wheel);
-    canvas.removeEventListener("pointerleave", leave);
+  return {
+    zoomAt,
+    point,
+    remove: () => {
+      canvas.removeEventListener("wheel", wheel);
+      canvas.removeEventListener("pointerleave", leave);
+    },
   };
 }
